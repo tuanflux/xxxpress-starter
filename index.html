@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Xiangqi Viewer — DhtmlXQ</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="site-nav">
+    <a class="nav-brand" href="#/ky-pho">
+      <span class="brand-mark">車</span>
+      <span>Cờ tướng</span>
+    </a>
+    <nav class="nav-links" aria-label="Danh mục chính">
+      <a href="#/van-co" data-nav="van-co">Ván cờ</a>
+      <a href="#/ky-thu" data-nav="ky-thu">Kỳ thủ</a>
+      <a href="#/ky-pho" data-nav="ky-pho">Kỳ phổ</a>
+      <a href="#/bai-tap" data-nav="bai-tap">Bài tập</a>
+      <a href="#/tin-tuc" data-nav="tin-tuc">Tin tức</a>
+    </nav>
+  </header>
+
+  <section id="view-placeholder" class="view view-placeholder hidden" hidden>
+    <div class="placeholder-card">
+      <h2 id="placeholderTitle">Đang chuẩn bị</h2>
+      <p id="placeholderBody">Mục này sẽ kết nối cơ sở dữ liệu ở giai đoạn sau.</p>
+    </div>
+  </section>
+
+  <section id="view-shelf" class="view view-shelf hidden" hidden>
+    <div class="shelf-head">
+      <h2>Kỳ phổ</h2>
+      <p>Chọn một bộ sách. Mục lục chương được nạp tự động từ thư viện.</p>
+    </div>
+    <div id="bookGrid" class="book-grid"></div>
+  </section>
+
+  <div id="view-reader" class="view view-reader hidden" hidden>
+    <div class="app">
+      <aside class="sidebar">
+        <header class="brand">
+          <div class="brand-mark">車</div>
+          <div>
+            <h1 id="topicTitle">Xiangqi Viewer</h1>
+            <p>Kỳ phổ DhtmlXQ</p>
+          </div>
+        </header>
+
+        <a class="back-shelf" href="#/ky-pho">← Tủ sách</a>
+        <div id="chapterList" class="chapter-list" role="list"></div>
+
+        <input id="gameSearch" class="search" type="search" placeholder="Tìm ván cờ…" />
+        <div id="gameList" class="game-list" role="list"></div>
+      </aside>
+
+      <div class="main">
+        <section class="col col-board">
+          <h2 id="gameTitle">Chưa chọn ván</h2>
+          <p id="gameMeta" class="meta"></p>
+
+          <div class="board-panel">
+            <div id="board" class="board" aria-label="Bàn cờ tướng 9x10"></div>
+            <div class="controls" role="group" aria-label="Điều khiển nước đi">
+              <button id="btnStart" type="button" title="Đầu ván (Home)">⏮ Đầu</button>
+              <button id="btnPrev" type="button" title="Nước trước (←)">◀ Trước</button>
+              <span id="moveCounter" class="counter">0 / 0</span>
+              <button id="btnNext" type="button" title="Nước sau (→)">Sau ▶</button>
+              <button id="btnEnd" type="button" title="Cuối ván (End)">Cuối ⏭</button>
+            </div>
+            <select id="variationSelect" class="variation-select" aria-label="Nhánh rẽ"></select>
+          </div>
+        </section>
+
+        <section class="col col-moves">
+          <h3>Kỳ phổ</h3>
+          <div class="path-bar" id="pathBar"></div>
+          <div id="moveList" class="move-sheet" role="list"></div>
+        </section>
+
+        <section class="col col-comment">
+          <div class="side-panel comment-panel" id="commentPanel">
+            <h3>Chú giải</h3>
+            <div id="commentBox" class="comment-box"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script src="js/shell.js"></script>
+</body>
+</html>
