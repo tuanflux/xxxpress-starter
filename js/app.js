@@ -44,9 +44,12 @@
     moveCounter: document.getElementById("moveCounter"),
     commentBox: document.getElementById("commentBox"),
     commentPanel: document.getElementById("commentPanel"),
-    variationSelect: document.getElementById("variationSelect"),
+    commentPopup: document.getElementById("commentPopup"),
+    variationPopup: document.getElementById("variationPopup"),
     pathBar: document.getElementById("pathBar"),
     moveList: document.getElementById("moveList"),
+    btnVariation: document.getElementById("btnVariation"),
+    btnComment: document.getElementById("btnComment"),
     btnStart: document.getElementById("btnStart"),
     btnPrev: document.getElementById("btnPrev"),
     btnNext: document.getElementById("btnNext"),
@@ -228,8 +231,8 @@
   }
 
   /**
-   * Lộ (1–9) theo góc nhìn người cầm quân.
-   * Đỏ: phải → trái (x=8 là lộ 1). Đen: phải → trái theo hướng Đen (x=0 là lộ 1).
+   * File number 1–9 from the side to move.
+   * Red counts right to left (x=8 is file 1). Black counts from its own right (x=0 is file 1).
    */
   function fileOf(color, x) {
     return color === "black" ? x + 1 : 9 - x;
@@ -255,12 +258,12 @@
   }
 
   /**
-   * Đổi nước tọa độ DhtmlXQ thành ký phổ chuẩn.
-   * Tiến `.` · Thoái `/` · Bình `-`
-   * Ví dụ: 車8/2, 炮8-4, 馬2.3
+   * DhtmlXQ coordinates to standard notation.
+   * Advance `.` · Retreat `/` · Sideways `-`
+   * Examples: 車8/2, 炮8-4, 馬2.3
    *
    * @param {{fromX:number,fromY:number,toX:number,toY:number}} move
-   * @param {(object|null)[][]} board thế cờ TRƯỚC khi đi nước này
+   * @param {(object|null)[][]} board position BEFORE this move is played
    */
   function toXiangqiNotation(move, board) {
     const piece = board[move.fromY]?.[move.fromX];
@@ -293,7 +296,7 @@
     return `${token}${action}${dest}`;
   }
 
-  /** Đổi ký phổ chữ Hán sang dạng ngắn X8/2, M2.3, P8-4 (không đổi công thức tọa độ). */
+  /** Chinese piece names to short Latin form (X8/2, M2.3, P8-4). Coordinates stay the same. */
   function toLatinNotation(text) {
     return String(text || "").replace(/[車馬炮相象仕士帥將兵卒]/g, (ch) => PIECE_LETTER[ch] || ch);
   }
@@ -323,7 +326,7 @@
     return toLatinNotation(toXiangqiNotation(move, boardBeforeFork(fork)));
   }
 
-  /** Nước của nhánh chính tại điểm rẽ (option đầu của dropdown). */
+  /** Main-line move at the fork (first choice in the variation popup). */
   function defaultBranchNotation(fork) {
     if (!fork) return "";
     const moves = compiled.branches[fork.parent] || [];
@@ -486,33 +489,57 @@
     });
   }
 
-  function hideVariationMenu() {
-    forkMenu = [];
-    els.variationSelect.classList.remove("is-visible");
-    els.variationSelect.style.display = "none";
-    els.variationSelect.innerHTML = "";
-    els.variationSelect.value = "";
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    }[ch]));
   }
 
-  /** Chỉ hiện dropdown đúng tại nước hiện tại nếu nước đó có nhánh rẽ. */
+  function closePopups() {
+    if (els.variationPopup) {
+      els.variationPopup.hidden = true;
+    }
+    if (els.commentPopup) {
+      els.commentPopup.hidden = true;
+    }
+    els.btnVariation?.setAttribute("aria-expanded", "false");
+    els.btnComment?.setAttribute("aria-expanded", "false");
+  }
+
+  function setToolState(button, active) {
+    if (!button) return;
+    button.classList.toggle("is-active", active);
+    button.disabled = !active;
+    button.setAttribute("aria-disabled", active ? "false" : "true");
+    if (!active) button.setAttribute("aria-expanded", "false");
+  }
+
+  /** Show the variation control only when the current ply itself has forks. */
   function renderVariations() {
     const list = forksAt(branchId, ply);
     if (!list.length) {
-      hideVariationMenu();
+      forkMenu = [];
+      if (els.variationPopup) {
+        els.variationPopup.hidden = true;
+        els.variationPopup.innerHTML = "";
+      }
+      setToolState(els.btnVariation, false);
       return;
     }
     forkMenu = list;
     const defaultLabel = defaultBranchNotation(list[0]) || variationNotation(list[0]);
-    els.variationSelect.innerHTML = [
-      `<option value="default">${defaultLabel}</option>`,
+    els.variationPopup.innerHTML = [
+      `<button type="button" data-var="default" aria-current="true">${escapeHtml(defaultLabel)}</button>`,
       ...list.map((fork, i) => {
-        const text = variationNotation(fork);
-        return `<option value="${i}">${text || "Nhánh " + fork.id}</option>`;
+        const text = variationNotation(fork) || `Nhánh ${fork.id}`;
+        return `<button type="button" data-var="${i}">${escapeHtml(text)}</button>`;
       }),
     ].join("");
-    els.variationSelect.value = "default";
-    els.variationSelect.style.display = "block";
-    els.variationSelect.classList.add("is-visible");
+    setToolState(els.btnVariation, true);
   }
 
   function collectFullLine() {
@@ -567,8 +594,28 @@
       btn.addEventListener("click", () => jumpTo(Number(btn.dataset.ply)));
     });
 
+    revealCurrentMove();
+  }
+
+  /**
+   * Keep the current move visible inside the score sheet only.
+   * Writes scrollTop on #moveList. Does not call scrollIntoView or move the window.
+   */
+  function revealCurrentMove() {
     const current = els.moveList.querySelector(".mv.current");
-    if (current) current.scrollIntoView({ block: "nearest" });
+    const scroller = els.moveList;
+    if (!current || !scroller) return;
+    const row = current.closest(".ply-row") || current;
+    const scrollerRect = scroller.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    const head = scroller.querySelector(".move-head");
+    const headH = head ? head.getBoundingClientRect().height : 0;
+    const rowTop = rowRect.top - scrollerRect.top + scroller.scrollTop;
+    const rowBottom = rowTop + rowRect.height;
+    const viewTop = scroller.scrollTop + headH;
+    const viewBottom = scroller.scrollTop + scroller.clientHeight;
+    if (rowTop < viewTop) scroller.scrollTop = Math.max(0, rowTop - headH);
+    else if (rowBottom > viewBottom) scroller.scrollTop = rowBottom - scroller.clientHeight;
   }
 
   function moveButton(entry, idx) {
@@ -585,11 +632,15 @@
 
   function renderComment() {
     const text = lookupComment(ply, totalPly());
-    els.commentPanel.classList.toggle("is-empty", !text);
+    const hasText = Boolean(text);
+    els.commentPanel.classList.toggle("is-empty", !hasText);
     els.commentBox.textContent = text || "Không có chú giải cho nước này.";
+    if (els.commentPopup) els.commentPopup.textContent = text;
+    setToolState(els.btnComment, hasText);
   }
 
   function render() {
+    closePopups();
     if (!compiled) return;
     const { board, last } = replayBoard();
     renderBoard(board, last);
@@ -619,11 +670,11 @@
     branchId = 0;
     ply = 0;
     forkMenu = [];
-    if (els.variationSelect) {
-      els.variationSelect.classList.remove("is-visible");
-      els.variationSelect.style.display = "none";
-      els.variationSelect.innerHTML = "";
-    }
+    closePopups();
+    if (els.variationPopup) els.variationPopup.innerHTML = "";
+    if (els.commentPopup) els.commentPopup.textContent = "";
+    setToolState(els.btnVariation, false);
+    setToolState(els.btnComment, false);
     if (els.moveList) els.moveList.innerHTML = "";
     if (els.pathBar) els.pathBar.innerHTML = "";
     if (els.commentBox) {
@@ -644,11 +695,8 @@
     branchId = 0;
     ply = 0;
     forkMenu = [];
-    if (els.variationSelect) {
-      els.variationSelect.classList.remove("is-visible");
-      els.variationSelect.style.display = "none";
-      els.variationSelect.innerHTML = "";
-    }
+    closePopups();
+    if (els.variationPopup) els.variationPopup.innerHTML = "";
     renderGameList(els.gameSearch?.value || "");
     render();
   }
@@ -683,13 +731,35 @@
   els.btnPrev.addEventListener("click", goPrev);
   els.btnNext.addEventListener("click", goNext);
   els.btnEnd.addEventListener("click", goEnd);
-  els.variationSelect.addEventListener("change", () => {
-    const value = els.variationSelect.value;
+  els.btnVariation?.addEventListener("click", () => {
+    if (els.btnVariation.disabled) return;
+    const willOpen = els.variationPopup.hidden;
+    els.variationPopup.hidden = !willOpen;
+    els.btnVariation.setAttribute("aria-expanded", willOpen ? "true" : "false");
+  });
+  els.variationPopup?.addEventListener("click", (ev) => {
+    const choice = ev.target.closest("[data-var]");
+    if (!choice) return;
+    const value = choice.dataset.var;
     if (value === "default") restoreDefaultBranch();
     else {
       const fork = forkMenu[Number(value)];
       if (fork) enterVariation(fork);
     }
+  });
+  els.btnComment?.addEventListener("click", () => {
+    if (els.btnComment.disabled) return;
+    const willOpen = els.commentPopup.hidden;
+    els.commentPopup.hidden = !willOpen;
+    els.btnComment.setAttribute("aria-expanded", willOpen ? "true" : "false");
+  });
+  els.commentPopup?.addEventListener("click", () => {
+    els.commentPopup.hidden = true;
+    els.btnComment?.setAttribute("aria-expanded", "false");
+  });
+  els.moveList?.addEventListener("mousedown", (ev) => {
+    // Keep the click, but do not focus the move button (focus scrolls the page).
+    if (ev.target.closest("button")) ev.preventDefault();
   });
   els.gameSearch?.addEventListener("input", () => renderGameList(els.gameSearch.value));
   els.fileInput?.addEventListener("change", async (ev) => {
