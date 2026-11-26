@@ -67,6 +67,10 @@
   let ply = 0;
   /** @type {{id:number, parent:number, step:number, moves:object[], movelist:string}[]} */
   let forkMenu = [];
+  /** Open the variation popup after the next render (history badge click). */
+  let reopenVariation = false;
+
+  const FORK_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="6" cy="5" r="2.2" fill="currentColor"/><circle cx="6" cy="19" r="2.2" fill="currentColor"/><circle cx="18" cy="12" r="2.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 7.2v9.6M6 8c5.2 0 5.2 2.2 12 4"/></svg>`;
 
   function parseMovelist(str) {
     const moves = [];
@@ -499,6 +503,67 @@
     }[ch]));
   }
 
+  function hideVariationPopup() {
+    if (els.variationPopup) els.variationPopup.hidden = true;
+    els.btnVariation?.setAttribute("aria-expanded", "false");
+  }
+
+  /**
+   * Pin the variation menu to an anchor with viewport coordinates.
+   * position:fixed keeps it outside the move list's overflow clipping.
+   */
+  function showVariationPopup(anchor) {
+    const popup = els.variationPopup;
+    if (!popup || !forkMenu.length) return;
+    const origin = anchor || els.btnVariation;
+    if (!origin) return;
+    const rect = origin.getBoundingClientRect();
+    popup.style.left = `${Math.round(rect.left)}px`;
+    popup.style.top = `${Math.round(rect.bottom + 6)}px`;
+    popup.hidden = false;
+    els.btnVariation?.setAttribute("aria-expanded", "true");
+    const margin = 8;
+    const width = popup.offsetWidth;
+    const height = popup.offsetHeight;
+    let left = rect.left;
+    let top = rect.bottom + 6;
+    if (top + height > window.innerHeight - margin) {
+      const above = rect.top - height - 6;
+      top = above >= margin ? above : window.innerHeight - height - margin;
+    }
+    if (left + width > window.innerWidth - margin) left = window.innerWidth - width - margin;
+    left = Math.max(margin, left);
+    top = Math.max(margin, Math.min(top, window.innerHeight - height - margin));
+    popup.style.left = `${Math.round(left)}px`;
+    popup.style.top = `${Math.round(top)}px`;
+  }
+
+  /** Jump to the fork ply if needed, then open the same variation menu. */
+  function seekFork(bid, localPly, stackIndex) {
+    if (branchId === bid && ply === localPly) {
+      const badge = els.moveList?.querySelector(
+        `.fork-badge[data-branch="${bid}"][data-ply="${localPly}"]`
+      );
+      showVariationPopup(badge || els.btnVariation);
+      return;
+    }
+    reopenVariation = true;
+    if (stackIndex < 0) {
+      jumpTo(localPly);
+      return;
+    }
+    const node = stack[stackIndex];
+    if (!node || node.branchId !== bid) {
+      reopenVariation = false;
+      return;
+    }
+    stack = stack.slice(0, stackIndex);
+    branchId = bid;
+    const moves = compiled.branches[bid] || [];
+    ply = Math.max(0, Math.min(moves.length, localPly));
+    render();
+  }
+
   function closePopups() {
     if (els.variationPopup) {
       els.variationPopup.hidden = true;
@@ -545,25 +610,32 @@
   function collectFullLine() {
     const board = parseBinit(compiled.raw.DhtmlXQ_binit);
     const full = [];
-    for (const node of stack) {
+    stack.forEach((node, stackIndex) => {
       const moves = compiled.branches[node.branchId] || [];
       for (let i = 0; i < node.ply; i++) {
+        const local = i + 1;
         full.push({
           move: moves[i],
           bid: node.branchId,
           jumpable: false,
+          local,
+          stackIndex,
+          hasFork: forksAt(node.branchId, local).length > 0,
           notation: toXiangqiNotation(moves[i], board),
           color: board[moves[i].fromY]?.[moves[i].fromX]?.color || "red",
         });
         applyMove(board, moves[i]);
       }
-    }
+    });
     currentMoves().forEach((move, i) => {
+      const local = i + 1;
       full.push({
         move,
         bid: branchId,
         jumpable: true,
-        local: i + 1,
+        local,
+        stackIndex: -1,
+        hasFork: forksAt(branchId, local).length > 0,
         notation: toXiangqiNotation(move, board),
         color: board[move.fromY]?.[move.fromX]?.color || "red",
       });
@@ -590,10 +662,6 @@
       ? rows.join("")
       : `<p class="mv" style="padding:8px;color:var(--muted)">Chưa có nước đi</p>`;
 
-    els.moveList.querySelectorAll("button[data-ply]").forEach((btn) => {
-      btn.addEventListener("click", () => jumpTo(Number(btn.dataset.ply)));
-    });
-
     revealCurrentMove();
   }
 
@@ -618,6 +686,10 @@
     else if (rowBottom > viewBottom) scroller.scrollTop = rowBottom - scroller.clientHeight;
   }
 
+  function forkBadge(entry) {
+    return `<span class="fork-badge" role="button" tabindex="-1" aria-label="Rẽ nhánh" data-branch="${entry.bid}" data-ply="${entry.local}" data-stack="${entry.stackIndex}">${FORK_ICON}</span>`;
+  }
+
   function moveButton(entry, idx) {
     const current = idx + 1 === totalPly();
     const cls = [
@@ -625,9 +697,12 @@
       entry.color,
       current ? "current" : "",
       entry.bid ? "branch" : "",
+      entry.jumpable ? "" : "is-locked",
     ].filter(Boolean).join(" ");
-    const data = entry.jumpable ? ` data-ply="${entry.local}"` : " disabled";
-    return `<button type="button" class="${cls}"${data}>${entry.notation}</button>`;
+    const plyAttr = entry.jumpable ? ` data-ply="${entry.local}"` : "";
+    const locked = entry.jumpable ? "" : ` aria-disabled="true"`;
+    const badge = entry.hasFork ? forkBadge(entry) : "";
+    return `<button type="button" class="${cls}"${plyAttr}${locked}><span class="mv-text">${escapeHtml(entry.notation)}</span>${badge}</button>`;
   }
 
   function renderComment() {
@@ -640,6 +715,8 @@
   }
 
   function render() {
+    const reopen = reopenVariation;
+    reopenVariation = false;
     closePopups();
     if (!compiled) return;
     const { board, last } = replayBoard();
@@ -659,6 +736,12 @@
     renderVariations();
     renderMoveList();
     renderComment();
+    if (reopen && forkMenu.length) {
+      const badge = els.moveList.querySelector(
+        `.fork-badge[data-branch="${branchId}"][data-ply="${ply}"]`
+      );
+      showVariationPopup(badge || els.btnVariation);
+    }
   }
 
   function resetViewerState() {
@@ -670,6 +753,7 @@
     branchId = 0;
     ply = 0;
     forkMenu = [];
+    reopenVariation = false;
     closePopups();
     if (els.variationPopup) els.variationPopup.innerHTML = "";
     if (els.commentPopup) els.commentPopup.textContent = "";
@@ -695,6 +779,7 @@
     branchId = 0;
     ply = 0;
     forkMenu = [];
+    reopenVariation = false;
     closePopups();
     if (els.variationPopup) els.variationPopup.innerHTML = "";
     renderGameList(els.gameSearch?.value || "");
@@ -733,9 +818,11 @@
   els.btnEnd.addEventListener("click", goEnd);
   els.btnVariation?.addEventListener("click", () => {
     if (els.btnVariation.disabled) return;
-    const willOpen = els.variationPopup.hidden;
-    els.variationPopup.hidden = !willOpen;
-    els.btnVariation.setAttribute("aria-expanded", willOpen ? "true" : "false");
+    if (!els.variationPopup.hidden) {
+      hideVariationPopup();
+      return;
+    }
+    showVariationPopup(els.btnVariation);
   });
   els.variationPopup?.addEventListener("click", (ev) => {
     const choice = ev.target.closest("[data-var]");
@@ -758,8 +845,28 @@
     els.btnComment?.setAttribute("aria-expanded", "false");
   });
   els.moveList?.addEventListener("mousedown", (ev) => {
-    // Keep the click, but do not focus the move button (focus scrolls the page).
-    if (ev.target.closest("button")) ev.preventDefault();
+    // Keep the click, but do not focus the move control (focus scrolls the page).
+    if (ev.target.closest("button, .fork-badge")) ev.preventDefault();
+  });
+  els.moveList?.addEventListener("click", (ev) => {
+    const badge = ev.target.closest(".fork-badge");
+    if (badge) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      seekFork(Number(badge.dataset.branch), Number(badge.dataset.ply), Number(badge.dataset.stack));
+      return;
+    }
+    const btn = ev.target.closest("button[data-ply]");
+    if (!btn || btn.getAttribute("aria-disabled") === "true") return;
+    jumpTo(Number(btn.dataset.ply));
+  });
+  document.addEventListener("pointerdown", (ev) => {
+    if (!els.variationPopup || els.variationPopup.hidden) return;
+    const target = ev.target;
+    if (els.variationPopup.contains(target)) return;
+    if (els.btnVariation?.contains(target)) return;
+    if (target.closest?.(".fork-badge")) return;
+    hideVariationPopup();
   });
   els.gameSearch?.addEventListener("input", () => renderGameList(els.gameSearch.value));
   els.fileInput?.addEventListener("change", async (ev) => {
