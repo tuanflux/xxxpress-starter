@@ -12,26 +12,36 @@
       <span class="brand-mark">車</span>
       <span>Cờ tướng</span>
     </a>
-    <nav class="nav-links" aria-label="Danh mục chính">
+    <nav class="nav-links" id="navLinks" aria-label="Danh mục chính">
       <a href="#/van-co" data-nav="van-co">Ván cờ</a>
       <a href="#/ky-thu" data-nav="ky-thu">Kỳ thủ</a>
-      <a href="#/ky-pho" data-nav="ky-pho">Kỳ phổ</a>
+      <div class="nav-item has-children" data-menu="ky-pho">
+        <div class="nav-row">
+          <a href="#/ky-pho" data-nav="ky-pho">Kỳ phổ</a>
+          <button type="button" class="nav-expand" aria-label="Mở Kỳ phổ" aria-expanded="false">▸</button>
+        </div>
+        <div class="nav-sub" id="kyPhoMenu"></div>
+      </div>
       <a href="#/bai-tap" data-nav="bai-tap">Bài tập</a>
       <a href="#/tin-tuc" data-nav="tin-tuc">Tin tức</a>
     </nav>
+    <button id="navToggle" class="nav-toggle" type="button" aria-label="Mở menu" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 7h16v2H4zm0 4h16v2H4zm0 4h16v2H4z"/></svg>
+    </button>
   </header>
 
   <section id="view-placeholder" class="view view-placeholder hidden" hidden>
     <div class="placeholder-card">
       <h2 id="placeholderTitle">Đang chuẩn bị</h2>
       <p id="placeholderBody">Mục này sẽ kết nối cơ sở dữ liệu ở giai đoạn sau.</p>
+      <a id="placeholderBack" class="back-shelf" href="#/ky-pho" hidden>← Tủ sách</a>
     </div>
   </section>
 
   <section id="view-shelf" class="view view-shelf hidden" hidden>
     <div class="shelf-head">
-      <h2>Kỳ phổ</h2>
-      <p>Chọn một bộ sách. Mục lục chương được nạp tự động từ thư viện.</p>
+      <h2 id="shelfTitle">Kỳ phổ</h2>
+      <p id="shelfBody">Chọn một bộ sách. Mục lục chương được nạp tự động từ thư viện.</p>
     </div>
     <div id="bookGrid" class="book-grid"></div>
   </section>
