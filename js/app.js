@@ -69,6 +69,8 @@
   let forkMenu = [];
   /** Open the variation popup after the next render (history badge click). */
   let reopenVariation = false;
+  /** Loads one game from the API when the sidebar item has no move list yet. */
+  let selectGameHandler = null;
 
   const FORK_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="6" cy="5" r="2.2" fill="currentColor"/><circle cx="6" cy="19" r="2.2" fill="currentColor"/><circle cx="18" cy="12" r="2.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 7.2v9.6M6 8c5.2 0 5.2 2.2 12 4"/></svg>`;
 
@@ -792,15 +794,51 @@
       .map((g, i) => {
         const title = g.DhtmlXQ_title || `Ván ${i + 1}`;
         if (q && !title.toLowerCase().includes(q)) return "";
+        const moves = typeof g._mainMoves === "number"
+          ? g._mainMoves
+          : parseMovelist(g.DhtmlXQ_movelist).length;
         return `<button class="game-item ${i === gameIndex ? "active" : ""}" data-i="${i}" role="listitem">
           <strong>${title}</strong>
-          <small>${parseMovelist(g.DhtmlXQ_movelist).length} nước chính</small>
+          <small>${moves} nước chính</small>
         </button>`;
       })
       .join("");
     els.gameList.querySelectorAll(".game-item").forEach((btn) => {
-      btn.addEventListener("click", () => loadGame(Number(btn.dataset.i)));
+      btn.addEventListener("click", () => {
+        const index = Number(btn.dataset.i);
+        const game = games[index];
+        if (game && !game.DhtmlXQ_movelist && selectGameHandler) {
+          selectGameHandler(index);
+          return;
+        }
+        loadGame(index);
+      });
     });
+  }
+
+  function setChapterMeta(payload) {
+    resetViewerState();
+    games = (payload?.games || []).map((game) => ({
+      id: game.id,
+      DhtmlXQ_title: game.title,
+      _mainMoves: game.totalMainMoves,
+    }));
+    gameIndex = -1;
+    if (els.gameTitle) els.gameTitle.textContent = payload?.title || "Chưa chọn ván";
+    renderGameList();
+  }
+
+  function installGame(index, raw) {
+    const prev = games[index] || {};
+    games[index] = Object.assign({}, raw, {
+      id: prev.id,
+      _mainMoves: parseMovelist(raw?.DhtmlXQ_movelist).length,
+    });
+    loadGame(index);
+  }
+
+  function gameAt(index) {
+    return games[index] || null;
   }
 
   function setDataset(payload) {
@@ -887,6 +925,12 @@
 
   window.XiangqiViewer = {
     setDataset,
+    setChapterMeta,
+    installGame,
+    gameAt,
+    setSelectGameHandler(fn) {
+      selectGameHandler = fn;
+    },
     resetViewerState,
     loadGame,
   };
