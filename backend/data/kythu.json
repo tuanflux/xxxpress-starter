@@ -1,0 +1,2432 @@
+[
+  {
+    "zh": "胡荣华",
+    "pinyin": "Hu RongHua",
+    "vi": "Hồ Vinh Hoa",
+    "nickname": "Hồ Tư Lệnh, Kỳ Đàn Bất Tử Điểu, Kỳ Đàn Thường Thanh Thụ"
+  },
+  {
+    "zh": "杨官璘",
+    "pinyin": "Yang GuanLin",
+    "vi": "Dương Quan Lân",
+    "nickname": "Đông Phương Ma Thúc, Tàn Kỳ Thánh Thủ, Hỗn Thế Ma Vương"
+  },
+  {
+    "zh": "许银川",
+    "pinyin": "Xu YinChuan",
+    "vi": "Hứa Ngân Xuyên",
+    "nickname": "Thiếu Niên Khương Thái Công, Hứa Tiên, Quỷ Mị Tàn Công"
+  },
+  {
+    "zh": "吕钦",
+    "pinyin": "Lu Qin",
+    "vi": "Lữ Khâm",
+    "nickname": "Dương Thành Thiếu Soái, Tiểu Lữ Phi Đao, Khoái Mã Phi Đao"
+  },
+  {
+    "zh": "赵国荣",
+    "pinyin": "Zhao GuoRong",
+    "vi": "Triệu Quốc Vinh",
+    "nickname": "Đông Bắc Hổ, Thôi Thổ Cơ"
+  },
+  {
+    "zh": "李来群",
+    "pinyin": "Li LaiQun",
+    "vi": "Lý Lai Quần",
+    "nickname": "Trí Đa Tinh, Cự Mãng Triền Thân"
+  },
+  {
+    "zh": "柳大华",
+    "pinyin": "Liu DaHua",
+    "vi": "Liễu Đại Hoa",
+    "nickname": "Đông Phương Điện Não, Sở Bá Vương"
+  },
+  {
+    "zh": "王天一",
+    "pinyin": "Wang TianYi",
+    "vi": "Vương Thiên Nhất",
+    "nickname": "Ngoại Tinh Lai Khách, Ngoại Tinh Nhân"
+  },
+  {
+    "zh": "郑惟桐",
+    "pinyin": "Zheng WeiTong",
+    "vi": "Trịnh Duy Đồng",
+    "nickname": "Xuyên Thục Thiếu Hiệp, Thục Sơn Thiếu Hiệp"
+  },
+  {
+    "zh": "王嘉良",
+    "pinyin": "Wang JiaLiang",
+    "vi": "Vương Gia Lương",
+    "nickname": "Đông Bắc Hổ"
+  },
+  {
+    "zh": "蒋川",
+    "pinyin": "Jiang Chuan",
+    "vi": "Tưởng Xuyên",
+    "nickname": "Ngọc Diện Thần Quân, Ngọc Diện Thần Phật, Giáo Trường"
+  },
+  {
+    "zh": "洪智",
+    "pinyin": "Hong Zhi",
+    "vi": "Hồng Trí",
+    "nickname": "Hồng Thiên Vương, Loạn Chiến Thiên Vương, Lưu Lãng Kỳ Vương"
+  },
+  {
+    "zh": "汪洋",
+    "pinyin": "Wang Yang",
+    "vi": "Uông Dương",
+    "nickname": "Khoái Đao Khách, Bạch Diện Thư Sinh"
+  },
+  {
+    "zh": "赵鑫鑫",
+    "pinyin": "Zhao XinXin",
+    "vi": "Triệu Hâm Hâm",
+    "nickname": "Tiểu Thiên Vương, Lục Mạch Thần Kiếm, Triệu Lục Kim"
+  },
+  {
+    "zh": "谢靖",
+    "pinyin": "Xie Jing",
+    "vi": "Tạ Tịnh",
+    "nickname": "Tiểu Cự Nhân, Tiểu Tư Lệnh, Tạ Hòa Hòa"
+  },
+  {
+    "zh": "孙勇征",
+    "pinyin": "Sun YongZheng",
+    "vi": "Tôn Dũng Chinh",
+    "nickname": "Bạch Miêu, Kỳ Thiên Đại Thánh"
+  },
+  {
+    "zh": "徐天红",
+    "pinyin": "Xu TianHong",
+    "vi": "Từ Thiên Hồng",
+    "nickname": "Tiếu Diện Phật, Tiếu Diện Hổ"
+  },
+  {
+    "zh": "于幼华",
+    "pinyin": "Yu YouHua",
+    "vi": "Vu Ấu Hoa",
+    "nickname": "Bính Mệnh Tam Lang"
+  },
+  {
+    "zh": "陶汉明",
+    "pinyin": "Tao HanMing",
+    "vi": "Đào Hán Minh",
+    "nickname": "Trường Bạch Hổ, Đào Công Tử"
+  },
+  {
+    "zh": "刘殿中",
+    "pinyin": "Liu DianZhong",
+    "vi": "Lưu Điện Trung",
+    "nickname": "Bắc Côn Lôn, Ngũ Thất Kiền Giáo Giáo Trường"
+  },
+  {
+    "zh": "徐超",
+    "pinyin": "Xu Chao",
+    "vi": "Từ Siêu",
+    "nickname": "Cô Tô Phi Ưng"
+  },
+  {
+    "zh": "卜凤波",
+    "pinyin": "Bu FengBo",
+    "vi": "Bốc Phụng Ba",
+    "nickname": "Liêu Đông Đệ Nhất Cao Thủ, Ái Binh Mô Phạm"
+  },
+  {
+    "zh": "傅光明",
+    "pinyin": "Fu GuangMing",
+    "vi": "Phó Quang Minh",
+    "nickname": "Mạn Quốc Thủ"
+  },
+  {
+    "zh": "阎文清",
+    "pinyin": "Yan WenQing",
+    "vi": "Diêm Văn Thanh",
+    "nickname": "Bố Cục Chuyên Gia, Bố Cục Thánh Thủ"
+  },
+  {
+    "zh": "苗利明",
+    "pinyin": "Miao LiMing",
+    "vi": "Miêu Lợi Minh",
+    "nickname": "Thượng Sĩ Ca, Yến Triệu Tiểu Long"
+  },
+  {
+    "zh": "刘明",
+    "pinyin": "Liu Ming",
+    "vi": "Lưu Minh",
+    "nickname": "Hỏa Kiềm"
+  },
+  {
+    "zh": "程进超",
+    "pinyin": "Cheng JinChao",
+    "vi": "Trình Tiến Siêu",
+    "nickname": "Giang Hồ Yêu Đao"
+  },
+  {
+    "zh": "郝继超",
+    "pinyin": "Hao JiChao",
+    "vi": "Hác Kế Siêu",
+    "nickname": "Long Giang Đại Lang, Xã Hội Nhân, Bì Đái Ca"
+  },
+  {
+    "zh": "黄竹风",
+    "pinyin": "Huang ZhuFeng",
+    "vi": "Hoàng Trúc Phong",
+    "nickname": "Hổ Bí Thiếu Tướng"
+  },
+  {
+    "zh": "赵金成",
+    "pinyin": "Zhao JinCheng",
+    "vi": "Triệu Kim Thành",
+    "nickname": "Công Phu Hùng Miêu"
+  },
+  {
+    "zh": "申鹏",
+    "pinyin": "Shen Peng",
+    "vi": "Thân Bằng",
+    "nickname": "Đại Chùy"
+  },
+  {
+    "zh": "程鸣",
+    "pinyin": "Cheng Ming",
+    "vi": "Trình Minh",
+    "nickname": "Đao Phủ Thủ"
+  },
+  {
+    "zh": "曹岩磊",
+    "pinyin": "Cao YanLei",
+    "vi": "Tào Nham Lỗi",
+    "nickname": "Yêu Ma, Khí Tử Đại Sư"
+  },
+  {
+    "zh": "陆伟韬",
+    "pinyin": "Lu WeiTao",
+    "vi": "Lục Vĩ Thao",
+    "nickname": "Mạo Tử Ca"
+  },
+  {
+    "zh": "赵玮",
+    "pinyin": "Zhao Wei",
+    "vi": "Triệu Vĩ",
+    "nickname": "Tạc Xà, Trách Thiệt"
+  },
+  {
+    "zh": "孙浩宇",
+    "pinyin": "Sun HaoYu",
+    "vi": "Tôn Hạo Vũ",
+    "nickname": "Tôn Đại Đao"
+  },
+  {
+    "zh": "金波",
+    "pinyin": "Jin Bo",
+    "vi": "Kim Ba",
+    "nickname": "Đại Lực Thần"
+  },
+  {
+    "zh": "刘忆慈",
+    "pinyin": "Liu YiCi",
+    "vi": "Lưu Ức Từ",
+    "nickname": "Lưu Tiên Nhân"
+  },
+  {
+    "zh": "李义庭",
+    "pinyin": "Li YiTing",
+    "vi": "Lý Nghĩa Đình",
+    "nickname": "Tiểu Thần Đồng"
+  },
+  {
+    "zh": "蔡福如",
+    "pinyin": "Cai FuRu",
+    "vi": "Thái Phúc Như",
+    "nickname": "Tiểu Bá Vương, Dương Thành Tiểu Bá Vương"
+  },
+  {
+    "zh": "徐天利",
+    "pinyin": "Xu TianLi",
+    "vi": "Từ Thiên Lợi",
+    "nickname": "Song Thương Tướng"
+  },
+  {
+    "zh": "李雪松",
+    "pinyin": "Li XueSong",
+    "vi": "Lý Tuyết Tùng",
+    "nickname": "Kim Chung Tráo, Thiết Bố Sam, Phòng Thủ Chuyên Gia"
+  },
+  {
+    "zh": "孟立国",
+    "pinyin": "Meng LiGuo",
+    "vi": "Mạnh Lập Quốc",
+    "nickname": "Sát Tượng Năng Thủ"
+  },
+  {
+    "zh": "陈孝坤",
+    "pinyin": "Chen XiaoKun",
+    "vi": "Trần Hiếu Khôn",
+    "nickname": "Tiểu Chư Cát, Phi Đao Binh Công Hán"
+  },
+  {
+    "zh": "苗永鹏",
+    "pinyin": "Miao YongPeng",
+    "vi": "Miêu Vĩnh Bằng",
+    "nickname": "Miêu Đại Hiệp"
+  },
+  {
+    "zh": "谢业枧",
+    "pinyin": "Xie YeJian",
+    "vi": "Tạ Nghiệp Giản",
+    "nickname": "Thuận Pháo Vương Tử"
+  },
+  {
+    "zh": "谢岿",
+    "pinyin": "Xie Kui",
+    "vi": "Tạ Vị",
+    "nickname": "Thuận Pháo Tiểu Vương Tử"
+  },
+  {
+    "zh": "王斌",
+    "pinyin": "Wang Bin",
+    "vi": "Vương Bân",
+    "nickname": "Giang Nam Tài Tuấn"
+  },
+  {
+    "zh": "庄玉庭",
+    "pinyin": "Zhuang YuTing",
+    "vi": "Trang Ngọc Đình",
+    "nickname": "Thập Luân Vương, Quái Đao Thủ"
+  },
+  {
+    "zh": "万春林",
+    "pinyin": "Wan ChunLin",
+    "vi": "Vạn Xuân Lâm",
+    "nickname": "Hỗ Thượng Khương Duy, A Phàm Đề"
+  },
+  {
+    "zh": "钱洪发",
+    "pinyin": "Qian HongFa",
+    "vi": "Tiễn Hồng Phát",
+    "nickname": "Tây Bắc Kỳ Vương"
+  },
+  {
+    "zh": "李曰纯",
+    "pinyin": "Li YueChun",
+    "vi": "Lý Viết Thuần",
+    "nickname": "Tượng Bì Đường"
+  },
+  {
+    "zh": "宗永生",
+    "pinyin": "Zong YongSheng",
+    "vi": "Tông Vĩnh Sinh",
+    "nickname": "Ngưu Bì Đường"
+  },
+  {
+    "zh": "周小平",
+    "pinyin": "Zhou XiaoPing",
+    "vi": "Chu Tiểu Bình",
+    "nickname": "Giang Hồ Thải Bá, Đại Hồ Tử"
+  },
+  {
+    "zh": "臧如意",
+    "pinyin": "Zang RuYi",
+    "vi": "Tang Như Ý",
+    "nickname": "Diệu Trứ Đại Sư"
+  },
+  {
+    "zh": "宋国强",
+    "pinyin": "Song GuoQiang",
+    "vi": "Tống Quốc Cường",
+    "nickname": "Tiểu Tam Mao"
+  },
+  {
+    "zh": "戴荣光",
+    "pinyin": "Dai RongGuang",
+    "vi": "Đái Vinh Quang",
+    "nickname": "Giang Đông Tiểu Bá Vương"
+  },
+  {
+    "zh": "陈富杰",
+    "pinyin": "Chen FuJie",
+    "vi": "Trần Phú Kiệt",
+    "nickname": "Lão Quái"
+  },
+  {
+    "zh": "何连生",
+    "pinyin": "He LianSheng",
+    "vi": "Hà Liên Sinh",
+    "nickname": "Túy Hiệp"
+  },
+  {
+    "zh": "郭长顺",
+    "pinyin": "Guo ChangShun",
+    "vi": "Quách Trường Thuận",
+    "nickname": "Thiết Môn Lý Phú Thắng"
+  },
+  {
+    "zh": "黄仕清",
+    "pinyin": "Huang ShiQing",
+    "vi": "Hoàng Sĩ Thanh",
+    "nickname": "Dã Chiến Tư Lệnh"
+  },
+  {
+    "zh": "张申宏",
+    "pinyin": "Zhang ShenHong",
+    "vi": "Trương Thân Hoành",
+    "nickname": "Trương Quân Trường"
+  },
+  {
+    "zh": "刘宗泽",
+    "pinyin": "Liu ZongZe",
+    "vi": "Lưu Tông Trạch",
+    "nickname": "Lưu Sư Trường, Ngạc Châu Lưu Sư Trường"
+  },
+  {
+    "zh": "连泽特",
+    "pinyin": "Lian ZeTe",
+    "vi": "Liên Trạch Đặc",
+    "nickname": "Liên Trường"
+  },
+  {
+    "zh": "薛文强",
+    "pinyin": "Xue WenQiang",
+    "vi": "Tiết Văn Cường",
+    "nickname": "Thiên Sơn Kiếm"
+  },
+  {
+    "zh": "于红木",
+    "pinyin": "Yu HongMu",
+    "vi": "Vu Hồng Mộc",
+    "nickname": "Phi Đao Đại Tướng Quân"
+  },
+  {
+    "zh": "李鸿嘉",
+    "pinyin": "Li HongJia",
+    "vi": "Lý Hồng Gia",
+    "nickname": "Tam Cá Hỏa Thương Thủ"
+  },
+  {
+    "zh": "刘俊达",
+    "pinyin": "Liu JunDa",
+    "vi": "Lưu Tuấn Đạt",
+    "nickname": "Kỳ Phổ Đả Ấn Cơ"
+  },
+  {
+    "zh": "陈栋",
+    "pinyin": "Chen Dong",
+    "vi": "Trần Đống",
+    "nickname": "Bì Hài Đại Sư"
+  },
+  {
+    "zh": "邬正伟",
+    "pinyin": "Wu ZhengWei",
+    "vi": "Ổ Chính Vĩ",
+    "nickname": "Thiết Tứ Thai"
+  },
+  {
+    "zh": "杨德琪",
+    "pinyin": "Yang DeQi",
+    "vi": "Dương Đức Kỳ",
+    "nickname": "Dương Tiên Nhân"
+  },
+  {
+    "zh": "孟繁睿",
+    "pinyin": "Meng FanRui",
+    "vi": "Mạnh Phồn Duệ",
+    "nickname": "Tiểu Ma Đồng"
+  },
+  {
+    "zh": "马宽",
+    "pinyin": "Ma Kuan",
+    "vi": "Mã Khoan",
+    "nickname": "Hòa Kỳ Mã"
+  },
+  {
+    "zh": "孟辰",
+    "pinyin": "Meng Chen",
+    "vi": "Mạnh Thần",
+    "nickname": "Thiên Mã Vương"
+  },
+  {
+    "zh": "黎德志",
+    "pinyin": "Li DeZhi",
+    "vi": "Lê Đức Chí",
+    "nickname": "Mãnh Hổ Liên Thành"
+  },
+  {
+    "zh": "唐丹",
+    "pinyin": "Tang Dan",
+    "vi": "Đường Đan",
+    "nickname": "Siêu Cấp Đan"
+  },
+  {
+    "zh": "胡明",
+    "pinyin": "Hu Ming",
+    "vi": "Hồ Minh",
+    "nickname": "Nữ Bản Hồ Tư Lệnh, Lục Quan Vương"
+  },
+  {
+    "zh": "张国凤",
+    "pinyin": "Zhang GuoFeng",
+    "vi": "Trương Quốc Phượng",
+    "nickname": "Hồng Nhan Sát Thủ"
+  },
+  {
+    "zh": "时凤兰",
+    "pinyin": "Shi FengLan",
+    "vi": "Thời Phượng Lan",
+    "nickname": "Tượng Kỳ Nữ Thần"
+  },
+  {
+    "zh": "梁妍婷",
+    "pinyin": "Liang YanTing",
+    "vi": "Lương Nghiên Đình",
+    "nickname": "Tượng Kỳ Nhất Chi Hoa"
+  },
+  {
+    "zh": "唐思楠",
+    "pinyin": "Tang SiNan",
+    "vi": "Đường Tư Nam",
+    "nickname": "Tượng Kỳ Tiểu Tiên Nữ"
+  },
+  {
+    "zh": "刚秋英",
+    "pinyin": "Gang QiuYing",
+    "vi": "Cương Thu Anh",
+    "nickname": "Tiểu Cương Pháo"
+  },
+  {
+    "zh": "文静",
+    "pinyin": "Wen Jing",
+    "vi": "Văn Tĩnh",
+    "nickname": "Bạch Nương Tử"
+  },
+  {
+    "zh": "左文静",
+    "pinyin": "Zuo WenJing",
+    "vi": "Tả Văn Tĩnh",
+    "nickname": "Kỳ Đàn Tả Lãnh Thiện"
+  },
+  {
+    "zh": "张江",
+    "pinyin": "Zhang Jiang",
+    "vi": "Trương Giang",
+    "nickname": null
+  },
+  {
+    "zh": "郑一泓",
+    "pinyin": "Zheng YiHong",
+    "vi": "Trịnh Nhất Hoằng",
+    "nickname": null
+  },
+  {
+    "zh": "李少庚",
+    "pinyin": "Li ShaoGeng",
+    "vi": "Lý Thiếu Canh",
+    "nickname": null
+  },
+  {
+    "zh": "潘振波",
+    "pinyin": "Pan ZhenBo",
+    "vi": "Phan Chấn Ba",
+    "nickname": null
+  },
+  {
+    "zh": "王跃飞",
+    "pinyin": "Wang YueFei",
+    "vi": "Vương Dược Phi",
+    "nickname": null
+  },
+  {
+    "zh": "才溢",
+    "pinyin": "Cai Yi",
+    "vi": "Tài Dật",
+    "nickname": null
+  },
+  {
+    "zh": "聂铁文",
+    "pinyin": "Nie TieWen",
+    "vi": "Nhiếp Thiết Văn",
+    "nickname": null
+  },
+  {
+    "zh": "李智屏",
+    "pinyin": "Li ZhiPing",
+    "vi": "Lý Trí Bình",
+    "nickname": null
+  },
+  {
+    "zh": "张强",
+    "pinyin": "Zhang Qiang",
+    "vi": "Trương Cường",
+    "nickname": null
+  },
+  {
+    "zh": "景学义",
+    "pinyin": "Jing XueYi",
+    "vi": "Cảnh Học Nghĩa",
+    "nickname": null
+  },
+  {
+    "zh": "陈寒峰",
+    "pinyin": "Chen HanFeng",
+    "vi": "Trần Hàn Phong",
+    "nickname": null
+  },
+  {
+    "zh": "张晓平",
+    "pinyin": "Zhang XiaoPing",
+    "vi": "Trương Hiểu Bình",
+    "nickname": null
+  },
+  {
+    "zh": "李群",
+    "pinyin": "Li Qun",
+    "vi": "Lý Quần",
+    "nickname": null
+  },
+  {
+    "zh": "汤卓光",
+    "pinyin": "Tang ZhuoGuang",
+    "vi": "Thang Trác Quang",
+    "nickname": null
+  },
+  {
+    "zh": "黄海林",
+    "pinyin": "Huang HaiLin",
+    "vi": "Hoàng Hải Lâm",
+    "nickname": null
+  },
+  {
+    "zh": "邢毅",
+    "pinyin": "Xing Yi",
+    "vi": "Hình Nghị",
+    "nickname": null
+  },
+  {
+    "zh": "李家华",
+    "pinyin": "Li JiaHua",
+    "vi": "Lý Gia Hoa",
+    "nickname": null
+  },
+  {
+    "zh": "谢卓淼",
+    "pinyin": "Xie ZhuoMiao",
+    "vi": "Tạ Trác Miểu",
+    "nickname": null
+  },
+  {
+    "zh": "金松",
+    "pinyin": "Jin Song",
+    "vi": "Kim Tùng",
+    "nickname": null
+  },
+  {
+    "zh": "林宏敏",
+    "pinyin": "Lin HongMin",
+    "vi": "Lâm Hoành Mẫn",
+    "nickname": null
+  },
+  {
+    "zh": "党斐",
+    "pinyin": "Dang Fei",
+    "vi": "Đảng Phỉ",
+    "nickname": null
+  },
+  {
+    "zh": "朱琮思",
+    "pinyin": "Zhu CongSi",
+    "vi": "Chu Tông Tư",
+    "nickname": null
+  },
+  {
+    "zh": "靳玉砚",
+    "pinyin": "Jin YuYan",
+    "vi": "Cận Ngọc Nghiên",
+    "nickname": null
+  },
+  {
+    "zh": "孙树成",
+    "pinyin": "Sun ShuCheng",
+    "vi": "Tôn Thụ Thành",
+    "nickname": null
+  },
+  {
+    "zh": "李望祥",
+    "pinyin": "Li WangXiang",
+    "vi": "Lý Vọng Tường",
+    "nickname": null
+  },
+  {
+    "zh": "李艾东",
+    "pinyin": "Li AiDong",
+    "vi": "Lý Ngải Đông",
+    "nickname": null
+  },
+  {
+    "zh": "许波",
+    "pinyin": "Xu Bo",
+    "vi": "Hứa Ba",
+    "nickname": null
+  },
+  {
+    "zh": "曾启全",
+    "pinyin": "Zeng QiQuan",
+    "vi": "Tăng Khởi Toàn",
+    "nickname": null
+  },
+  {
+    "zh": "徐健秒",
+    "pinyin": "Xu JianMiao",
+    "vi": "Từ Kiện Miễu",
+    "nickname": null
+  },
+  {
+    "zh": "许文学",
+    "pinyin": "Xu WenXue",
+    "vi": "Hứa Văn Học",
+    "nickname": null
+  },
+  {
+    "zh": "李轩",
+    "pinyin": "Li Xuan",
+    "vi": "Lý Hiên",
+    "nickname": null
+  },
+  {
+    "zh": "尚威",
+    "pinyin": "Shang Wei",
+    "vi": "Thượng Uy",
+    "nickname": null
+  },
+  {
+    "zh": "葛维蒲",
+    "pinyin": "Ge WeiPu",
+    "vi": "Cát Duy Bồ",
+    "nickname": null
+  },
+  {
+    "zh": "郭福人",
+    "pinyin": "Guo FuRen",
+    "vi": "Quách Phúc Nhân",
+    "nickname": null
+  },
+  {
+    "zh": "王琳娜",
+    "pinyin": "Wang LinNa",
+    "vi": "Vương Lâm Na",
+    "nickname": null
+  },
+  {
+    "zh": "董旭彬",
+    "pinyin": "Dong XuBin",
+    "vi": "Đổng Húc Bân",
+    "nickname": null
+  },
+  {
+    "zh": "李林",
+    "pinyin": "Li Lin",
+    "vi": "Lý Lâm",
+    "nickname": null
+  },
+  {
+    "zh": "邱东",
+    "pinyin": "Qiu Dong",
+    "vi": "Khâu Đông",
+    "nickname": null
+  },
+  {
+    "zh": "蒋凤山",
+    "pinyin": "Jiang FengShan",
+    "vi": "Tưởng Phụng Sơn",
+    "nickname": null
+  },
+  {
+    "zh": "赵剑",
+    "pinyin": "Zhao Jian",
+    "vi": "Triệu Kiếm",
+    "nickname": null
+  },
+  {
+    "zh": "陈翀",
+    "pinyin": "Chen Chong",
+    "vi": "Trần Xung",
+    "nickname": null
+  },
+  {
+    "zh": "熊学元",
+    "pinyin": "Xiong XueYuan",
+    "vi": "Hùng Học Nguyên",
+    "nickname": null
+  },
+  {
+    "zh": "王国敏",
+    "pinyin": "Wang GuoMin",
+    "vi": "Vương Quốc Mẫn",
+    "nickname": null
+  },
+  {
+    "zh": "程吉俊",
+    "pinyin": "Cheng JiJun",
+    "vi": "Trình Cát Tuấn",
+    "nickname": null
+  },
+  {
+    "zh": "张石",
+    "pinyin": "Zhang Shi",
+    "vi": "Trương Thạch",
+    "nickname": null
+  },
+  {
+    "zh": "龚晓民",
+    "pinyin": "Gong XiaoMin",
+    "vi": "Cung Hiểu Dân",
+    "nickname": null
+  },
+  {
+    "zh": "王晓华",
+    "pinyin": "Wang XiaoHua",
+    "vi": "Vương Hiểu Hoa",
+    "nickname": null
+  },
+  {
+    "zh": "韩松龄",
+    "pinyin": "Han SongLing",
+    "vi": "Hàn Tùng Linh",
+    "nickname": null
+  },
+  {
+    "zh": "胡庆阳",
+    "pinyin": "Hu QingYang",
+    "vi": "Hồ Khánh Dương",
+    "nickname": null
+  },
+  {
+    "zh": "田长兴",
+    "pinyin": "Tian ChangXing",
+    "vi": "Điền Trường Hưng",
+    "nickname": null
+  },
+  {
+    "zh": "陈丽淳",
+    "pinyin": "Chen LiChun",
+    "vi": "Trần Lệ Thuần",
+    "nickname": null
+  },
+  {
+    "zh": "宇兵",
+    "pinyin": "Yu Bing",
+    "vi": "Vũ Binh",
+    "nickname": null
+  },
+  {
+    "zh": "廖二平",
+    "pinyin": "Liao ErPing",
+    "vi": "Liêu Nhị Bình",
+    "nickname": null
+  },
+  {
+    "zh": "黄勇",
+    "pinyin": "Huang Yong",
+    "vi": "Hoàng Dũng",
+    "nickname": null
+  },
+  {
+    "zh": "殷广顺",
+    "pinyin": "Yin GuangShun",
+    "vi": "Ân Quảng Thuận",
+    "nickname": null
+  },
+  {
+    "zh": "彭星",
+    "pinyin": "Peng Xing",
+    "vi": "Bành Tinh",
+    "nickname": null
+  },
+  {
+    "zh": "甘小晋",
+    "pinyin": "Gan XiaoJin",
+    "vi": "Cam Tiểu Tấn",
+    "nickname": null
+  },
+  {
+    "zh": "高海军",
+    "pinyin": "Gao HaiJun",
+    "vi": "Cao Hải Quân",
+    "nickname": null
+  },
+  {
+    "zh": "高明海",
+    "pinyin": "Gao MingHai",
+    "vi": "Cao Minh Hải",
+    "nickname": null
+  },
+  {
+    "zh": "高菲",
+    "pinyin": "Gao Fei",
+    "vi": "Cao Phi",
+    "nickname": null
+  },
+  {
+    "zh": "高飞",
+    "pinyin": "Gao Fei",
+    "vi": "Cao Phi",
+    "nickname": null
+  },
+  {
+    "zh": "葛超然",
+    "pinyin": "Ge ChaoRan",
+    "vi": "Cát Siêu Nhiên",
+    "nickname": null
+  },
+  {
+    "zh": "吉星海",
+    "pinyin": "Ji XingHai",
+    "vi": "Cát Tinh Hải",
+    "nickname": null
+  },
+  {
+    "zh": "周德裕",
+    "pinyin": "Zhou DeYu",
+    "vi": "Châu Đức Dụ",
+    "nickname": null
+  },
+  {
+    "zh": "朱晓虎",
+    "pinyin": "Zhu XiaoHu",
+    "vi": "Châu Hiểu Hổ",
+    "nickname": null
+  },
+  {
+    "zh": "朱祖勤",
+    "pinyin": "Zhu ZuQin",
+    "vi": "Châu Tổ Cần",
+    "nickname": null
+  },
+  {
+    "zh": "周涛",
+    "pinyin": "Zhou Tao",
+    "vi": "Chu Đào",
+    "nickname": null
+  },
+  {
+    "zh": "周德刚",
+    "pinyin": "Zhou DeGang",
+    "vi": "Chu Đức Cương",
+    "nickname": null
+  },
+  {
+    "zh": "周军",
+    "pinyin": "Zhou Jun",
+    "vi": "Chu Quân",
+    "nickname": null
+  },
+  {
+    "zh": "朱晋桢",
+    "pinyin": "Zhu JinZhen",
+    "vi": "Chu Tấn Trinh",
+    "nickname": null
+  },
+  {
+    "zh": "钟涛",
+    "pinyin": "Zhong Tao",
+    "vi": "Chung Đào",
+    "nickname": null
+  },
+  {
+    "zh": "钟少鸿",
+    "pinyin": "Zhong ShaoHong",
+    "vi": "Chung Thiếu Hồng",
+    "nickname": null
+  },
+  {
+    "zh": "章汉强",
+    "pinyin": "Zhang HanQiang",
+    "vi": "Chương Hán Cường",
+    "nickname": null
+  },
+  {
+    "zh": "顾嘉华",
+    "pinyin": "Gu JiaHua",
+    "vi": "Cố Gia Hoa",
+    "nickname": null
+  },
+  {
+    "zh": "工大明",
+    "pinyin": "Gong DaMing",
+    "vi": "Công Đại Minh",
+    "nickname": null
+  },
+  {
+    "zh": "姚宏新",
+    "pinyin": "Yao HongXin",
+    "vi": "Diêu Hoành Tân",
+    "nickname": null
+  },
+  {
+    "zh": "姚洪新",
+    "pinyin": "Yao HongXin",
+    "vi": "Diêu Hồng Tân",
+    "nickname": null
+  },
+  {
+    "zh": "尹昇",
+    "pinyin": "Yin Sheng",
+    "vi": "Doãn Thăng",
+    "nickname": null
+  },
+  {
+    "zh": "喻之青",
+    "pinyin": "Yu ZhiQing",
+    "vi": "Dụ Chi Thanh",
+    "nickname": null
+  },
+  {
+    "zh": "俞云涛",
+    "pinyin": "Yu YunTao",
+    "vi": "Du Vân Đào",
+    "nickname": null
+  },
+  {
+    "zh": "余四海",
+    "pinyin": "Yu SiHai",
+    "vi": "Dư Tứ Hải",
+    "nickname": null
+  },
+  {
+    "zh": "杨柏林",
+    "pinyin": "Yang BaiLin",
+    "vi": "Dương Bách Lâm",
+    "nickname": null
+  },
+  {
+    "zh": "杨汉民",
+    "pinyin": "Yang HanMin",
+    "vi": "Dương Hán Dân",
+    "nickname": null
+  },
+  {
+    "zh": "杨辉",
+    "pinyin": "Yang Hui",
+    "vi": "Dương Huy",
+    "nickname": null
+  },
+  {
+    "zh": "杨剑",
+    "pinyin": "Yang Jian",
+    "vi": "Dương Kiếm",
+    "nickname": null
+  },
+  {
+    "zh": "杨铭",
+    "pinyin": "Yang Ming",
+    "vi": "Dương Minh",
+    "nickname": null
+  },
+  {
+    "zh": "杨成福",
+    "pinyin": "Yang ChengFu",
+    "vi": "Dương Thành Phúc",
+    "nickname": null
+  },
+  {
+    "zh": "杨永明",
+    "pinyin": "Yang YongMing",
+    "vi": "Dương Vĩnh Minh",
+    "nickname": null
+  },
+  {
+    "zh": "谭才文",
+    "pinyin": "Tan CaiWen",
+    "vi": "Đàm Tài Văn",
+    "nickname": null
+  },
+  {
+    "zh": "滕飞",
+    "pinyin": "Teng Fei",
+    "vi": "Đằng Phi",
+    "nickname": null
+  },
+  {
+    "zh": "邓桂林",
+    "pinyin": "Deng GuiLin",
+    "vi": "Đặng Quế Lâm",
+    "nickname": null
+  },
+  {
+    "zh": "邓颂宏",
+    "pinyin": "Deng SongHong",
+    "vi": "Đặng Tụng Hoành",
+    "nickname": null
+  },
+  {
+    "zh": "窦超",
+    "pinyin": "Dou Chao",
+    "vi": "Đậu Siêu",
+    "nickname": null
+  },
+  {
+    "zh": "窦国拄",
+    "pinyin": "Dou GuoZhu",
+    "vi": "Đậu Quốc Trụ",
+    "nickname": null
+  },
+  {
+    "zh": "田菏",
+    "pinyin": "Tian He",
+    "vi": "Điền Hà",
+    "nickname": null
+  },
+  {
+    "zh": "丁传华",
+    "pinyin": "Ding ChuanHua",
+    "vi": "Đinh Truyện Hoa",
+    "nickname": null
+  },
+  {
+    "zh": "屠国良",
+    "pinyin": "Tu GuoLiang",
+    "vi": "Đồ Quốc Lương",
+    "nickname": null
+  },
+  {
+    "zh": "杜晨昊",
+    "pinyin": "Du ChenHao",
+    "vi": "Đỗ Thần Hạo",
+    "nickname": null
+  },
+  {
+    "zh": "童本平",
+    "pinyin": "Tong BenPing",
+    "vi": "Đổng Bản Bình",
+    "nickname": null
+  },
+  {
+    "zh": "董子仲",
+    "pinyin": "Dong ZiZhong",
+    "vi": "Đổng Tử Trọng",
+    "nickname": null
+  },
+  {
+    "zh": "董文渊",
+    "pinyin": "Dong WenYuan",
+    "vi": "Đổng Văn Uyên",
+    "nickname": null
+  },
+  {
+    "zh": "何刚",
+    "pinyin": "He Gang",
+    "vi": "Hà Cương",
+    "nickname": null
+  },
+  {
+    "zh": "何顺安",
+    "pinyin": "He ShunAn",
+    "vi": "Hà Thuận An",
+    "nickname": null
+  },
+  {
+    "zh": "何兆雄",
+    "pinyin": "He ZhaoXiong",
+    "vi": "Hà Triệu Hùng",
+    "nickname": null
+  },
+  {
+    "zh": "何文哲",
+    "pinyin": "He WenZhe",
+    "vi": "Hà Văn Triết",
+    "nickname": null
+  },
+  {
+    "zh": "何伟宁",
+    "pinyin": "He WeiNing",
+    "vi": "Hà Vĩ Ninh",
+    "nickname": null
+  },
+  {
+    "zh": "韩强",
+    "pinyin": "Han Qiang",
+    "vi": "Hàn Cường",
+    "nickname": null
+  },
+  {
+    "zh": "项阳红",
+    "pinyin": "Xiang YangHong",
+    "vi": "Hạng Dương Hồng",
+    "nickname": null
+  },
+  {
+    "zh": "侯昭忠",
+    "pinyin": "Hou ZhaoZhong",
+    "vi": "Hầu Chiêu Trung",
+    "nickname": null
+  },
+  {
+    "zh": "胡景尧",
+    "pinyin": "Hu JingYao",
+    "vi": "Hồ Cảnh Nghiêu",
+    "nickname": null
+  },
+  {
+    "zh": "胡玉山",
+    "pinyin": "Hu YuShan",
+    "vi": "Hồ Ngọc Sơn",
+    "nickname": null
+  },
+  {
+    "zh": "胡小静",
+    "pinyin": "Hu XiaoJing",
+    "vi": "Hồ Tiểu Tĩnh",
+    "nickname": null
+  },
+  {
+    "zh": "华辰昊",
+    "pinyin": "Hua ChenHao",
+    "vi": "Hoa Thần Hạo",
+    "nickname": null
+  },
+  {
+    "zh": "黄丹青",
+    "pinyin": "Huang DanQing",
+    "vi": "Hoàng Đan Thanh",
+    "nickname": null
+  },
+  {
+    "zh": "黄学谦",
+    "pinyin": "Huang XueQian",
+    "vi": "Hoàng Học Khiêm",
+    "nickname": null
+  },
+  {
+    "zh": "黄光颖",
+    "pinyin": "Huang GuangYing",
+    "vi": "Hoàng Quang Dĩnh",
+    "nickname": null
+  },
+  {
+    "zh": "黄少龙",
+    "pinyin": "Huang ShaoLong",
+    "vi": "Hoàng Thiếu Long",
+    "nickname": null
+  },
+  {
+    "zh": "黄松轩",
+    "pinyin": "Huang SongXuan",
+    "vi": "Hoàng Tùng Hiên",
+    "nickname": null
+  },
+  {
+    "zh": "洪磊鑫",
+    "pinyin": "Hong LeiXin",
+    "vi": "Hồng Lỗi Hâm",
+    "nickname": null
+  },
+  {
+    "zh": "许国义",
+    "pinyin": "Xu GuoYi",
+    "vi": "Hứa Quốc Nghĩa",
+    "nickname": null
+  },
+  {
+    "zh": "许文章",
+    "pinyin": "Xu WenZhang",
+    "vi": "Hứa Văn Chương",
+    "nickname": null
+  },
+  {
+    "zh": "柯善林",
+    "pinyin": "Ke ShanLin",
+    "vi": "Kha Thiện Lâm",
+    "nickname": null
+  },
+  {
+    "zh": "姜海涛",
+    "pinyin": "Jiang HaiTao",
+    "vi": "Khương Hải Đào",
+    "nickname": null
+  },
+  {
+    "zh": "荆聪",
+    "pinyin": "Jing Cong",
+    "vi": "Kinh Thông",
+    "nickname": null
+  },
+  {
+    "zh": "罗忠才",
+    "pinyin": "Luo ZhongCai",
+    "vi": "La Trung Tài",
+    "nickname": null
+  },
+  {
+    "zh": "林进春",
+    "pinyin": "Lin JinChun",
+    "vi": "Lâm Tiến Xuân",
+    "nickname": null
+  },
+  {
+    "zh": "林文汉",
+    "pinyin": "Lin WenHan",
+    "vi": "Lâm Văn Hán",
+    "nickname": null
+  },
+  {
+    "zh": "柳天",
+    "pinyin": "Liu Tian",
+    "vi": "Liễu Thiên",
+    "nickname": null
+  },
+  {
+    "zh": "鲁天",
+    "pinyin": "Lu Tian",
+    "vi": "Lỗ Thiên",
+    "nickname": null
+  },
+  {
+    "zh": "栾枫",
+    "pinyin": "Luan Feng",
+    "vi": "Loan Phong",
+    "nickname": null
+  },
+  {
+    "zh": "陆峥嵘",
+    "pinyin": "Lu ZhengRong",
+    "vi": "Lục Tranh Vanh",
+    "nickname": null
+  },
+  {
+    "zh": "梁辉远",
+    "pinyin": "Liang HuiYuan",
+    "vi": "Lương Huy Viễn",
+    "nickname": null
+  },
+  {
+    "zh": "梁军",
+    "pinyin": "Liang Jun",
+    "vi": "Lương Quân",
+    "nickname": null
+  },
+  {
+    "zh": "梁文斌",
+    "pinyin": "Liang WenBin",
+    "vi": "Lương Văn Bân",
+    "nickname": null
+  },
+  {
+    "zh": "刘柏宏",
+    "pinyin": "Liu BaiHong",
+    "vi": "Lưu Bách Hoành",
+    "nickname": null
+  },
+  {
+    "zh": "刘征",
+    "pinyin": "Liu Zheng",
+    "vi": "Lưu Chinh",
+    "nickname": null
+  },
+  {
+    "zh": "刘强",
+    "pinyin": "Liu Qiang",
+    "vi": "Lưu Cường",
+    "nickname": null
+  },
+  {
+    "zh": "刘奕达",
+    "pinyin": "Liu YiDa",
+    "vi": "Lưu Dịch Đạt",
+    "nickname": null
+  },
+  {
+    "zh": "刘昱",
+    "pinyin": "Liu Yu",
+    "vi": "Lưu Dục",
+    "nickname": null
+  },
+  {
+    "zh": "刘克非",
+    "pinyin": "Liu KeFei",
+    "vi": "Lưu Khắc Phi",
+    "nickname": null
+  },
+  {
+    "zh": "刘磊",
+    "pinyin": "Liu Lei",
+    "vi": "Lưu Lỗi",
+    "nickname": null
+  },
+  {
+    "zh": "刘龙",
+    "pinyin": "Liu Long",
+    "vi": "Lưu Long",
+    "nickname": null
+  },
+  {
+    "zh": "刘毅",
+    "pinyin": "Liu Yi",
+    "vi": "Lưu Nghị",
+    "nickname": null
+  },
+  {
+    "zh": "刘军",
+    "pinyin": "Liu Jun",
+    "vi": "Lưu Quân",
+    "nickname": null
+  },
+  {
+    "zh": "刘光辉",
+    "pinyin": "Liu GuangHui",
+    "vi": "Lưu Quang Huy",
+    "nickname": null
+  },
+  {
+    "zh": "刘星",
+    "pinyin": "Liu Xing",
+    "vi": "Lưu Tinh",
+    "nickname": null
+  },
+  {
+    "zh": "刘子健",
+    "pinyin": "Liu ZiJian",
+    "vi": "Lưu Tử Kiện",
+    "nickname": null
+  },
+  {
+    "zh": "李波",
+    "pinyin": "Li Bo",
+    "vi": "Lý Ba",
+    "nickname": null
+  },
+  {
+    "zh": "李鹏",
+    "pinyin": "Li Peng",
+    "vi": "Lý Bằng",
+    "nickname": null
+  },
+  {
+    "zh": "李炳贤",
+    "pinyin": "Li BingXian",
+    "vi": "Lý Bính Hiền",
+    "nickname": null
+  },
+  {
+    "zh": "李锦欢",
+    "pinyin": "Li JinHuan",
+    "vi": "Lý Cẩm Hoan",
+    "nickname": null
+  },
+  {
+    "zh": "李强",
+    "pinyin": "Li Qiang",
+    "vi": "Lý Cường",
+    "nickname": null
+  },
+  {
+    "zh": "李翰林",
+    "pinyin": "Li HanLin",
+    "vi": "Lý Hàn Lâm",
+    "nickname": null
+  },
+  {
+    "zh": "李晓晖",
+    "pinyin": "Li XiaoHui",
+    "vi": "Lý Hiểu Huy",
+    "nickname": null
+  },
+  {
+    "zh": "李学淏",
+    "pinyin": "Li XueHao",
+    "vi": "Lý Học Hạo",
+    "nickname": null
+  },
+  {
+    "zh": "李迈新",
+    "pinyin": "Li MaiXin",
+    "vi": "Lý Mại Tân",
+    "nickname": null
+  },
+  {
+    "zh": "李冠男",
+    "pinyin": "Li GuanNan",
+    "vi": "Lý Quan Nam",
+    "nickname": null
+  },
+  {
+    "zh": "李青昱",
+    "pinyin": "Li QingYu",
+    "vi": "Lý Thanh Dục",
+    "nickname": null
+  },
+  {
+    "zh": "李成蹊",
+    "pinyin": "Li ChengXi",
+    "vi": "Lý Thành Hề",
+    "nickname": null
+  },
+  {
+    "zh": "李守谦",
+    "pinyin": "Li ShouQian",
+    "vi": "Lý Thủ Khiêm",
+    "nickname": null
+  },
+  {
+    "zh": "李小龙",
+    "pinyin": "Li XiaoLong",
+    "vi": "Lý Tiểu Long",
+    "nickname": null
+  },
+  {
+    "zh": "李丛德",
+    "pinyin": "Li CongDe",
+    "vi": "Lý Tùng Đức",
+    "nickname": null
+  },
+  {
+    "zh": "李禹",
+    "pinyin": "Li Yu",
+    "vi": "Lý Vũ",
+    "nickname": null
+  },
+  {
+    "zh": "马惠城",
+    "pinyin": "Ma HuiCheng",
+    "vi": "Mã Huệ Thành",
+    "nickname": null
+  },
+  {
+    "zh": "闵仁",
+    "pinyin": "Min Ren",
+    "vi": "Mẫn Nhân",
+    "nickname": null
+  },
+  {
+    "zh": "倪敏",
+    "pinyin": "Ni Min",
+    "vi": "Nghê Mẫn",
+    "nickname": null
+  },
+  {
+    "zh": "严俊",
+    "pinyin": "Yan Jun",
+    "vi": "Nghiêm Tuấn",
+    "nickname": null
+  },
+  {
+    "zh": "吴安勤",
+    "pinyin": "Wu AnQin",
+    "vi": "Ngô An Cần",
+    "nickname": null
+  },
+  {
+    "zh": "吴欣洋",
+    "pinyin": "Wu XinYang",
+    "vi": "Ngô Hân Dương",
+    "nickname": null
+  },
+  {
+    "zh": "吴金永",
+    "pinyin": "Wu JinYong",
+    "vi": "Ngô Kim Vĩnh",
+    "nickname": null
+  },
+  {
+    "zh": "吴魏",
+    "pinyin": "Wu Wei",
+    "vi": "Ngô Nguỵ",
+    "nickname": null
+  },
+  {
+    "zh": "吴贵临",
+    "pinyin": "Wu GuiLin",
+    "vi": "Ngô Quý Lâm",
+    "nickname": null
+  },
+  {
+    "zh": "吴优",
+    "pinyin": "Wu You",
+    "vi": "Ngô Ưu",
+    "nickname": null
+  },
+  {
+    "zh": "言穆江",
+    "pinyin": "Yan MuJiang",
+    "vi": "Ngôn Mục Giang",
+    "nickname": null
+  },
+  {
+    "zh": "虞伟龙",
+    "pinyin": "Yu WeiLong",
+    "vi": "Ngu Vĩ Long",
+    "nickname": null
+  },
+  {
+    "zh": "任刚",
+    "pinyin": "Ren Gang",
+    "vi": "Nhậm Cương",
+    "nickname": null
+  },
+  {
+    "zh": "任建",
+    "pinyin": "Ren Jian",
+    "vi": "Nhậm Kiến",
+    "nickname": null
+  },
+  {
+    "zh": "茹一淳",
+    "pinyin": "Ru YiChun",
+    "vi": "Như Nhất Thuần",
+    "nickname": null
+  },
+  {
+    "zh": "范思远",
+    "pinyin": "Fan SiYuan",
+    "vi": "Phạm Tư Viễn",
+    "nickname": null
+  },
+  {
+    "zh": "傅宝胜",
+    "pinyin": "Fu BaoSheng",
+    "vi": "Phó Bảo Thắng",
+    "nickname": null
+  },
+  {
+    "zh": "冯明光",
+    "pinyin": "Feng MingGuang",
+    "vi": "Phùng Minh Quang",
+    "nickname": null
+  },
+  {
+    "zh": "冯光明",
+    "pinyin": "Feng GuangMing",
+    "vi": "Phùng Quang Minh",
+    "nickname": null
+  },
+  {
+    "zh": "霍羡勇",
+    "pinyin": "Huo XianYong",
+    "vi": "Quắc Tiện Dũng",
+    "nickname": null
+  },
+  {
+    "zh": "郭家兴",
+    "pinyin": "Guo JiaXing",
+    "vi": "Quách Gia Hưng",
+    "nickname": null
+  },
+  {
+    "zh": "郭凤达",
+    "pinyin": "Guo FengDa",
+    "vi": "Quách Phượng Đạt",
+    "nickname": null
+  },
+  {
+    "zh": "郭永振",
+    "pinyin": "Guo YongZhen",
+    "vi": "Quách Vĩnh Chấn",
+    "nickname": null
+  },
+  {
+    "zh": "权德利",
+    "pinyin": "Quan DeLi",
+    "vi": "Quyền Đức Lợi",
+    "nickname": null
+  },
+  {
+    "zh": "蔡忠诚",
+    "pinyin": "Cai ZhongCheng",
+    "vi": "Sái Trung Thành",
+    "nickname": null
+  },
+  {
+    "zh": "谢丹枫",
+    "pinyin": "Xie DanFeng",
+    "vi": "Tạ Đan Phong",
+    "nickname": null
+  },
+  {
+    "zh": "谢新琦",
+    "pinyin": "Xie XinQi",
+    "vi": "Tạ Tân Kỳ",
+    "nickname": null
+  },
+  {
+    "zh": "秦荣",
+    "pinyin": "Qin Rong",
+    "vi": "Tần Vinh",
+    "nickname": null
+  },
+  {
+    "zh": "曾东平",
+    "pinyin": "Zeng DongPing",
+    "vi": "Tằng Đông Bình",
+    "nickname": null
+  },
+  {
+    "zh": "曹霖",
+    "pinyin": "Cao Lin",
+    "vi": "Tào Lâm",
+    "nickname": null
+  },
+  {
+    "zh": "沈志奕",
+    "pinyin": "Shen ZhiYi",
+    "vi": "Thẩm Chí Dịch",
+    "nickname": null
+  },
+  {
+    "zh": "申嘉伟",
+    "pinyin": "Shen JiaWei",
+    "vi": "Thân Gia Vĩ",
+    "nickname": null
+  },
+  {
+    "zh": "崔革",
+    "pinyin": "Cui Ge",
+    "vi": "Thôi Cách",
+    "nickname": null
+  },
+  {
+    "zh": "崔岩",
+    "pinyin": "Cui Yan",
+    "vi": "Thôi Nham",
+    "nickname": null
+  },
+  {
+    "zh": "崔峻",
+    "pinyin": "Cui Jun",
+    "vi": "Thôi Tuấn",
+    "nickname": null
+  },
+  {
+    "zh": "尚培峰",
+    "pinyin": "Shang PeiFeng",
+    "vi": "Thượng Bồi Phong",
+    "nickname": null
+  },
+  {
+    "zh": "商思源",
+    "pinyin": "Shang SiYuan",
+    "vi": "Thương Tư Nguyên",
+    "nickname": null
+  },
+  {
+    "zh": "肖革联",
+    "pinyin": "Xiao GeLian",
+    "vi": "Tiêu Cách Liên",
+    "nickname": null
+  },
+  {
+    "zh": "焦明理",
+    "pinyin": "Jiao MingLi",
+    "vi": "Tiêu Minh Lý",
+    "nickname": null
+  },
+  {
+    "zh": "苏沃松",
+    "pinyin": "Su WoSong",
+    "vi": "Tô Ốc Tùng",
+    "nickname": null
+  },
+  {
+    "zh": "孙博",
+    "pinyin": "Sun Bo",
+    "vi": "Tôn Bác",
+    "nickname": null
+  },
+  {
+    "zh": "孙志伟",
+    "pinyin": "Sun ZhiWei",
+    "vi": "Tôn Chí Vĩ",
+    "nickname": null
+  },
+  {
+    "zh": "孙逸阳",
+    "pinyin": "Sun YiYang",
+    "vi": "Tôn Dật Dương",
+    "nickname": null
+  },
+  {
+    "zh": "孙育峰",
+    "pinyin": "Sun YuFeng",
+    "vi": "Tôn Dục Phong",
+    "nickname": null
+  },
+  {
+    "zh": "孙昕昊",
+    "pinyin": "Sun XinHao",
+    "vi": "Tôn Hân Hạo",
+    "nickname": null
+  },
+  {
+    "zh": "孙继浩",
+    "pinyin": "Sun JiHao",
+    "vi": "Tôn Kế Hạo",
+    "nickname": null
+  },
+  {
+    "zh": "孙庆利",
+    "pinyin": "Sun QingLi",
+    "vi": "Tôn Khánh Lợi",
+    "nickname": null
+  },
+  {
+    "zh": "孙启忠",
+    "pinyin": "Sun QiZhong",
+    "vi": "Tôn Khởi Trung",
+    "nickname": null
+  },
+  {
+    "zh": "孙光琪",
+    "pinyin": "Sun GuangQi",
+    "vi": "Tôn Quang Kỳ",
+    "nickname": null
+  },
+  {
+    "zh": "卓赞烽",
+    "pinyin": "Zhuo ZanFeng",
+    "vi": "Trác Tán Phong",
+    "nickname": null
+  },
+  {
+    "zh": "陈志军",
+    "pinyin": "Chen ZhiJun",
+    "vi": "Trần Chí Quân",
+    "nickname": null
+  },
+  {
+    "zh": "陈地华",
+    "pinyin": "Chen DiHua",
+    "vi": "Trần Địa Hoa",
+    "nickname": null
+  },
+  {
+    "zh": "陈泓盛",
+    "pinyin": "Chen HongSheng",
+    "vi": "Trần Hoằng Thịnh",
+    "nickname": null
+  },
+  {
+    "zh": "陈启明",
+    "pinyin": "Chen QiMing",
+    "vi": "Trần Khởi Minh",
+    "nickname": null
+  },
+  {
+    "zh": "陈建国",
+    "pinyin": "Chen JianGuo",
+    "vi": "Trần Kiến Quốc",
+    "nickname": null
+  },
+  {
+    "zh": "陈鱼",
+    "pinyin": "Chen Yu",
+    "vi": "Trần Ngư",
+    "nickname": null
+  },
+  {
+    "zh": "陈信安",
+    "pinyin": "Chen XinAn",
+    "vi": "Trần Tín An",
+    "nickname": null
+  },
+  {
+    "zh": "陈卓",
+    "pinyin": "Chen Zhuo",
+    "vi": "Trần Trác",
+    "nickname": null
+  },
+  {
+    "zh": "庄永熙",
+    "pinyin": "Zhuang YongXi",
+    "vi": "Trang Vĩnh Hy",
+    "nickname": null
+  },
+  {
+    "zh": "邹立武",
+    "pinyin": "Zou LiWu",
+    "vi": "Trâu Lập Võ",
+    "nickname": null
+  },
+  {
+    "zh": "迟新德",
+    "pinyin": "Chi XinDe",
+    "vi": "Trì Tân Đức",
+    "nickname": null
+  },
+  {
+    "zh": "赵殿宇",
+    "pinyin": "Zhao DianYu",
+    "vi": "Triệu Điện Vũ",
+    "nickname": null
+  },
+  {
+    "zh": "赵勇霖",
+    "pinyin": "Zhao YongLin",
+    "vi": "Triệu Dũng Lâm",
+    "nickname": null
+  },
+  {
+    "zh": "赵旸鹤",
+    "pinyin": "Zhao YangHe",
+    "vi": "Triệu Dương Hạc",
+    "nickname": null
+  },
+  {
+    "zh": "赵利琴",
+    "pinyin": "Zhao LiQin",
+    "vi": "Triệu Lợi Cầm",
+    "nickname": null
+  },
+  {
+    "zh": "赵汝权",
+    "pinyin": "Zhao RuQuan",
+    "vi": "Triệu Nhữ Quyền",
+    "nickname": null
+  },
+  {
+    "zh": "赵攀伟",
+    "pinyin": "Zhao PanWei",
+    "vi": "Triệu Phan Vĩ",
+    "nickname": null
+  },
+  {
+    "zh": "赵新笑",
+    "pinyin": "Zhao XinXiao",
+    "vi": "Triệu Tân Tiếu",
+    "nickname": null
+  },
+  {
+    "zh": "赵顺心",
+    "pinyin": "Zhao ShunXin",
+    "vi": "Triệu Thuận Tâm",
+    "nickname": null
+  },
+  {
+    "zh": "赵子雨",
+    "pinyin": "Zhao ZiYu",
+    "vi": "Triệu Tử Vũ",
+    "nickname": null
+  },
+  {
+    "zh": "郑欣",
+    "pinyin": "Zheng Xin",
+    "vi": "Trịnh Hân",
+    "nickname": null
+  },
+  {
+    "zh": "程建忠",
+    "pinyin": "Cheng JianZhong",
+    "vi": "Trình Kiến Trung",
+    "nickname": null
+  },
+  {
+    "zh": "程敬超",
+    "pinyin": "Cheng JingChao",
+    "vi": "Trình Kính Siêu",
+    "nickname": null
+  },
+  {
+    "zh": "程龙",
+    "pinyin": "Cheng Long",
+    "vi": "Trình Long",
+    "nickname": null
+  },
+  {
+    "zh": "郑乃东",
+    "pinyin": "Zheng NaiDong",
+    "vi": "Trịnh Nãi Đông",
+    "nickname": null
+  },
+  {
+    "zh": "郑新年",
+    "pinyin": "Zheng XinNian",
+    "vi": "Trịnh Tân Niên",
+    "nickname": null
+  },
+  {
+    "zh": "程宇东",
+    "pinyin": "Cheng YuDong",
+    "vi": "Trình Vũ Đông",
+    "nickname": null
+  },
+  {
+    "zh": "郑宇航",
+    "pinyin": "Zheng YuHang",
+    "vi": "Trịnh Vũ Hàng",
+    "nickname": null
+  },
+  {
+    "zh": "张影富",
+    "pinyin": "Zhang YingFu",
+    "vi": "Trương Ảnh Phú",
+    "nickname": null
+  },
+  {
+    "zh": "张彬",
+    "pinyin": "Zhang Bin",
+    "vi": "Trương Bân",
+    "nickname": null
+  },
+  {
+    "zh": "张志明",
+    "pinyin": "Zhang ZhiMing",
+    "vi": "Trương Chí Minh",
+    "nickname": null
+  },
+  {
+    "zh": "张民革",
+    "pinyin": "Zhang MinGe",
+    "vi": "Trương Dân Cách",
+    "nickname": null
+  },
+  {
+    "zh": "张欣",
+    "pinyin": "Zhang Xin",
+    "vi": "Trương Hân",
+    "nickname": null
+  },
+  {
+    "zh": "张学潮",
+    "pinyin": "Zhang XueChao",
+    "vi": "Trương Học Triều",
+    "nickname": null
+  },
+  {
+    "zh": "张会民",
+    "pinyin": "Zhang HuiMin",
+    "vi": "Trương Hội Dân",
+    "nickname": null
+  },
+  {
+    "zh": "张惠民",
+    "pinyin": "Zhang HuiMin",
+    "vi": "Trương Huệ Dân",
+    "nickname": null
+  },
+  {
+    "zh": "张兰天",
+    "pinyin": "Zhang LanTian",
+    "vi": "Trương Lan Thiên",
+    "nickname": null
+  },
+  {
+    "zh": "张录",
+    "pinyin": "Zhang Lu",
+    "vi": "Trương Lục",
+    "nickname": null
+  },
+  {
+    "zh": "张明忠",
+    "pinyin": "Zhang MingZhong",
+    "vi": "Trương Minh Trung",
+    "nickname": null
+  },
+  {
+    "zh": "张元启",
+    "pinyin": "Zhang YuanQi",
+    "vi": "Trương Nguyên Khởi",
+    "nickname": null
+  },
+  {
+    "zh": "张成楚",
+    "pinyin": "Zhang ChengChu",
+    "vi": "Trương Thành Sở",
+    "nickname": null
+  },
+  {
+    "zh": "张瑞峰",
+    "pinyin": "Zhang RuiFeng",
+    "vi": "Trương Thuỵ Phong",
+    "nickname": null
+  },
+  {
+    "zh": "张致忠",
+    "pinyin": "Zhang ZhiZhong",
+    "vi": "Trương Trí Trung",
+    "nickname": null
+  },
+  {
+    "zh": "徐彬",
+    "pinyin": "Xu Bin",
+    "vi": "Từ Bân",
+    "nickname": null
+  },
+  {
+    "zh": "徐昱俊科",
+    "pinyin": "Xu YuJunKe",
+    "vi": "Từ Dục Tuấn Khoa",
+    "nickname": null
+  },
+  {
+    "zh": "徐昊",
+    "pinyin": "Xu Hao",
+    "vi": "Từ Hạo",
+    "nickname": null
+  },
+  {
+    "zh": "徐崇峰",
+    "pinyin": "Xu ChongFeng",
+    "vi": "Từ Sùng Phong",
+    "nickname": null
+  },
+  {
+    "zh": "宿少峰",
+    "pinyin": "Su ShaoFeng",
+    "vi": "Túc Thiểu Phong",
+    "nickname": null
+  },
+  {
+    "zh": "蒋志梁",
+    "pinyin": "Jiang ZhiLiang",
+    "vi": "Tưởng Chí Lương",
+    "nickname": null
+  },
+  {
+    "zh": "蒋融冰",
+    "pinyin": "Jiang RongBing",
+    "vi": "Tưởng Dung Băng",
+    "nickname": null
+  },
+  {
+    "zh": "蒋全胜",
+    "pinyin": "Jiang QuanSheng",
+    "vi": "Tưởng Toàn Thắng",
+    "nickname": null
+  },
+  {
+    "zh": "蔚强",
+    "pinyin": "Wei Qiang",
+    "vi": "Uý Cường",
+    "nickname": null
+  },
+  {
+    "zh": "万耀明",
+    "pinyin": "Wan YaoMing",
+    "vi": "Vạn Diệu Minh",
+    "nickname": null
+  },
+  {
+    "zh": "万科",
+    "pinyin": "Wan Ke",
+    "vi": "Vạn Khoa",
+    "nickname": null
+  },
+  {
+    "zh": "袁洪梁",
+    "pinyin": "Yuan HongLiang",
+    "vi": "Viên Hồng Lương",
+    "nickname": null
+  },
+  {
+    "zh": "袁益平",
+    "pinyin": "Yuan YiPing",
+    "vi": "Viên Ích Bình",
+    "nickname": null
+  },
+  {
+    "zh": "袁国良",
+    "pinyin": "Yuan GuoLiang",
+    "vi": "Viên Quốc Lương",
+    "nickname": null
+  },
+  {
+    "zh": "武俊强",
+    "pinyin": "Wu JunQiang",
+    "vi": "Võ Tuấn Cường",
+    "nickname": null
+  },
+  {
+    "zh": "于川",
+    "pinyin": "Yu Chuan",
+    "vi": "Vu Xuyên",
+    "nickname": null
+  },
+  {
+    "zh": "王亚琦",
+    "pinyin": "Wang YaQi",
+    "vi": "Vương Á Kỳ",
+    "nickname": null
+  },
+  {
+    "zh": "王大明",
+    "pinyin": "Wang DaMing",
+    "vi": "Vương Đại Minh",
+    "nickname": null
+  },
+  {
+    "zh": "王东",
+    "pinyin": "Wang Dong",
+    "vi": "Vương Đông",
+    "nickname": null
+  },
+  {
+    "zh": "王家瑞",
+    "pinyin": "Wang JiaRui",
+    "vi": "Vương Gia Thụy",
+    "nickname": null
+  },
+  {
+    "zh": "王鑫海",
+    "pinyin": "Wang XinHai",
+    "vi": "Vương Hâm Hải",
+    "nickname": null
+  },
+  {
+    "zh": "王昊",
+    "pinyin": "Wang Hao",
+    "vi": "Vương Hạo",
+    "nickname": null
+  },
+  {
+    "zh": "王浩楠",
+    "pinyin": "Wang HaoNan",
+    "vi": "Vương Hạo Nam",
+    "nickname": null
+  },
+  {
+    "zh": "王兴业",
+    "pinyin": "Wang XingYe",
+    "vi": "Vương Hưng Nghiệp",
+    "nickname": null
+  },
+  {
+    "zh": "王向明",
+    "pinyin": "Wang XiangMing",
+    "vi": "Vương Hướng Minh",
+    "nickname": null
+  },
+  {
+    "zh": "王继荣",
+    "pinyin": "Wang JiRong",
+    "vi": "Vương Kế Vinh",
+    "nickname": null
+  },
+  {
+    "zh": "王廓",
+    "pinyin": "Wang Kuo",
+    "vi": "Vương Khuếch",
+    "nickname": null
+  },
+  {
+    "zh": "王建春",
+    "pinyin": "Wang JianChun",
+    "vi": "Vương Kiến Xuân",
+    "nickname": null
+  },
+  {
+    "zh": "王国栋",
+    "pinyin": "Wang GuoDong",
+    "vi": "Vương Quốc Đống",
+    "nickname": null
+  },
+  {
+    "zh": "王贵福",
+    "pinyin": "Wang GuiFu",
+    "vi": "Vương Quý Phúc",
+    "nickname": null
+  },
+  {
+    "zh": "王再越",
+    "pinyin": "Wang ZaiYue",
+    "vi": "Vương Tái Việt",
+    "nickname": null
+  },
+  {
+    "zh": "王新光",
+    "pinyin": "Wang XinGuang",
+    "vi": "Vương Tân Quang",
+    "nickname": null
+  },
+  {
+    "zh": "王清",
+    "pinyin": "Wang Qing",
+    "vi": "Vương Thanh",
+    "nickname": null
+  },
+  {
+    "zh": "王瑞祥",
+    "pinyin": "Wang RuiXiang",
+    "vi": "Vương Thuỵ Tường",
+    "nickname": null
+  },
+  {
+    "zh": "王禹博",
+    "pinyin": "Wang YuBo",
+    "vi": "Vương Vũ Bác",
+    "nickname": null
+  },
+  {
+    "zh": "王宇航",
+    "pinyin": "Wang YuHang",
+    "vi": "Vương Vũ Hàng",
+    "nickname": null
+  },
+  {
+    "zh": "韦向阳",
+    "pinyin": "Wei XiangYang",
+    "vi": "Vy Hướng Dương",
+    "nickname": null
+  },
+  {
+    "zh": "车兴国",
+    "pinyin": "Che XingGuo",
+    "vi": "Xa Hưng Quốc",
+    "nickname": null
+  },
+  {
+    "zh": "么毅",
+    "pinyin": "Yao Yi",
+    "vi": "Yêu Nghị",
+    "nickname": null
+  },
+  {
+    "zh": "董毓男",
+    "pinyin": "Dong YuNan",
+    "vi": "Đổng Dục Nam",
+    "nickname": null
+  },
+  {
+    "zh": "胡雯銥",
+    "pinyin": "Hu WenYi",
+    "vi": "Hồ Văn Y",
+    "nickname": null
+  },
+  {
+    "zh": "陈幸琳",
+    "pinyin": "Chen XingLin",
+    "vi": "Trần Hạnh Lâm",
+    "nickname": null
+  },
+  {
+    "zh": "李沁",
+    "pinyin": "Li Qin",
+    "vi": "Lý Tấm",
+    "nickname": null
+  },
+  {
+    "zh": "郎祺琪",
+    "pinyin": "Lang QiQi",
+    "vi": "Lang Kỳ Kỳ",
+    "nickname": null
+  },
+  {
+    "zh": "杨世哲",
+    "pinyin": "Yang ShiZhe",
+    "vi": "Dương Thế Triết",
+    "nickname": null
+  },
+  {
+    "zh": "魏依林",
+    "pinyin": "Wei YiLin",
+    "vi": "Ngụy Y Lâm",
+    "nickname": null
+  },
+  {
+    "zh": "苏奕霖",
+    "pinyin": "Su YiLin",
+    "vi": "Tô Dịch Lâm",
+    "nickname": null
+  },
+  {
+    "zh": "陈羽琦",
+    "pinyin": "Chen YuQi",
+    "vi": "Trần Vũ Kỳ",
+    "nickname": null
+  },
+  {
+    "zh": "王子涵",
+    "pinyin": "Wang ZiHan",
+    "vi": "Vương Tử Hàm",
+    "nickname": null
+  },
+  {
+    "zh": "沈思凡",
+    "pinyin": "Shen SiFan",
+    "vi": "Thẩm Tư Phàm",
+    "nickname": null
+  },
+  {
+    "zh": "张婷婷",
+    "pinyin": "Zhang TingTing",
+    "vi": "Trương Đình Đình",
+    "nickname": null
+  },
+  {
+    "zh": "董嘉琦",
+    "pinyin": "Dong JiaQi",
+    "vi": "Đổng Gia Kỳ",
+    "nickname": null
+  },
+  {
+    "zh": "王文君",
+    "pinyin": "Wang WenJun",
+    "vi": "Vương Văn Quân",
+    "nickname": null
+  },
+  {
+    "zh": "叶祯",
+    "pinyin": "Ye Zhen",
+    "vi": "Diệp Trinh",
+    "nickname": null
+  },
+  {
+    "zh": "张含莹",
+    "pinyin": "Zhang HanYing",
+    "vi": "Trương Hàm Oánh",
+    "nickname": null
+  },
+  {
+    "zh": "周珈亦",
+    "pinyin": "Zhou JiaYi",
+    "vi": "Chu Gia Diệc",
+    "nickname": null
+  },
+  {
+    "zh": "李紫鑫",
+    "pinyin": "Li ZiXin",
+    "vi": "Lý Tử Hâm",
+    "nickname": null
+  },
+  {
+    "zh": "黄蕾蕾",
+    "pinyin": "Huang LeiLei",
+    "vi": "Hoàng Lôi Lôi",
+    "nickname": null
+  },
+  {
+    "zh": "陈丽媛",
+    "pinyin": "Chen LiYuan",
+    "vi": "Trần Lệ Viện",
+    "nickname": null
+  },
+  {
+    "zh": "周博靓",
+    "pinyin": "Zhou BoLiang",
+    "vi": "Chu Bác Lượng",
+    "nickname": null
+  },
+  {
+    "zh": "潘芮棋",
+    "pinyin": "Pan RuiQi",
+    "vi": "Phan Nhuế Kỳ",
+    "nickname": null
+  },
+  {
+    "zh": "蔡佑广",
+    "pinyin": "Cai YouGuang",
+    "vi": "Thái Hữu Quảng",
+    "nickname": null
+  },
+  {
+    "zh": "刘京",
+    "pinyin": "Liu Jing",
+    "vi": "Lưu Kinh",
+    "nickname": null
+  },
+  {
+    "zh": "关文晖",
+    "pinyin": "Guan WenHui",
+    "vi": "Quan Văn Huy",
+    "nickname": null
+  },
+  {
+    "zh": "崔航",
+    "pinyin": "Cui Hang",
+    "vi": "Thôi Hàng",
+    "nickname": null
+  }
+]

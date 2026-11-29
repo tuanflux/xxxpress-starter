@@ -21,6 +21,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from backend.db import ROOT, apply_schema, get_engine
+from backend.importers.event_translator import translate_round
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -279,10 +280,16 @@ def _num(value: Any) -> float | None:
 
 def _opening(row: Any) -> dict[str, Any] | None:
     code = (row["ecco_code"] or "").strip()
-    name = (row["name_cn"] or row["name_vi"] or "").strip()
+    name = (row["name_vi"] or row["name_cn"] or "").strip()
     if not code and not name:
         return None
-    return {"ecco_code": code, "name_cn": row["name_cn"] or "", "name": name}
+    return {
+        "ecco_code": code,
+        "name_cn": row["name_cn"] or "",
+        "name": name,
+        "category": row["opening_category"] or "",
+        "sub_category": row["opening_sub_category"] or "",
+    }
 
 
 def _has_ai(value: Any) -> bool:
@@ -302,10 +309,17 @@ def _match_summary(row: Any, include_ai: bool = False) -> dict[str, Any]:
         "game_type": row["game_type"],
         "red_player": row["red_player"] or "",
         "black_player": row["black_player"] or "",
+        "red_player_pinyin": row["red_pinyin"] or "",
+        "black_player_pinyin": row["black_pinyin"] or "",
+        "red_player_nickname": row["red_nickname"] or "",
+        "black_player_nickname": row["black_nickname"] or "",
+        "red_player_slug": row["red_slug"] or "",
+        "black_player_slug": row["black_slug"] or "",
         "result": row["result"],
         "played_date_text": row["played_date_text"],
-        "event_name": row["event_name"],
-        "round_name": row["round_name"],
+        "event_name": row["event_name"] or "",
+        "event_slug": row["event_slug"] or "",
+        "round_name": translate_round(row["round_name"]),
         "opening": _opening(row),
         "moves_count": int(row["total_main_moves"] or 0),
         "excitement": _num(row["excitement"]),
@@ -330,9 +344,27 @@ _MATCH_COLUMNS = """
     g.total_main_moves, g.excitement, g.volatility, g.ai_analysis, g.moves_data,
     COALESCE(NULLIF(rp.name, ''), g.red_player_raw, '') AS red_player,
     COALESCE(NULLIF(bp.name, ''), g.black_player_raw, '') AS black_player,
+    COALESCE(rp.pinyin, '') AS red_pinyin,
+    COALESCE(bp.pinyin, '') AS black_pinyin,
+    COALESCE(rp.nickname, '') AS red_nickname,
+    COALESCE(bp.nickname, '') AS black_nickname,
+    COALESCE(rp.slug, '') AS red_slug,
+    COALESCE(bp.slug, '') AS black_slug,
     e.name AS event_name,
-    o.ecco_code, o.name_cn, o.name_vi
+    COALESCE(e.slug, '') AS event_slug,
+    o.ecco_code, o.name_cn, o.name_vi,
+    COALESCE(o.category, '') AS opening_category,
+    COALESCE(o.sub_category, '') AS opening_sub_category
 """
+
+_FOLD_FROM = "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ"
+_FOLD_TO = "a" * 17 + "e" * 11 + "i" * 5 + "o" * 17 + "u" * 11 + "y" * 5 + "d"
+
+
+def _fold_vi(value: str) -> str:
+    folded = value.lower()
+    return folded.translate(str.maketrans(_FOLD_FROM, _FOLD_TO))
+
 
 _MATCH_SORTS = {
     "newest": "g.played_date_text DESC NULLS LAST, g.id DESC",
@@ -342,7 +374,13 @@ _MATCH_SORTS = {
 }
 
 
-def _match_filters(q: str, result: str, ecco: str) -> tuple[str, dict[str, Any]]:
+def _match_filters(
+    q: str,
+    result: str,
+    ecco: str,
+    event: str = "",
+    player: str = "",
+) -> tuple[str, dict[str, Any]]:
     clauses = ["g.game_type = 'thuc_chien'"]
     params: dict[str, Any] = {}
     keyword = q.strip()
@@ -351,13 +389,32 @@ def _match_filters(q: str, result: str, ecco: str) -> tuple[str, dict[str, Any]]
             """
             (
                 g.title ILIKE :like
+                OR COALESCE(e.name, '') ILIKE :like
                 OR COALESCE(rp.name, g.red_player_raw, '') ILIKE :like
                 OR COALESCE(bp.name, g.black_player_raw, '') ILIKE :like
-                OR COALESCE(e.name, '') ILIKE :like
+                OR COALESCE(g.red_player_raw, '') ILIKE :like
+                OR COALESCE(g.black_player_raw, '') ILIKE :like
+                OR COALESCE(rp.pinyin, '') ILIKE :like
+                OR COALESCE(bp.pinyin, '') ILIKE :like
+                OR COALESCE(rp.nickname, '') ILIKE :like
+                OR COALESCE(bp.nickname, '') ILIKE :like
+                OR translate(lower(COALESCE(rp.nickname, '')), :fold_from, :fold_to) ILIKE :folded
+                OR translate(lower(COALESCE(bp.nickname, '')), :fold_from, :fold_to) ILIKE :folded
+                OR COALESCE(rp.aliases::text, '') ILIKE :like
+                OR COALESCE(bp.aliases::text, '') ILIKE :like
+                OR translate(lower(COALESCE(rp.name, '')), :fold_from, :fold_to) ILIKE :folded
+                OR translate(lower(COALESCE(bp.name, '')), :fold_from, :fold_to) ILIKE :folded
+                OR translate(lower(COALESCE(e.name, '')), :fold_from, :fold_to) ILIKE :folded
+                OR COALESCE(o.name_vi, '') ILIKE :like
+                OR COALESCE(o.name_cn, '') ILIKE :like
+                OR translate(lower(COALESCE(o.name_vi, '')), :fold_from, :fold_to) ILIKE :folded
             )
             """
         )
         params["like"] = f"%{keyword}%"
+        params["folded"] = f"%{_fold_vi(keyword)}%"
+        params["fold_from"] = _FOLD_FROM
+        params["fold_to"] = _FOLD_TO
     if result in {"red_win", "black_win", "draw"}:
         clauses.append("g.result = :result")
         params["result"] = result
@@ -365,6 +422,14 @@ def _match_filters(q: str, result: str, ecco: str) -> tuple[str, dict[str, Any]]
     if code:
         clauses.append("o.ecco_code = :ecco")
         params["ecco"] = code
+    event_slug = event.strip()
+    if event_slug:
+        clauses.append("e.slug = :event_slug")
+        params["event_slug"] = event_slug if _PUBLIC_SLUG.fullmatch(event_slug) else ""
+    player_slug = player.strip()
+    if player_slug:
+        clauses.append("(rp.slug = :player_slug OR bp.slug = :player_slug)")
+        params["player_slug"] = player_slug if _PUBLIC_SLUG.fullmatch(player_slug) else ""
     return " WHERE " + " AND ".join(clauses), params
 
 
@@ -375,11 +440,13 @@ def list_matches(
     q: str = "",
     result: str = "",
     ecco: str = "",
+    event: str = "",
+    player: str = "",
     sort: str = "newest",
 ) -> dict[str, Any]:
     """Paginated practical games. Move trees and AI payloads stay out of the list."""
     order = _MATCH_SORTS.get(sort, _MATCH_SORTS["newest"])
-    where, params = _match_filters(q, result, ecco)
+    where, params = _match_filters(q, result, ecco, event, player)
     page_params = {**params, "limit": limit, "offset": (page - 1) * limit}
     with get_engine().connect() as conn:
         total = int(
@@ -433,6 +500,191 @@ def match_detail(slug: str) -> JSONResponse:
             },
         }
     )
+
+
+_FOLD_SQL = "translate(lower({expr}), :fold_from, :fold_to) ILIKE :folded"
+
+
+def _fold_params(keyword: str) -> dict[str, str]:
+    return {
+        "like": f"%{keyword}%",
+        "folded": f"%{_fold_vi(keyword)}%",
+        "fold_from": _FOLD_FROM,
+        "fold_to": _FOLD_TO,
+    }
+
+
+@app.get("/api/events")
+def list_events(
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=50),
+    q: str = "",
+    sort: str = "newest",
+) -> dict[str, Any]:
+    """Paginated events. Internal ids stay in the database."""
+    order = "games_count DESC, latest_date DESC NULLS LAST" if sort == "games_count" else "latest_date DESC NULLS LAST, games_count DESC"
+    keyword = q.strip()
+    filters: dict[str, Any] = {}
+    having = ""
+    if keyword:
+        having = f"""
+            WHERE (
+                e.name ILIKE :like
+                OR COALESCE(e.name_cn, '') ILIKE :like
+                OR {_FOLD_SQL.format(expr="COALESCE(e.name, '')")}
+            )
+        """
+        filters.update(_fold_params(keyword))
+    grouped = f"""
+        SELECT e.slug, e.name,
+               count(g.id) AS games_count,
+               max(g.played_date_text) AS latest_date
+        FROM events e
+        LEFT JOIN games g ON g.event_id = e.id AND g.game_type = 'thuc_chien'
+        {having}
+        GROUP BY e.id
+    """
+    with get_engine().connect() as conn:
+        total = int(conn.execute(text(f"SELECT count(*) FROM ({grouped}) s"), filters).scalar_one())
+        rows = conn.execute(
+            text(f"SELECT * FROM ({grouped}) s ORDER BY {order} LIMIT :limit OFFSET :offset"),
+            {**filters, "limit": limit, "offset": (page - 1) * limit},
+        ).mappings().all()
+    return {
+        "page": page,
+        "limit": limit,
+        "total": total,
+        "items": [
+            {
+                "slug": row["slug"] or "",
+                "name": row["name"] or "",
+                "games_count": int(row["games_count"] or 0),
+                "latest_date": row["latest_date"],
+            }
+            for row in rows
+        ],
+    }
+
+
+@app.get("/api/events/{slug}")
+def event_detail(slug: str) -> dict[str, Any]:
+    """One event, looked up only by its public slug."""
+    if not _PUBLIC_SLUG.fullmatch(slug):
+        raise HTTPException(status_code=404, detail="Event not found")
+    with get_engine().connect() as conn:
+        row = conn.execute(
+            text(
+                """
+                SELECT e.slug, e.name,
+                       count(g.id) AS games_count,
+                       min(g.played_date_text) AS first_date,
+                       max(g.played_date_text) AS latest_date
+                FROM events e
+                LEFT JOIN games g ON g.event_id = e.id AND g.game_type = 'thuc_chien'
+                WHERE e.slug = :slug
+                GROUP BY e.id
+                """
+            ),
+            {"slug": slug},
+        ).mappings().first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Event not found")
+    return {
+        "slug": row["slug"],
+        "name": row["name"] or "",
+        "games_count": int(row["games_count"] or 0),
+        "first_date": row["first_date"],
+        "latest_date": row["latest_date"],
+    }
+
+
+_PLAYER_STATS = """
+    SELECT p.slug, p.name, p.pinyin, p.nickname,
+           count(g.id) AS games_count,
+           count(g.id) FILTER (
+               WHERE (g.red_player_id = p.id AND g.result = 'red_win')
+                  OR (g.black_player_id = p.id AND g.result = 'black_win')
+           ) AS wins,
+           count(g.id) FILTER (WHERE g.result = 'draw') AS draws,
+           count(g.id) FILTER (
+               WHERE (g.red_player_id = p.id AND g.result = 'black_win')
+                  OR (g.black_player_id = p.id AND g.result = 'red_win')
+           ) AS losses
+    FROM players p
+    LEFT JOIN games g
+      ON g.game_type = 'thuc_chien'
+     AND (g.red_player_id = p.id OR g.black_player_id = p.id)
+"""
+
+
+def _player_public(row: Any) -> dict[str, Any]:
+    return {
+        "slug": row["slug"] or "",
+        "name": row["name"] or "",
+        "pinyin": row["pinyin"] or "",
+        "nickname": row["nickname"] or "",
+        "games_count": int(row["games_count"] or 0),
+        "wins": int(row["wins"] or 0),
+        "draws": int(row["draws"] or 0),
+        "losses": int(row["losses"] or 0),
+    }
+
+
+@app.get("/api/players")
+def list_players(
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=50),
+    q: str = "",
+    sort: str = "games_count",
+) -> dict[str, Any]:
+    """Paginated players with practical-game records. Internal ids stay hidden."""
+    order = {
+        "wins": "wins DESC, games_count DESC, name ASC",
+        "name": "name ASC",
+    }.get(sort, "games_count DESC, wins DESC, name ASC")
+    keyword = q.strip()
+    filters: dict[str, Any] = {}
+    where = ""
+    if keyword:
+        where = f"""
+            WHERE (
+                p.name ILIKE :like
+                OR COALESCE(p.pinyin, '') ILIKE :like
+                OR COALESCE(p.nickname, '') ILIKE :like
+                OR COALESCE(p.aliases::text, '') ILIKE :like
+                OR {_FOLD_SQL.format(expr="COALESCE(p.name, '')")}
+                OR {_FOLD_SQL.format(expr="COALESCE(p.nickname, '')")}
+            )
+        """
+        filters.update(_fold_params(keyword))
+    grouped = f"{_PLAYER_STATS} {where} GROUP BY p.id"
+    with get_engine().connect() as conn:
+        total = int(conn.execute(text(f"SELECT count(*) FROM ({grouped}) s"), filters).scalar_one())
+        rows = conn.execute(
+            text(f"SELECT * FROM ({grouped}) s ORDER BY {order} LIMIT :limit OFFSET :offset"),
+            {**filters, "limit": limit, "offset": (page - 1) * limit},
+        ).mappings().all()
+    return {
+        "page": page,
+        "limit": limit,
+        "total": total,
+        "items": [_player_public(row) for row in rows],
+    }
+
+
+@app.get("/api/players/{slug}")
+def player_detail(slug: str) -> dict[str, Any]:
+    """One player, looked up only by the public slug."""
+    if not _PUBLIC_SLUG.fullmatch(slug):
+        raise HTTPException(status_code=404, detail="Player not found")
+    with get_engine().connect() as conn:
+        row = conn.execute(
+            text(f"{_PLAYER_STATS} WHERE p.slug = :slug GROUP BY p.id"),
+            {"slug": slug},
+        ).mappings().first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Player not found")
+    return _player_public(row)
 
 
 @app.post("/api/ky-pho/refresh")

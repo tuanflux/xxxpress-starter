@@ -2,10 +2,6 @@
   "use strict";
 
   const PLACEHOLDERS = {
-    "ky-thu": {
-      title: "Kỳ thủ",
-      body: "Khung sẵn sàng. Hồ sơ kỳ thủ sẽ được lấy từ cơ sở dữ liệu.",
-    },
     "bai-tap": {
       title: "Bài tập",
       body: "Khung sẵn sàng. Ngân hàng bài tập sẽ được lấy từ cơ sở dữ liệu.",
@@ -27,12 +23,44 @@
     bookGrid: document.getElementById("bookGrid"),
     reader: document.getElementById("view-reader"),
     matches: document.getElementById("view-matches"),
+    events: document.getElementById("view-events"),
+    eventListPane: document.getElementById("eventListPane"),
+    eventDetailPane: document.getElementById("eventDetailPane"),
+    eventList: document.getElementById("eventList"),
+    eventSearch: document.getElementById("eventSearch"),
+    eventSort: document.getElementById("eventSort"),
+    eventPage: document.getElementById("eventPage"),
+    eventPrev: document.getElementById("eventPrev"),
+    eventNext: document.getElementById("eventNext"),
+    eventTitle: document.getElementById("eventTitle"),
+    eventStats: document.getElementById("eventStats"),
+    eventMatchList: document.getElementById("eventMatchList"),
+    eventMatchPage: document.getElementById("eventMatchPage"),
+    eventMatchPrev: document.getElementById("eventMatchPrev"),
+    eventMatchNext: document.getElementById("eventMatchNext"),
+    players: document.getElementById("view-players"),
+    playerListPane: document.getElementById("playerListPane"),
+    playerDetailPane: document.getElementById("playerDetailPane"),
+    playerList: document.getElementById("playerList"),
+    playerSearch: document.getElementById("playerSearch"),
+    playerPage: document.getElementById("playerPage"),
+    playerPrev: document.getElementById("playerPrev"),
+    playerNext: document.getElementById("playerNext"),
+    playerTitle: document.getElementById("playerTitle"),
+    playerPinyin: document.getElementById("playerPinyin"),
+    playerNicks: document.getElementById("playerNicks"),
+    playerStats: document.getElementById("playerStats"),
+    playerMatchList: document.getElementById("playerMatchList"),
+    playerMatchPage: document.getElementById("playerMatchPage"),
+    playerMatchPrev: document.getElementById("playerMatchPrev"),
+    playerMatchNext: document.getElementById("playerMatchNext"),
     matchList: document.getElementById("matchList"),
     matchSearch: document.getElementById("matchSearch"),
     matchSort: document.getElementById("matchSort"),
     matchPage: document.getElementById("matchPage"),
     matchPrev: document.getElementById("matchPrev"),
     matchNext: document.getElementById("matchNext"),
+    matchEcco: document.getElementById("matchEcco"),
     chapterList: document.getElementById("chapterList"),
     topicTitle: document.getElementById("topicTitle"),
     navLinks: document.querySelectorAll(".nav-links a"),
@@ -46,8 +74,13 @@
   let currentBookSlug = "";
   let currentChapterSlug = "";
   let loadToken = 0;
-  const matchState = { page: 1, q: "", result: "", sort: "newest", total: 0, limit: 20 };
+  const matchState = { page: 1, q: "", result: "", sort: "newest", ecco: "", total: 0, limit: 20 };
+  const eventState = { page: 1, q: "", sort: "newest", total: 0, limit: 20 };
+  const playerState = { page: 1, q: "", sort: "games_count", total: 0, limit: 20 };
+  const scopeState = { page: 1, total: 0, limit: 20, slug: "", kind: "" };
   let matchTimer = 0;
+  let catalogTimer = 0;
+  let returnHash = "#/van-co";
 
   function escapeHtml(text) {
     return String(text).replace(/[&<>"']/g, (ch) => ({
@@ -65,6 +98,8 @@
       shelf: els.shelf,
       reader: els.reader,
       matches: els.matches,
+      events: els.events,
+      players: els.players,
     };
     Object.entries(map).forEach(([key, node]) => {
       const on = key === name;
@@ -299,29 +334,80 @@
     if (els.matchSort) els.matchSort.value = matchState.sort;
   }
 
-  function renderMatchCards(items) {
+  function pickNickname(value) {
+    const parts = String(value || "").split(",").map((part) => part.trim()).filter(Boolean);
+    if (!parts.length) return "";
+    return parts[Math.floor(Math.random() * parts.length)];
+  }
+
+  function openingLabel(opening) {
+    if (!opening) return "";
+    const name = opening.name || opening.name_cn || "";
+    return [opening.ecco_code, name].filter(Boolean).join(" · ");
+  }
+
+  function openingHtml(opening) {
+    const label = openingLabel(opening);
+    if (!label) return "";
+    const code = String(opening.ecco_code || "").toUpperCase();
+    if (!/^[A-Z]\d{2}$/.test(code)) return `<span>${escapeHtml(label)}</span>`;
+    return `<a class="opening-link" href="#/van-co/khai-cuoc/${code}">${escapeHtml(label)}</a>`;
+  }
+
+  function entityLink(href, className, title, html) {
+    return `<a class="${className} entity-link" href="${href}" title="${escapeHtml(title || "")}">${html}</a>`;
+  }
+
+  function playerHtml(name, nickname, pinyin, slug) {
+    const nick = nickname
+      ? `<i class="player-nick">“${escapeHtml(nickname)}”</i>`
+      : "";
+    const body = `${nick}${escapeHtml(name || "")}`;
+    if (/^[a-z0-9]{8}$/.test(slug || "")) {
+      return entityLink(`#/ky-thu/${slug}`, "pname", pinyin, body);
+    }
+    return `<span class="pname" title="${escapeHtml(pinyin || "")}">${body}</span>`;
+  }
+
+  function setMatchReturn(hash) {
+    returnHash = hash || "#/van-co";
+    const back = document.getElementById("matchBack");
+    if (!back) return;
+    back.href = returnHash;
+    if (returnHash.startsWith("#/giai-dau")) back.textContent = "← Giải đấu";
+    else if (returnHash.startsWith("#/ky-thu")) back.textContent = "← Kỳ thủ";
+    else back.textContent = "← Ván cờ";
+  }
+
+  function renderMatchCards(items, container) {
+    const host = container || els.matchList;
     if (!items.length) {
-      els.matchList.innerHTML = `<p class="muted">Không có ván phù hợp.</p>`;
+      host.innerHTML = `<p class="muted">Không có ván phù hợp.</p>`;
       return;
     }
-    els.matchList.innerHTML = items.map((item) => {
-      const opening = item.opening
-        ? [item.opening.ecco_code, item.opening.name || item.opening.name_cn].filter(Boolean).join(" ")
-        : "";
+    host.innerHTML = items.map((item) => {
+      const opening = openingHtml(item.opening);
       const heat = Number(item.excitement) >= 3
         ? `<span class="heat-badge">🔥 ${Number(item.excitement).toFixed(1)}</span>`
         : "";
-      const sub = [item.event_name, item.round_name, item.played_date_text].filter(Boolean).join(" · ");
-      const open = parseHash().book === item.slug;
-      return `<button type="button" class="match-card${open ? " is-open" : ""}" data-slug="${escapeHtml(item.slug)}">
+      const event = /^[a-z0-9]{8}$/.test(item.event_slug || "")
+        ? entityLink(`#/giai-dau/${item.event_slug}`, "event-link", "", escapeHtml(item.event_name || ""))
+        : escapeHtml(item.event_name || "");
+      const sub = [event, escapeHtml(item.round_name || ""), escapeHtml(item.played_date_text || "")]
+        .filter(Boolean)
+        .join(" · ");
+      const open = parseHash().section === "van-co" && parseHash().book === item.slug;
+      const red = playerHtml(item.red_player || "Đỏ", pickNickname(item.red_player_nickname), item.red_player_pinyin, item.red_player_slug);
+      const black = playerHtml(item.black_player || "Đen", pickNickname(item.black_player_nickname), item.black_player_pinyin, item.black_player_slug);
+      return `<article class="match-card${open ? " is-open" : ""}" data-slug="${escapeHtml(item.slug)}" tabindex="0">
         <div class="match-line">
-          <strong class="red">${escapeHtml(item.red_player || "Đỏ")}</strong>
+          <strong class="red">${red}</strong>
           <span class="result-badge">${RESULT_TEXT[item.result] || "—"}</span>
-          <strong class="black">${escapeHtml(item.black_player || "Đen")}</strong>
+          <strong class="black">${black}</strong>
         </div>
-        <p class="match-sub">${escapeHtml(sub || item.title || "")}</p>
-        <p class="match-meta"><span>${escapeHtml(opening || "Khai cuộc")}</span><span>${item.moves_count} nước</span>${heat}</p>
-      </button>`;
+        <p class="match-sub">${sub || escapeHtml(item.title || "")}</p>
+        <p class="match-meta">${opening || "<span>Khai cuộc</span>"}<span>${item.moves_count} nước</span>${heat}</p>
+      </article>`;
     }).join("");
   }
 
@@ -334,6 +420,7 @@
     });
     if (matchState.q) params.set("q", matchState.q);
     if (matchState.result) params.set("result", matchState.result);
+    if (matchState.ecco) params.set("ecco", matchState.ecco);
     syncMatchChips();
     let data = { items: [], total: 0, page: 1, limit: matchState.limit };
     try {
@@ -352,6 +439,13 @@
     if (els.matchPage) els.matchPage.textContent = `${data.page || matchState.page} / ${pages}`;
     if (els.matchPrev) els.matchPrev.disabled = matchState.page <= 1;
     if (els.matchNext) els.matchNext.disabled = matchState.page >= pages;
+    if (els.matchEcco) {
+      const sample = (data.items || []).find((item) => item.opening && item.opening.ecco_code === matchState.ecco);
+      els.matchEcco.hidden = !matchState.ecco;
+      els.matchEcco.textContent = matchState.ecco
+        ? `${openingLabel(sample && sample.opening) || matchState.ecco} ×`
+        : "";
+    }
   }
 
   function showMatchList() {
@@ -360,6 +454,183 @@
     setActiveNav("van-co");
     if (els.matchSearch && els.matchSearch.value !== matchState.q) els.matchSearch.value = matchState.q;
     loadMatches();
+  }
+
+  function pagerText(page, total, limit) {
+    const pages = Math.max(1, Math.ceil((total || 0) / (limit || 20)));
+    return { pages, label: `${page} / ${pages}` };
+  }
+
+  function renderCatalogPager(label, prev, next, page, total, limit) {
+    const info = pagerText(page, total, limit);
+    if (label) label.textContent = info.label;
+    if (prev) prev.disabled = page <= 1;
+    if (next) next.disabled = page >= info.pages;
+  }
+
+  async function loadEvents() {
+    const token = ++loadToken;
+    const params = new URLSearchParams({
+      page: String(eventState.page),
+      limit: String(eventState.limit),
+      sort: eventState.sort,
+    });
+    if (eventState.q) params.set("q", eventState.q);
+    let data = { items: [], total: 0, page: 1 };
+    try {
+      const res = await fetch(`/api/events?${params}`);
+      if (res.ok) data = await res.json();
+    } catch (_err) {
+      if (token !== loadToken) return;
+      els.eventList.innerHTML = `<p class="muted">Không kết nối được API.</p>`;
+      return;
+    }
+    if (token !== loadToken) return;
+    eventState.total = Number(data.total) || 0;
+    els.eventList.innerHTML = (data.items || []).length
+      ? data.items.map((item) => `<a class="catalog-card" href="#/giai-dau/${escapeHtml(item.slug)}">
+          <strong>${escapeHtml(item.name || "")}</strong>
+          <small>${escapeHtml(item.latest_date || "Chưa có ngày")}</small>
+          <span>${item.games_count} ván</span>
+        </a>`).join("")
+      : `<p class="muted">Không có giải đấu phù hợp.</p>`;
+    renderCatalogPager(els.eventPage, els.eventPrev, els.eventNext, data.page || eventState.page, eventState.total, eventState.limit);
+  }
+
+  async function loadScopedMatches() {
+    const token = ++loadToken;
+    const params = new URLSearchParams({
+      page: String(scopeState.page),
+      limit: String(scopeState.limit),
+      sort: "newest",
+    });
+    params.set(scopeState.kind, scopeState.slug);
+    const host = scopeState.kind === "event" ? els.eventMatchList : els.playerMatchList;
+    const pageLabel = scopeState.kind === "event" ? els.eventMatchPage : els.playerMatchPage;
+    const prev = scopeState.kind === "event" ? els.eventMatchPrev : els.playerMatchPrev;
+    const next = scopeState.kind === "event" ? els.eventMatchNext : els.playerMatchNext;
+    let data = { items: [], total: 0, page: 1 };
+    try {
+      const res = await fetch(`/api/matches?${params}`);
+      if (!res.ok) throw new Error("missing");
+      data = await res.json();
+    } catch (_err) {
+      if (token !== loadToken) return;
+      host.innerHTML = `<p class="muted">Không kết nối được API.</p>`;
+      return;
+    }
+    if (token !== loadToken) return;
+    scopeState.total = Number(data.total) || 0;
+    renderMatchCards(data.items || [], host);
+    renderCatalogPager(pageLabel, prev, next, data.page || scopeState.page, scopeState.total, scopeState.limit);
+  }
+
+  async function openEvent(slug) {
+    if (!/^[a-z0-9]{8}$/.test(slug)) {
+      openPlaceholder("giai-dau");
+      return;
+    }
+    showView("events");
+    setActiveNav("giai-dau");
+    els.eventListPane.hidden = true;
+    els.eventDetailPane.hidden = false;
+    scopeState.slug = slug;
+    scopeState.kind = "event";
+    scopeState.page = 1;
+    const res = await fetch(`/api/events/${slug}`);
+    if (!res.ok) {
+      els.eventTitle.textContent = "Không tìm thấy giải đấu";
+      els.eventStats.textContent = "";
+      els.eventMatchList.innerHTML = "";
+      return;
+    }
+    const event = await res.json();
+    els.eventTitle.textContent = event.name || "Giải đấu";
+    const dates = [event.first_date, event.latest_date].filter(Boolean);
+    const span = dates[0] && dates[1] && dates[0] !== dates[1] ? `${dates[0]} – ${dates[1]}` : (dates[0] || "");
+    els.eventStats.textContent = [span, `${event.games_count} ván`].filter(Boolean).join(" · ");
+    await loadScopedMatches();
+  }
+
+  function showEvents() {
+    showView("events");
+    setActiveNav("giai-dau");
+    els.eventListPane.hidden = false;
+    els.eventDetailPane.hidden = true;
+    if (els.eventSearch && els.eventSearch.value !== eventState.q) els.eventSearch.value = eventState.q;
+    if (els.eventSort) els.eventSort.value = eventState.sort;
+    loadEvents();
+  }
+
+  async function loadPlayers() {
+    const token = ++loadToken;
+    const params = new URLSearchParams({
+      page: String(playerState.page),
+      limit: String(playerState.limit),
+      sort: playerState.sort,
+    });
+    if (playerState.q) params.set("q", playerState.q);
+    let data = { items: [], total: 0, page: 1 };
+    try {
+      const res = await fetch(`/api/players?${params}`);
+      if (res.ok) data = await res.json();
+    } catch (_err) {
+      if (token !== loadToken) return;
+      els.playerList.innerHTML = `<p class="muted">Không kết nối được API.</p>`;
+      return;
+    }
+    if (token !== loadToken) return;
+    playerState.total = Number(data.total) || 0;
+    els.playerList.innerHTML = (data.items || []).length
+      ? data.items.map((item) => {
+          const nick = pickNickname(item.nickname);
+          return `<a class="catalog-card" href="#/ky-thu/${escapeHtml(item.slug)}">
+            <strong>${nick ? `<i class="player-nick">“${escapeHtml(nick)}”</i> ` : ""}${escapeHtml(item.name || "")}</strong>
+            <small>${escapeHtml(item.pinyin || "")}</small>
+            <span>${item.wins} thắng · ${item.draws} hòa · ${item.losses} bại · ${item.games_count} ván</span>
+          </a>`;
+        }).join("")
+      : `<p class="muted">Không có kỳ thủ phù hợp.</p>`;
+    renderCatalogPager(els.playerPage, els.playerPrev, els.playerNext, data.page || playerState.page, playerState.total, playerState.limit);
+  }
+
+  async function openPlayer(slug) {
+    if (!/^[a-z0-9]{8}$/.test(slug)) {
+      openPlaceholder("ky-thu");
+      return;
+    }
+    showView("players");
+    setActiveNav("ky-thu");
+    els.playerListPane.hidden = true;
+    els.playerDetailPane.hidden = false;
+    scopeState.slug = slug;
+    scopeState.kind = "player";
+    scopeState.page = 1;
+    const res = await fetch(`/api/players/${slug}`);
+    if (!res.ok) {
+      els.playerTitle.textContent = "Không tìm thấy kỳ thủ";
+      els.playerPinyin.textContent = "";
+      els.playerNicks.textContent = "";
+      els.playerStats.textContent = "";
+      els.playerMatchList.innerHTML = "";
+      return;
+    }
+    const player = await res.json();
+    els.playerTitle.textContent = player.name || "Kỳ thủ";
+    els.playerPinyin.textContent = player.pinyin || "";
+    const nicks = String(player.nickname || "").split(",").map((part) => part.trim()).filter(Boolean);
+    els.playerNicks.innerHTML = nicks.map((nick) => `<i>“${escapeHtml(nick)}”</i>`).join(" ");
+    els.playerStats.textContent = `${player.wins} thắng · ${player.draws} hòa · ${player.losses} bại · ${player.games_count} ván`;
+    await loadScopedMatches();
+  }
+
+  function showPlayers() {
+    showView("players");
+    setActiveNav("ky-thu");
+    els.playerListPane.hidden = false;
+    els.playerDetailPane.hidden = true;
+    if (els.playerSearch && els.playerSearch.value !== playerState.q) els.playerSearch.value = playerState.q;
+    loadPlayers();
   }
 
   async function openMatch(key) {
@@ -392,8 +663,34 @@
     }
 
     if (section === "van-co") {
-      if (book) await openMatch(book);
-      else showMatchList();
+      if (book === "khai-cuoc" && /^[A-Za-z]\d{2}$/.test(chapter)) {
+        matchState.ecco = chapter.toUpperCase();
+        matchState.page = 1;
+        returnHash = "#/van-co";
+        showMatchList();
+        return;
+      }
+      if (book) {
+        setMatchReturn(returnHash);
+        await openMatch(book);
+      } else {
+        matchState.ecco = "";
+        returnHash = "#/van-co";
+        setMatchReturn(returnHash);
+        showMatchList();
+      }
+      return;
+    }
+
+    if (section === "giai-dau") {
+      if (book) await openEvent(book);
+      else showEvents();
+      return;
+    }
+
+    if (section === "ky-thu") {
+      if (book) await openPlayer(book);
+      else showPlayers();
       return;
     }
 
@@ -460,12 +757,76 @@
     matchState.page = 1;
     loadMatches();
   });
-  els.matchList?.addEventListener("click", (ev) => {
+  document.addEventListener("click", (ev) => {
     const card = ev.target.closest(".match-card");
-    if (!card) return;
+    if (!card || ev.target.closest("a")) return;
     const slug = card.dataset.slug || "";
     if (!/^[a-z0-9]{8}$/.test(slug)) return;
+    const here = parseHash();
+    if (here.section === "van-co" && here.book === "khai-cuoc") returnHash = location.hash;
+    else if ((here.section === "giai-dau" || here.section === "ky-thu") && here.book) returnHash = location.hash;
+    else returnHash = "#/van-co";
     location.hash = `#/van-co/${slug}`;
+  });
+  els.eventSearch?.addEventListener("input", () => {
+    window.clearTimeout(catalogTimer);
+    catalogTimer = window.setTimeout(() => {
+      eventState.q = els.eventSearch.value.trim();
+      eventState.page = 1;
+      if (parseHash().section === "giai-dau" && !parseHash().book) loadEvents();
+    }, 250);
+  });
+  els.eventSort?.addEventListener("change", () => {
+    eventState.sort = els.eventSort.value || "newest";
+    eventState.page = 1;
+    loadEvents();
+  });
+  els.eventPrev?.addEventListener("click", () => {
+    if (eventState.page <= 1) return;
+    eventState.page -= 1;
+    loadEvents();
+  });
+  els.eventNext?.addEventListener("click", () => {
+    const pages = Math.max(1, Math.ceil(eventState.total / eventState.limit));
+    if (eventState.page >= pages) return;
+    eventState.page += 1;
+    loadEvents();
+  });
+  function stepScope(delta) {
+    const pages = Math.max(1, Math.ceil(scopeState.total / scopeState.limit));
+    const next = scopeState.page + delta;
+    if (next < 1 || next > pages) return;
+    scopeState.page = next;
+    loadScopedMatches();
+  }
+  els.eventMatchPrev?.addEventListener("click", () => stepScope(-1));
+  els.eventMatchNext?.addEventListener("click", () => stepScope(1));
+  els.playerSearch?.addEventListener("input", () => {
+    window.clearTimeout(catalogTimer);
+    catalogTimer = window.setTimeout(() => {
+      playerState.q = els.playerSearch.value.trim();
+      playerState.page = 1;
+      if (parseHash().section === "ky-thu" && !parseHash().book) loadPlayers();
+    }, 250);
+  });
+  els.playerPrev?.addEventListener("click", () => {
+    if (playerState.page <= 1) return;
+    playerState.page -= 1;
+    loadPlayers();
+  });
+  els.playerNext?.addEventListener("click", () => {
+    const pages = Math.max(1, Math.ceil(playerState.total / playerState.limit));
+    if (playerState.page >= pages) return;
+    playerState.page += 1;
+    loadPlayers();
+  });
+  els.playerMatchPrev?.addEventListener("click", () => stepScope(-1));
+  els.playerMatchNext?.addEventListener("click", () => stepScope(1));
+  els.matchEcco?.addEventListener("click", () => {
+    matchState.ecco = "";
+    matchState.page = 1;
+    if (parseHash().book === "khai-cuoc") location.hash = "#/van-co";
+    else loadMatches();
   });
   els.matchPrev?.addEventListener("click", () => {
     if (matchState.page <= 1) return;

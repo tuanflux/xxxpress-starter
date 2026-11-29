@@ -928,11 +928,15 @@
       const black = matchContext.black_player || "Đen";
       const resultText = { red_win: "1 - 0", black_win: "0 - 1", draw: "½ - ½" }[matchContext.result] || "";
       const opening = matchContext.opening;
-      const openingText = opening
-        ? [opening.ecco_code, opening.name || opening.name_cn].filter(Boolean).join(" ")
-        : "";
-      els.gameTitle.textContent = `${red}  ${resultText}  ${black}`.trim();
-      els.gameMeta.textContent = [matchContext.event_name, matchContext.round_name, matchContext.played_date_text, openingText]
+      const openingName = opening ? [opening.ecco_code, opening.name || opening.name_cn].filter(Boolean).join(" · ") : "";
+      const openingHtml = opening && /^[A-Za-z]\d{2}$/.test(opening.ecco_code || "")
+        ? `<a class="opening-link" href="#/van-co/khai-cuoc/${String(opening.ecco_code).toUpperCase()}">${escapeHtml(openingName)}</a>`
+        : escapeHtml(openingName);
+      els.gameTitle.innerHTML = `${playerHtml(red, matchContext.redNick, matchContext.red_player_pinyin, matchContext.red_player_slug)} <span class="result-badge">${escapeHtml(resultText)}</span> ${playerHtml(black, matchContext.blackNick, matchContext.black_player_pinyin, matchContext.black_player_slug)}`;
+      const eventHtml = /^[a-z0-9]{8}$/.test(matchContext.event_slug || "")
+        ? `<a class="entity-link" href="#/giai-dau/${matchContext.event_slug}">${escapeHtml(matchContext.event_name || "")}</a>`
+        : escapeHtml(matchContext.event_name || "");
+      els.gameMeta.innerHTML = [eventHtml, escapeHtml(matchContext.round_name || ""), escapeHtml(matchContext.played_date_text || ""), openingHtml]
         .filter(Boolean)
         .join(" · ");
     }
@@ -1034,9 +1038,29 @@
     renderGameList();
   }
 
+  function pickNickname(value) {
+    const parts = String(value || "").split(",").map((part) => part.trim()).filter(Boolean);
+    if (!parts.length) return "";
+    return parts[Math.floor(Math.random() * parts.length)];
+  }
+
+  function playerHtml(name, nickname, pinyin, slug) {
+    const nick = nickname ? `<i class="player-nick">“${escapeHtml(nickname)}”</i>` : "";
+    const body = `${nick}${escapeHtml(name || "")}`;
+    if (/^[a-z0-9]{8}$/.test(slug || "")) {
+      return `<a class="who entity-link" href="#/ky-thu/${slug}" title="${escapeHtml(pinyin || "")}">${body}</a>`;
+    }
+    return `<span class="who" title="${escapeHtml(pinyin || "")}">${body}</span>`;
+  }
+
   function installMatch(payload) {
     resetViewerState();
     matchContext = payload?.match || null;
+    if (matchContext) {
+      // Chosen once per opened game so stepping through moves does not reshuffle it.
+      matchContext.redNick = pickNickname(matchContext.red_player_nickname);
+      matchContext.blackNick = pickNickname(matchContext.black_player_nickname);
+    }
     games = [payload?.raw || {}];
     loadGame(0);
   }

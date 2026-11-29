@@ -23,6 +23,9 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
 
 from backend.db import apply_schema, get_engine
+from backend.importers.event_translator import translate_event
+from backend.importers.opening_translator import translate_opening
+from backend.importers.player_translator import translate
 
 # Same 32-piece layout the viewer falls back to when binit is missing.
 STANDARD_BINIT = "8979695949392919097717866646260600102030405060708012720323436383"
@@ -186,98 +189,188 @@ def build_analysis(raw: dict[str, Any] | None) -> tuple[dict[str, Any] | None, f
 
 
 def upsert_player(conn: Connection, name: str) -> int | None:
+    """Match on the Chinese alias, then store the Vietnamese reading in name."""
     cleaned = clean_text(name)
     if not cleaned:
         return None
+    info = translate(cleaned)
+    alias = json.dumps([cleaned], ensure_ascii=False)
     found = conn.execute(
         text(
             """
-            SELECT id FROM players
-            WHERE name = :name OR aliases @> CAST(:alias AS jsonb)
+            SELECT id, slug FROM players
+            WHERE aliases @> CAST(:alias AS jsonb) OR name = :zh
             ORDER BY id
             LIMIT 1
             """
         ),
-        {"name": cleaned, "alias": json.dumps([cleaned], ensure_ascii=False)},
-    ).scalar()
+        {"alias": alias, "zh": cleaned},
+    ).mappings().first()
+    fields = {
+        "zh": cleaned,
+        "alias": alias,
+        "name": info["name_vi"] or cleaned,
+        "pinyin": info["pinyin"] or None,
+        "nickname": info["nickname"],
+        "verified": bool(info["verified"]),
+        "slug": allocate_public_slug(conn, "players"),
+    }
     if found is not None:
+        fields["id"] = found["id"]
+        if PUBLIC_SLUG.fullmatch(found["slug"] or ""):
+            fields["slug"] = found["slug"]
         conn.execute(
             text(
                 """
                 UPDATE players
-                SET aliases = CASE
-                    WHEN aliases @> CAST(:alias AS jsonb) THEN aliases
-                    ELSE aliases || CAST(:alias AS jsonb)
-                END
+                SET name = :name,
+                    pinyin = :pinyin,
+                    nickname = :nickname,
+                    name_verified = :verified,
+                    slug = :slug,
+                    aliases = CASE
+                        WHEN aliases @> CAST(:alias AS jsonb) THEN aliases
+                        ELSE aliases || CAST(:alias AS jsonb)
+                    END
                 WHERE id = :id
                 """
             ),
-            {"id": found, "alias": json.dumps([cleaned], ensure_ascii=False)},
+            fields,
         )
-        return int(found)
+        return int(found["id"])
     return int(
         conn.execute(
             text(
                 """
-                INSERT INTO players (name, aliases)
-                VALUES (:name, CAST(:alias AS jsonb))
+                INSERT INTO players (name, aliases, pinyin, nickname, name_verified, slug)
+                VALUES (:name, CAST(:alias AS jsonb), :pinyin, :nickname, :verified, :slug)
                 RETURNING id
                 """
             ),
-            {"name": cleaned, "alias": json.dumps([cleaned], ensure_ascii=False)},
+            fields,
         ).scalar_one()
     )
 
 
 def upsert_event(conn: Connection, name: str | None, year: int | None) -> int | None:
+    """Match the Chinese title, store Vietnamese in name, and keep a stable slug."""
     cleaned = clean_text(name)
     if not cleaned:
         return None
+    info = translate_event(cleaned)
+    alias = json.dumps([cleaned], ensure_ascii=False)
     found = conn.execute(
-        text("SELECT id FROM events WHERE name = :name ORDER BY id LIMIT 1"),
-        {"name": cleaned},
-    ).scalar()
+        text(
+            """
+            SELECT id, slug FROM events
+            WHERE name_cn = :zh
+               OR aliases @> CAST(:alias AS jsonb)
+               OR name = :zh
+            ORDER BY id
+            LIMIT 1
+            """
+        ),
+        {"zh": cleaned, "alias": alias},
+    ).mappings().first()
+    fields = {
+        "zh": cleaned,
+        "alias": alias,
+        "name": info["name_vi"] or cleaned,
+        "verified": bool(info["verified"]),
+        "year": year,
+        "slug": allocate_public_slug(conn, "events"),
+    }
     if found is not None:
-        if year is not None:
-            conn.execute(
-                text("UPDATE events SET year = COALESCE(year, :year) WHERE id = :id"),
-                {"id": found, "year": year},
-            )
-        return int(found)
+        fields["id"] = found["id"]
+        if PUBLIC_SLUG.fullmatch(found["slug"] or ""):
+            fields["slug"] = found["slug"]
+        conn.execute(
+            text(
+                """
+                UPDATE events
+                SET name = :name,
+                    name_cn = :zh,
+                    name_verified = :verified,
+                    year = COALESCE(year, :year),
+                    slug = :slug,
+                    aliases = CASE
+                        WHEN aliases @> CAST(:alias AS jsonb) THEN aliases
+                        ELSE aliases || CAST(:alias AS jsonb)
+                    END
+                WHERE id = :id
+                """
+            ),
+            fields,
+        )
+        return int(found["id"])
     return int(
         conn.execute(
-            text("INSERT INTO events (name, year) VALUES (:name, :year) RETURNING id"),
-            {"name": cleaned, "year": year},
+            text(
+                """
+                INSERT INTO events (name, name_cn, aliases, year, name_verified, slug)
+                VALUES (:name, :zh, CAST(:alias AS jsonb), :year, :verified, :slug)
+                RETURNING id
+                """
+            ),
+            fields,
         ).scalar_one()
     )
 
 
 def upsert_opening(conn: Connection, ecco_id: str, name_cn: str) -> int | None:
+    """Match on the ECCO code and store the Vietnamese reading beside name_cn."""
     code = (ecco_id or "").strip()
     if not code:
         return None
-    label = clean_text(name_cn) or None
+    label = clean_text(name_cn) or ""
     found = conn.execute(
-        text("SELECT id FROM openings WHERE ecco_code = :code ORDER BY id LIMIT 1"),
+        text(
+            """
+            SELECT id, name_cn FROM openings
+            WHERE ecco_code = :code
+            ORDER BY id
+            LIMIT 1
+            """
+        ),
         {"code": code},
-    ).scalar()
+    ).mappings().first()
+    stored_cn = label or (str(found["name_cn"] or "") if found else "")
+    info = translate_opening(code, stored_cn)
+    fields = {
+        "code": code,
+        "name_cn": stored_cn or None,
+        "name_vi": info["name_vi"] or stored_cn or None,
+        "category": info["category"] or None,
+        "sub_category": info["sub_category"],
+        "verified": bool(info["verified"]),
+    }
     if found is not None:
-        if label:
-            conn.execute(
-                text("UPDATE openings SET name_cn = COALESCE(NULLIF(name_cn, ''), :name) WHERE id = :id"),
-                {"id": found, "name": label},
-            )
-        return int(found)
+        fields["id"] = found["id"]
+        conn.execute(
+            text(
+                """
+                UPDATE openings
+                SET name_cn = COALESCE(NULLIF(name_cn, ''), :name_cn),
+                    name_vi = :name_vi,
+                    category = :category,
+                    sub_category = :sub_category,
+                    name_verified = :verified
+                WHERE id = :id
+                """
+            ),
+            fields,
+        )
+        return int(found["id"])
     return int(
         conn.execute(
             text(
                 """
-                INSERT INTO openings (ecco_code, name_cn)
-                VALUES (:code, :name)
+                INSERT INTO openings (ecco_code, name_cn, name_vi, category, sub_category, name_verified)
+                VALUES (:code, :name_cn, :name_vi, :category, :sub_category, :verified)
                 RETURNING id
                 """
             ),
-            {"code": code, "name": label},
+            fields,
         ).scalar_one()
     )
 
@@ -329,12 +422,14 @@ def _game_record(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def allocate_public_slug(conn: Connection) -> str:
-    """Eight lowercase letters or digits, with no source prefix. Retries on collision."""
+def allocate_public_slug(conn: Connection, table: str = "games") -> str:
+    """Eight lowercase letters or digits. Uniqueness is per table."""
+    if table not in {"games", "players", "events"}:
+        raise ValueError(f"unsupported slug table: {table}")
     for _ in range(24):
         candidate = "".join(secrets.choice(_SLUG_ALPHABET) for _ in range(8))
         taken = conn.execute(
-            text("SELECT 1 FROM games WHERE slug = :slug"),
+            text(f"SELECT 1 FROM {table} WHERE slug = :slug"),
             {"slug": candidate},
         ).scalar()
         if taken is None:

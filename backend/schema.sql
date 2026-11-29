@@ -137,6 +137,25 @@ CREATE TABLE IF NOT EXISTS crawler_state (
     meta JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 
+ALTER TABLE players ADD COLUMN IF NOT EXISTS pinyin TEXT;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS nickname TEXT;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS name_verified BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS slug TEXT;
+
+ALTER TABLE events ADD COLUMN IF NOT EXISTS slug TEXT;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS name_cn TEXT;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS name_verified BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE openings ADD COLUMN IF NOT EXISTS category TEXT;
+ALTER TABLE openings ADD COLUMN IF NOT EXISTS sub_category TEXT;
+ALTER TABLE openings ADD COLUMN IF NOT EXISTS name_verified BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE UNIQUE INDEX IF NOT EXISTS players_slug_uidx ON players (slug);
+CREATE UNIQUE INDEX IF NOT EXISTS events_slug_uidx ON events (slug);
+CREATE INDEX IF NOT EXISTS games_event_idx ON games (event_id);
+CREATE INDEX IF NOT EXISTS games_red_player_idx ON games (red_player_id);
+CREATE INDEX IF NOT EXISTS games_black_player_idx ON games (black_player_id);
+
 CREATE UNIQUE INDEX IF NOT EXISTS openings_ecco_code_uidx
     ON openings (ecco_code)
     WHERE ecco_code IS NOT NULL AND ecco_code <> '';

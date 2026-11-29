@@ -14,6 +14,7 @@
     </a>
     <nav class="nav-links" id="navLinks" aria-label="Danh mục chính">
       <a href="#/van-co" data-nav="van-co">Ván cờ</a>
+      <a href="#/giai-dau" data-nav="giai-dau">Giải đấu</a>
       <a href="#/ky-thu" data-nav="ky-thu">Kỳ thủ</a>
       <div class="nav-item has-children" data-menu="ky-pho">
         <div class="nav-row">
@@ -59,6 +60,7 @@
             <button type="button" class="chip" data-result="red_win">Đỏ thắng</button>
             <button type="button" class="chip" data-result="black_win">Đen thắng</button>
             <button type="button" class="chip" data-result="draw">Hòa</button>
+            <button id="matchEcco" type="button" class="chip is-on" hidden>Khai cuộc</button>
           </div>
         </div>
       </div>
@@ -67,6 +69,71 @@
         <button id="matchPrev" type="button">Trước</button>
         <span id="matchPage"></span>
         <button id="matchNext" type="button">Sau</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-events" class="view view-catalog hidden" hidden>
+    <div class="matches-wrap">
+      <div id="eventListPane">
+        <div class="matches-head">
+          <h2>Giải đấu</h2>
+          <input id="eventSearch" class="search" type="search" placeholder="Tìm giải đấu…" />
+          <label class="match-sort">
+            <span>Sắp xếp</span>
+            <select id="eventSort">
+              <option value="newest">Mới nhất</option>
+              <option value="games_count">Nhiều ván nhất</option>
+            </select>
+          </label>
+        </div>
+        <div id="eventList" class="catalog-list"></div>
+        <div class="match-pager">
+          <button id="eventPrev" type="button">Trước</button>
+          <span id="eventPage"></span>
+          <button id="eventNext" type="button">Sau</button>
+        </div>
+      </div>
+      <div id="eventDetailPane" hidden>
+        <a class="back-shelf" href="#/giai-dau">← Giải đấu</a>
+        <h2 id="eventTitle">Giải đấu</h2>
+        <p id="eventStats" class="meta"></p>
+        <div id="eventMatchList" class="match-list"></div>
+        <div class="match-pager">
+          <button id="eventMatchPrev" type="button">Trước</button>
+          <span id="eventMatchPage"></span>
+          <button id="eventMatchNext" type="button">Sau</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-players" class="view view-catalog hidden" hidden>
+    <div class="matches-wrap">
+      <div id="playerListPane">
+        <div class="matches-head">
+          <h2>Kỳ thủ</h2>
+          <input id="playerSearch" class="search" type="search" placeholder="Tìm tên, ngoại hiệu, phiên âm…" />
+        </div>
+        <div id="playerList" class="catalog-list"></div>
+        <div class="match-pager">
+          <button id="playerPrev" type="button">Trước</button>
+          <span id="playerPage"></span>
+          <button id="playerNext" type="button">Sau</button>
+        </div>
+      </div>
+      <div id="playerDetailPane" hidden>
+        <a class="back-shelf" href="#/ky-thu">← Kỳ thủ</a>
+        <h2 id="playerTitle">Kỳ thủ</h2>
+        <p id="playerPinyin" class="meta"></p>
+        <p id="playerNicks" class="player-nicks"></p>
+        <p id="playerStats" class="meta"></p>
+        <div id="playerMatchList" class="match-list"></div>
+        <div class="match-pager">
+          <button id="playerMatchPrev" type="button">Trước</button>
+          <span id="playerMatchPage"></span>
+          <button id="playerMatchNext" type="button">Sau</button>
+        </div>
       </div>
     </div>
   </section>
