@@ -61,6 +61,8 @@
     matchPrev: document.getElementById("matchPrev"),
     matchNext: document.getElementById("matchNext"),
     matchEcco: document.getElementById("matchEcco"),
+    matchEccoLabel: document.getElementById("matchEccoLabel"),
+    matchEccoClear: document.getElementById("matchEccoClear"),
     chapterList: document.getElementById("chapterList"),
     topicTitle: document.getElementById("topicTitle"),
     navLinks: document.querySelectorAll(".nav-links a"),
@@ -124,11 +126,22 @@
   function parseHash() {
     const raw = (location.hash || "#/ky-pho").replace(/^#/, "");
     const parts = raw.split("/").filter(Boolean);
+    let page = 1;
+    const marker = parts.indexOf("trang");
+    if (marker >= 0) {
+      page = Math.max(1, Number(parts[marker + 1]) || 1);
+      parts.splice(marker, 2);
+    }
     return {
       section: parts[0] || "ky-pho",
       book: parts[1] || "",
       chapter: parts[2] || "",
+      page,
     };
+  }
+
+  function withPage(path, page) {
+    return page > 1 ? `${path}/trang/${page}` : path;
   }
 
   function menuNode(item) {
@@ -351,11 +364,11 @@
     if (!label) return "";
     const code = String(opening.ecco_code || "").toUpperCase();
     if (!/^[A-Z]\d{2}$/.test(code)) return `<span>${escapeHtml(label)}</span>`;
-    return `<a class="opening-link" href="#/van-co/khai-cuoc/${code}">${escapeHtml(label)}</a>`;
+    return `<a class="opening-link" href="#/van-co/khai-cuoc/${code}" onclick="event.stopPropagation()">${escapeHtml(label)}</a>`;
   }
 
   function entityLink(href, className, title, html) {
-    return `<a class="${className} entity-link" href="${href}" title="${escapeHtml(title || "")}">${html}</a>`;
+    return `<a class="${className} entity-link" href="${href}" title="${escapeHtml(title || "")}" onclick="event.stopPropagation()">${html}</a>`;
   }
 
   function playerHtml(name, nickname, pinyin, slug) {
@@ -442,9 +455,10 @@
     if (els.matchEcco) {
       const sample = (data.items || []).find((item) => item.opening && item.opening.ecco_code === matchState.ecco);
       els.matchEcco.hidden = !matchState.ecco;
-      els.matchEcco.textContent = matchState.ecco
-        ? `${openingLabel(sample && sample.opening) || matchState.ecco} ×`
-        : "";
+      if (els.matchEccoLabel) {
+        const label = openingLabel(sample && sample.opening) || matchState.ecco;
+        els.matchEccoLabel.textContent = matchState.ecco ? `Đang lọc khai cuộc: ${label}` : "";
+      }
     }
   }
 
@@ -525,7 +539,7 @@
     renderCatalogPager(pageLabel, prev, next, data.page || scopeState.page, scopeState.total, scopeState.limit);
   }
 
-  async function openEvent(slug) {
+  async function openEvent(slug, page) {
     if (!/^[a-z0-9]{8}$/.test(slug)) {
       openPlaceholder("giai-dau");
       return;
@@ -536,7 +550,7 @@
     els.eventDetailPane.hidden = false;
     scopeState.slug = slug;
     scopeState.kind = "event";
-    scopeState.page = 1;
+    scopeState.page = page || 1;
     const res = await fetch(`/api/events/${slug}`);
     if (!res.ok) {
       els.eventTitle.textContent = "Không tìm thấy giải đấu";
@@ -552,7 +566,8 @@
     await loadScopedMatches();
   }
 
-  function showEvents() {
+  function showEvents(page) {
+    eventState.page = page || 1;
     showView("events");
     setActiveNav("giai-dau");
     els.eventListPane.hidden = false;
@@ -594,7 +609,7 @@
     renderCatalogPager(els.playerPage, els.playerPrev, els.playerNext, data.page || playerState.page, playerState.total, playerState.limit);
   }
 
-  async function openPlayer(slug) {
+  async function openPlayer(slug, page) {
     if (!/^[a-z0-9]{8}$/.test(slug)) {
       openPlaceholder("ky-thu");
       return;
@@ -605,7 +620,7 @@
     els.playerDetailPane.hidden = false;
     scopeState.slug = slug;
     scopeState.kind = "player";
-    scopeState.page = 1;
+    scopeState.page = page || 1;
     const res = await fetch(`/api/players/${slug}`);
     if (!res.ok) {
       els.playerTitle.textContent = "Không tìm thấy kỳ thủ";
@@ -624,7 +639,8 @@
     await loadScopedMatches();
   }
 
-  function showPlayers() {
+  function showPlayers(page) {
+    playerState.page = page || 1;
     showView("players");
     setActiveNav("ky-thu");
     els.playerListPane.hidden = false;
@@ -652,7 +668,7 @@
   }
 
   async function route() {
-    const { section, book, chapter } = parseHash();
+    const { section, book, chapter, page } = parseHash();
     closeDrawer();
     if (!books.length && section === "ky-pho") {
       try {
@@ -665,16 +681,17 @@
     if (section === "van-co") {
       if (book === "khai-cuoc" && /^[A-Za-z]\d{2}$/.test(chapter)) {
         matchState.ecco = chapter.toUpperCase();
-        matchState.page = 1;
+        matchState.page = page;
         returnHash = "#/van-co";
         showMatchList();
         return;
       }
-      if (book) {
+      if (book && /^[a-z0-9]{8}$/.test(book)) {
         setMatchReturn(returnHash);
         await openMatch(book);
       } else {
         matchState.ecco = "";
+        matchState.page = page;
         returnHash = "#/van-co";
         setMatchReturn(returnHash);
         showMatchList();
@@ -683,14 +700,14 @@
     }
 
     if (section === "giai-dau") {
-      if (book) await openEvent(book);
-      else showEvents();
+      if (/^[a-z0-9]{8}$/.test(book)) await openEvent(book, page);
+      else showEvents(page);
       return;
     }
 
     if (section === "ky-thu") {
-      if (book) await openPlayer(book);
-      else showPlayers();
+      if (/^[a-z0-9]{8}$/.test(book)) await openPlayer(book, page);
+      else showPlayers(page);
       return;
     }
 
@@ -738,13 +755,13 @@
     matchTimer = window.setTimeout(() => {
       matchState.q = els.matchSearch.value.trim();
       matchState.page = 1;
-      if (parseHash().section === "van-co" && !parseHash().book) loadMatches();
+      syncMatchHash();
     }, 250);
   });
   els.matchSort?.addEventListener("change", () => {
     matchState.sort = els.matchSort.value || "newest";
     matchState.page = 1;
-    loadMatches();
+    syncMatchHash();
   });
   document.querySelector(".match-chips")?.addEventListener("click", (ev) => {
     const chip = ev.target.closest(".chip");
@@ -755,7 +772,7 @@
       matchState.result = matchState.result === chip.dataset.result ? "" : chip.dataset.result;
     }
     matchState.page = 1;
-    loadMatches();
+    syncMatchHash();
   });
   document.addEventListener("click", (ev) => {
     const card = ev.target.closest(".match-card");
@@ -783,21 +800,21 @@
   });
   els.eventPrev?.addEventListener("click", () => {
     if (eventState.page <= 1) return;
-    eventState.page -= 1;
-    loadEvents();
+    location.hash = withPage("#/giai-dau", eventState.page - 1);
   });
   els.eventNext?.addEventListener("click", () => {
     const pages = Math.max(1, Math.ceil(eventState.total / eventState.limit));
     if (eventState.page >= pages) return;
-    eventState.page += 1;
-    loadEvents();
+    location.hash = withPage("#/giai-dau", eventState.page + 1);
   });
   function stepScope(delta) {
     const pages = Math.max(1, Math.ceil(scopeState.total / scopeState.limit));
     const next = scopeState.page + delta;
     if (next < 1 || next > pages) return;
-    scopeState.page = next;
-    loadScopedMatches();
+    const base = scopeState.kind === "event"
+      ? `#/giai-dau/${scopeState.slug}`
+      : `#/ky-thu/${scopeState.slug}`;
+    location.hash = withPage(base, next);
   }
   els.eventMatchPrev?.addEventListener("click", () => stepScope(-1));
   els.eventMatchNext?.addEventListener("click", () => stepScope(1));
@@ -811,33 +828,40 @@
   });
   els.playerPrev?.addEventListener("click", () => {
     if (playerState.page <= 1) return;
-    playerState.page -= 1;
-    loadPlayers();
+    location.hash = withPage("#/ky-thu", playerState.page - 1);
   });
   els.playerNext?.addEventListener("click", () => {
     const pages = Math.max(1, Math.ceil(playerState.total / playerState.limit));
     if (playerState.page >= pages) return;
-    playerState.page += 1;
-    loadPlayers();
+    location.hash = withPage("#/ky-thu", playerState.page + 1);
   });
   els.playerMatchPrev?.addEventListener("click", () => stepScope(-1));
   els.playerMatchNext?.addEventListener("click", () => stepScope(1));
-  els.matchEcco?.addEventListener("click", () => {
+  els.matchEccoClear?.addEventListener("click", () => {
     matchState.ecco = "";
     matchState.page = 1;
-    if (parseHash().book === "khai-cuoc") location.hash = "#/van-co";
-    else loadMatches();
+    location.hash = "#/van-co";
   });
+  function syncMatchHash() {
+    const here = parseHash();
+    if (here.section !== "van-co" || /^[a-z0-9]{8}$/.test(here.book)) return;
+    const base = matchState.ecco ? `#/van-co/khai-cuoc/${matchState.ecco}` : "#/van-co";
+    const target = withPage(base, matchState.page);
+    if (location.hash === target) loadMatches();
+    else location.hash = target;
+  }
+  function openMatchPage(page) {
+    const base = matchState.ecco ? `#/van-co/khai-cuoc/${matchState.ecco}` : "#/van-co";
+    location.hash = withPage(base, page);
+  }
   els.matchPrev?.addEventListener("click", () => {
     if (matchState.page <= 1) return;
-    matchState.page -= 1;
-    loadMatches();
+    openMatchPage(matchState.page - 1);
   });
   els.matchNext?.addEventListener("click", () => {
     const pages = Math.max(1, Math.ceil(matchState.total / matchState.limit));
     if (matchState.page >= pages) return;
-    matchState.page += 1;
-    loadMatches();
+    openMatchPage(matchState.page + 1);
   });
 
   window.addEventListener("hashchange", route);
