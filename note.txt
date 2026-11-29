@@ -1,0 +1,3 @@
+Lúc rảnh muốn cào dần lịch sử: chạy --mode backfill --limit 500 --convert (nó tự đọc oldest_id = 122700 rồi thụt lùi từ 122699 trở xuống).
+
+Hằng ngày cập nhật ván mới: chạy --mode sync-new --convert (nó tự quét lại vùng đệm 50 số phía sau để bắt ván mới mở công khai rồi tiến lên hốt ván mới nhất).

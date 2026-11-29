@@ -31,6 +31,18 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Xiangqi Ky Pho API", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def disable_static_cache(request, call_next):
+    """Keep HTML, CSS, and JS fresh while the viewer is changing often."""
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.startswith("/js/") or path.startswith("/css/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
