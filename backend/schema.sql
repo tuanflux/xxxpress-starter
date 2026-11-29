@@ -108,6 +108,39 @@ CREATE INDEX IF NOT EXISTS games_red_player_idx ON games (red_player_id);
 CREATE INDEX IF NOT EXISTS games_black_player_idx ON games (black_player_id);
 CREATE INDEX IF NOT EXISTS chapter_games_game_idx ON chapter_games (game_id);
 
+ALTER TABLE games ADD COLUMN IF NOT EXISTS ai_analysis JSONB;
+ALTER TABLE games ADD COLUMN IF NOT EXISTS excitement DOUBLE PRECISION;
+ALTER TABLE games ADD COLUMN IF NOT EXISTS volatility DOUBLE PRECISION;
+
+CREATE INDEX IF NOT EXISTS games_excitement_idx ON games (excitement);
+
+CREATE TABLE IF NOT EXISTS raw_01xq_games (
+    source_id BIGINT PRIMARY KEY,
+    comm_id TEXT,
+    game_json JSONB NOT NULL,
+    analysis_json JSONB,
+    convert_status TEXT NOT NULL DEFAULT 'pending',
+    convert_error TEXT,
+    fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    converted_at TIMESTAMPTZ,
+    CONSTRAINT raw_01xq_convert_status_chk CHECK (convert_status IN ('pending', 'converted', 'failed'))
+);
+
+CREATE INDEX IF NOT EXISTS raw_01xq_games_comm_id_idx ON raw_01xq_games (comm_id);
+CREATE INDEX IF NOT EXISTS raw_01xq_games_status_idx ON raw_01xq_games (convert_status);
+
+CREATE TABLE IF NOT EXISTS crawler_state (
+    source_name TEXT PRIMARY KEY,
+    newest_id BIGINT,
+    oldest_id BIGINT,
+    last_run_at TIMESTAMPTZ,
+    meta JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS openings_ecco_code_uidx
+    ON openings (ecco_code)
+    WHERE ecco_code IS NOT NULL AND ecco_code <> '';
+
 INSERT INTO categories (parent_id, menu_group, name, slug, description, sort_order)
 VALUES
     (NULL, 'ky_pho', 'Khai cuộc', 'khai-cuoc', '', 1),

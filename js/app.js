@@ -54,6 +54,15 @@
     btnPrev: document.getElementById("btnPrev"),
     btnNext: document.getElementById("btnNext"),
     btnEnd: document.getElementById("btnEnd"),
+    matchBack: document.getElementById("matchBack"),
+    evalBar: document.getElementById("evalBar"),
+    evalRed: document.getElementById("evalRed"),
+    evalLabel: document.getElementById("evalLabel"),
+    btnGraph: document.getElementById("btnGraph"),
+    aiSheet: document.getElementById("aiSheet"),
+    aiChart: document.getElementById("aiChart"),
+    aiHover: document.getElementById("aiHover"),
+    aiScore: document.getElementById("aiScore"),
   };
 
   /** @type {object[]} */
@@ -71,6 +80,14 @@
   let reopenVariation = false;
   /** Loads one game from the API when the sidebar item has no move list yet. */
   let selectGameHandler = null;
+  /** Practical-game metadata. Null while a ky-pho book is open. */
+  let matchContext = null;
+  let aiSheetOpen = false;
+
+  const CHART_W = 360;
+  const CHART_H = 168;
+  const CHART_PAD_X = 28;
+  const CHART_PAD_Y = 16;
 
   const FORK_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="6" cy="5" r="2.2" fill="currentColor"/><circle cx="6" cy="19" r="2.2" fill="currentColor"/><circle cx="18" cy="12" r="2.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 7.2v9.6M6 8c5.2 0 5.2 2.2 12 4"/></svg>`;
 
@@ -704,7 +721,179 @@
     const plyAttr = entry.jumpable ? ` data-ply="${entry.local}"` : "";
     const locked = entry.jumpable ? "" : ` aria-disabled="true"`;
     const badge = entry.hasFork ? forkBadge(entry) : "";
-    return `<button type="button" class="${cls}"${plyAttr}${locked}><span class="mv-text">${escapeHtml(entry.notation)}</span>${badge}</button>`;
+    const mark = entry.bid === 0 ? moveMark(entry.local) : null;
+    const markHtml = mark
+      ? `<span class="mv-mark ${mark.kind}" title="${escapeHtml(mark.title)}">${mark.glyph}</span>`
+      : "";
+    return `<button type="button" class="${cls}"${plyAttr}${locked}><span class="mv-text">${escapeHtml(entry.notation)}</span>${markHtml}${badge}</button>`;
+  }
+
+  function activeAnalysis() {
+    if (!matchContext || matchContext.game_type !== "thuc_chien") return null;
+    const ai = matchContext.ai_analysis;
+    if (!ai || !Array.isArray(ai.red_scores) || !ai.red_scores.length) return null;
+    return ai;
+  }
+
+  function scoreAtPly(scores, movePly) {
+    if (!movePly) return 0;
+    const value = scores[movePly - 1];
+    return Number.isFinite(Number(value)) ? Number(value) : 0;
+  }
+
+  function formatEval(score) {
+    const n = Math.round(Number(score) || 0);
+    return n > 0 ? `+${n}` : String(n);
+  }
+
+  function redPercent(score) {
+    return 50 + 45 * Math.tanh((Number(score) || 0) / 250);
+  }
+
+  /** Report move numbers are 1-based. The third bucket is the sharper mark. */
+  function moveMark(moveNo) {
+    const report = activeAnalysis()?.report;
+    if (!report || !moveNo) return null;
+    const rank = { gain: 1, lost: 2, mis: 3 };
+    const glyph = {
+      gain: ["!", "!", "!!"],
+      lost: ["?", "?", "??"],
+      mis: ["?", "??", "??"],
+    };
+    const title = { gain: "Nước hay", lost: "Nước sai", mis: "Bỏ lỡ" };
+    let best = null;
+    for (const side of ["r", "b"]) {
+      const node = report[side];
+      if (!node) continue;
+      for (const kind of ["gain", "lost", "mis"]) {
+        const buckets = node[kind];
+        if (!Array.isArray(buckets)) continue;
+        buckets.forEach((bucket, level) => {
+          if (!Array.isArray(bucket) || !bucket.some((value) => Number(value) === moveNo)) return;
+          const next = {
+            kind,
+            glyph: glyph[kind][Math.min(level, 2)],
+            title: title[kind],
+            rank: rank[kind] * 10 + level,
+          };
+          if (!best || next.rank > best.rank) best = next;
+        });
+      }
+    }
+    return best;
+  }
+
+  function phaseCell(value) {
+    if (value === null || value === undefined || value === "" || Number(value) === 0) return "—";
+    return escapeHtml(String(value));
+  }
+
+  function renderScoreTable(ai) {
+    if (!els.aiScore) return;
+    const score = ai.score && typeof ai.score === "object" ? ai.score : {};
+    const rows = [
+      ["Khai cuộc", score.r_o, score.b_o],
+      ["Trung cuộc", score.r_m, score.b_m],
+      ["Tàn cuộc", score.r_e, score.b_e],
+      ["Tổng", score.r_t, score.b_t],
+    ];
+    const excite = matchContext?.excitement;
+    const volatility = matchContext?.volatility;
+    els.aiScore.innerHTML = `
+      <thead><tr><th></th><th class="red">Đỏ</th><th class="black">Đen</th></tr></thead>
+      <tbody>
+        ${rows.map(([label, red, black]) => `<tr><td>${label}</td><td class="red">${phaseCell(red)}</td><td class="black">${phaseCell(black)}</td></tr>`).join("")}
+        <tr><td>Độ kịch tính</td><td colspan="2">${excite == null ? "—" : Number(excite).toFixed(2)}</td></tr>
+        <tr><td>Biến động</td><td colspan="2">${volatility == null ? "—" : Number(volatility).toFixed(0)}</td></tr>
+      </tbody>`;
+  }
+
+  function chartPoint(index, total, score) {
+    const clamped = Math.max(-400, Math.min(400, score));
+    const x = CHART_PAD_X + (index / Math.max(total, 1)) * (CHART_W - CHART_PAD_X * 2);
+    const y = CHART_PAD_Y + (1 - (clamped + 400) / 800) * (CHART_H - CHART_PAD_Y * 2);
+    return { x, y };
+  }
+
+  function renderChart(ai) {
+    if (!els.aiChart) return;
+    const scores = ai.red_scores.map((value) => Number(value) || 0);
+    const series = [0, ...scores];
+    const last = series.length - 1;
+    const cursor = Math.max(0, Math.min(last, totalPly()));
+    const points = series.map((score, index) => chartPoint(index, last, score));
+    const line = points.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ");
+    const zero = chartPoint(0, last, 0).y;
+    const mark = chartPoint(cursor, last, series[cursor] || 0);
+    els.aiChart.innerHTML = `
+      <svg viewBox="0 0 ${CHART_W} ${CHART_H}" role="img">
+        <line x1="${CHART_PAD_X}" y1="${zero}" x2="${CHART_W - CHART_PAD_X}" y2="${zero}" stroke="#5a4634" stroke-width="1"/>
+        <polyline fill="none" stroke="#e2b15a" stroke-width="2" points="${line}"/>
+        <line x1="${mark.x}" y1="${CHART_PAD_Y}" x2="${mark.x}" y2="${CHART_H - CHART_PAD_Y}" stroke="#ffe7a8" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <circle cx="${mark.x}" cy="${mark.y}" r="3.5" fill="#ffe7a8"/>
+        <text x="4" y="${CHART_PAD_Y + 4}" fill="#b9a48a" font-size="10">+400</text>
+        <text x="8" y="${zero + 3}" fill="#b9a48a" font-size="10">0</text>
+        <text x="4" y="${CHART_H - 4}" fill="#b9a48a" font-size="10">-400</text>
+      </svg>`;
+  }
+
+  function plyFromChartEvent(ev) {
+    const svg = els.aiChart?.querySelector("svg");
+    const ai = activeAnalysis();
+    if (!svg || !ai) return null;
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return null;
+    const x = ((ev.clientX - rect.left) / rect.width) * CHART_W;
+    const span = CHART_W - CHART_PAD_X * 2;
+    const ratio = (x - CHART_PAD_X) / span;
+    const last = ai.red_scores.length;
+    return Math.max(0, Math.min(last, Math.round(ratio * last)));
+  }
+
+  function showChartScore(movePly) {
+    const ai = activeAnalysis();
+    if (!els.aiHover || !ai) return;
+    const score = scoreAtPly(ai.red_scores, movePly);
+    els.aiHover.textContent = `Nước ${movePly} · ${formatEval(score)}`;
+  }
+
+  function renderEval() {
+    const ai = activeAnalysis();
+    const show = Boolean(ai);
+    document.body.classList.toggle("is-match", Boolean(matchContext));
+    document.body.classList.toggle("has-ai", show);
+    if (els.matchBack) els.matchBack.hidden = !matchContext;
+    if (els.evalBar) els.evalBar.hidden = !show;
+    if (!show) {
+      aiSheetOpen = false;
+      if (els.aiSheet) els.aiSheet.hidden = true;
+      els.btnGraph?.setAttribute("aria-expanded", "false");
+      return;
+    }
+    const score = scoreAtPly(ai.red_scores, totalPly());
+    if (els.evalRed) els.evalRed.style.width = `${redPercent(score)}%`;
+    if (els.evalLabel) els.evalLabel.textContent = formatEval(score);
+    if (els.aiSheet) els.aiSheet.hidden = !aiSheetOpen;
+    els.btnGraph?.setAttribute("aria-expanded", aiSheetOpen ? "true" : "false");
+    if (aiSheetOpen) {
+      renderChart(ai);
+      renderScoreTable(ai);
+      showChartScore(totalPly());
+    }
+  }
+
+  function toggleAiSheet(force) {
+    if (!activeAnalysis()) return;
+    aiSheetOpen = typeof force === "boolean" ? force : !aiSheetOpen;
+    renderEval();
+  }
+
+  function goToMainPly(target) {
+    if (branchId !== 0 || stack.length) {
+      stack = [];
+      branchId = 0;
+    }
+    jumpTo(target);
   }
 
   function renderComment() {
@@ -734,10 +923,24 @@
     els.btnStart.disabled = ply === 0 && stack.length === 0;
     els.btnNext.disabled = ply >= n;
     els.btnEnd.disabled = ply >= n;
+    if (matchContext) {
+      const red = matchContext.red_player || "Đỏ";
+      const black = matchContext.black_player || "Đen";
+      const resultText = { red_win: "1 - 0", black_win: "0 - 1", draw: "½ - ½" }[matchContext.result] || "";
+      const opening = matchContext.opening;
+      const openingText = opening
+        ? [opening.ecco_code, opening.name || opening.name_cn].filter(Boolean).join(" ")
+        : "";
+      els.gameTitle.textContent = `${red}  ${resultText}  ${black}`.trim();
+      els.gameMeta.textContent = [matchContext.event_name, matchContext.round_name, matchContext.played_date_text, openingText]
+        .filter(Boolean)
+        .join(" · ");
+    }
     renderPath();
     renderVariations();
     renderMoveList();
     renderComment();
+    renderEval();
     if (reopen && forkMenu.length) {
       const badge = els.moveList.querySelector(
         `.fork-badge[data-branch="${branchId}"][data-ply="${ply}"]`
@@ -772,6 +975,9 @@
     if (els.gameMeta) els.gameMeta.textContent = "";
     if (els.moveCounter) els.moveCounter.textContent = "0 / 0";
     if (els.gameList) els.gameList.innerHTML = "";
+    matchContext = null;
+    aiSheetOpen = false;
+    renderEval();
   }
 
   function loadGame(index) {
@@ -828,6 +1034,13 @@
     renderGameList();
   }
 
+  function installMatch(payload) {
+    resetViewerState();
+    matchContext = payload?.match || null;
+    games = [payload?.raw || {}];
+    loadGame(0);
+  }
+
   function installGame(index, raw) {
     const prev = games[index] || {};
     games[index] = Object.assign({}, raw, {
@@ -882,6 +1095,27 @@
     els.commentPopup.hidden = true;
     els.btnComment?.setAttribute("aria-expanded", "false");
   });
+  function openGraphFromBar(ev) {
+    ev.preventDefault();
+    toggleAiSheet();
+  }
+  els.evalBar?.addEventListener("mousedown", (ev) => {
+    if (ev.target.closest("button")) ev.preventDefault();
+  });
+  els.evalTrack?.addEventListener("click", openGraphFromBar);
+  els.btnGraph?.addEventListener("click", openGraphFromBar);
+  document.getElementById("aiSheetClose")?.addEventListener("click", () => toggleAiSheet(false));
+  els.aiChart?.addEventListener("pointerdown", (ev) => {
+    const target = plyFromChartEvent(ev);
+    if (target == null) return;
+    ev.preventDefault();
+    goToMainPly(target);
+  });
+  els.aiChart?.addEventListener("pointermove", (ev) => {
+    const target = plyFromChartEvent(ev);
+    if (target == null) return;
+    showChartScore(target);
+  });
   els.moveList?.addEventListener("mousedown", (ev) => {
     // Keep the click, but do not focus the move control (focus scrolls the page).
     if (ev.target.closest("button, .fork-badge")) ev.preventDefault();
@@ -933,5 +1167,6 @@
     },
     resetViewerState,
     loadGame,
+    installMatch,
   };
 })();

@@ -38,6 +38,39 @@
     </div>
   </section>
 
+  <section id="view-matches" class="view view-matches hidden" hidden>
+    <div class="matches-wrap">
+      <div class="matches-head">
+        <h2>Ván cờ</h2>
+        <input id="matchSearch" class="search" type="search" placeholder="Tìm kỳ thủ, giải đấu, tiêu đề…" />
+        <div class="match-filters">
+          <label class="match-sort">
+            <span>Sắp xếp</span>
+            <select id="matchSort">
+              <option value="newest">Mới nhất</option>
+              <option value="excitement">Kịch tính nhất</option>
+              <option value="moves">Dài nhất</option>
+              <option value="shortest">Ngắn nhất</option>
+            </select>
+          </label>
+          <div class="match-chips" role="group" aria-label="Lọc kết quả">
+            <button type="button" class="chip is-on" data-sort="newest">Mới nhất</button>
+            <button type="button" class="chip" data-sort="excitement">Kịch tính nhất 🔥</button>
+            <button type="button" class="chip" data-result="red_win">Đỏ thắng</button>
+            <button type="button" class="chip" data-result="black_win">Đen thắng</button>
+            <button type="button" class="chip" data-result="draw">Hòa</button>
+          </div>
+        </div>
+      </div>
+      <div id="matchList" class="match-list"></div>
+      <div class="match-pager">
+        <button id="matchPrev" type="button">Trước</button>
+        <span id="matchPage"></span>
+        <button id="matchNext" type="button">Sau</button>
+      </div>
+    </div>
+  </section>
+
   <section id="view-shelf" class="view view-shelf hidden" hidden>
     <div class="shelf-head">
       <h2 id="shelfTitle">Kỳ phổ</h2>
@@ -66,6 +99,7 @@
 
       <div class="main">
         <section class="col col-board">
+          <a id="matchBack" class="back-shelf match-back" href="#/van-co" hidden>← Ván cờ</a>
           <h2 id="gameTitle">Chưa chọn ván</h2>
           <p id="gameMeta" class="meta"></p>
 
@@ -89,6 +123,13 @@
                 </button>
               </div>
               <div class="board-stage">
+                <div id="evalBar" class="eval-bar" hidden>
+                  <button id="evalTrack" type="button" class="eval-track" aria-label="Mở đồ thị cục diện">
+                    <span id="evalRed" class="eval-red"></span>
+                  </button>
+                  <span id="evalLabel" class="eval-label">0</span>
+                  <button id="btnGraph" type="button" class="eval-open" aria-label="Đồ thị" aria-expanded="false">Đồ thị</button>
+                </div>
                 <div id="board" class="board" aria-label="Bàn cờ tướng 9x10"></div>
                 <div id="commentPopup" class="comment-popup" hidden></div>
               </div>
@@ -116,6 +157,15 @@
         </section>
 
         <section class="col col-sheet">
+          <div id="aiSheet" class="ai-sheet" hidden>
+            <div class="ai-sheet-head">
+              <h3>Phân tích AI</h3>
+              <button id="aiSheetClose" type="button" aria-label="Đóng đồ thị">Đóng</button>
+            </div>
+            <div id="aiChart" class="ai-chart" aria-label="Đồ thị cục diện"></div>
+            <p id="aiHover" class="ai-hover">Chạm vào đồ thị để nhảy tới nước đi.</p>
+            <table class="ai-score" id="aiScore"></table>
+          </div>
           <div class="side-panel comment-panel" id="commentPanel">
             <h3>Chú giải</h3>
             <div id="commentBox" class="comment-box"></div>
