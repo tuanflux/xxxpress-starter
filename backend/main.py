@@ -8,11 +8,12 @@ read on each request. The viewer still receives one DhtmlXQ game object.
 from __future__ import annotations
 
 import os
+import re
 from typing import Any
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -266,6 +267,170 @@ def chapter_game(book_slug: str, chapter_slug: str, game_id: int) -> JSONRespons
                 "title": row["chapter_title"],
                 "DhtmlXQ": [row["moves_data"]],
             }
+        }
+    )
+
+
+def _num(value: Any) -> float | None:
+    if value is None:
+        return None
+    return float(value)
+
+
+def _opening(row: Any) -> dict[str, Any] | None:
+    code = (row["ecco_code"] or "").strip()
+    name = (row["name_cn"] or row["name_vi"] or "").strip()
+    if not code and not name:
+        return None
+    return {"ecco_code": code, "name_cn": row["name_cn"] or "", "name": name}
+
+
+def _has_ai(value: Any) -> bool:
+    return isinstance(value, dict) and isinstance(value.get("red_scores"), list) and len(value["red_scores"]) > 0
+
+
+# Public match identity. Sequential ids and source keys are not accepted.
+_PUBLIC_SLUG = re.compile(r"^[a-z0-9]{8}$")
+
+
+def _match_summary(row: Any, include_ai: bool = False) -> dict[str, Any]:
+    analysis = row["ai_analysis"] if isinstance(row["ai_analysis"], dict) else None
+    has_ai = _has_ai(analysis)
+    item = {
+        "slug": row["slug"],
+        "title": row["title"],
+        "game_type": row["game_type"],
+        "red_player": row["red_player"] or "",
+        "black_player": row["black_player"] or "",
+        "result": row["result"],
+        "played_date_text": row["played_date_text"],
+        "event_name": row["event_name"],
+        "round_name": row["round_name"],
+        "opening": _opening(row),
+        "moves_count": int(row["total_main_moves"] or 0),
+        "excitement": _num(row["excitement"]),
+        "volatility": _num(row["volatility"]),
+        "has_ai_analysis": has_ai,
+    }
+    if include_ai:
+        item["ai_analysis"] = analysis if has_ai else None
+    return item
+
+
+_MATCH_FROM = """
+    FROM games g
+    LEFT JOIN players rp ON rp.id = g.red_player_id
+    LEFT JOIN players bp ON bp.id = g.black_player_id
+    LEFT JOIN events e ON e.id = g.event_id
+    LEFT JOIN openings o ON o.id = g.opening_id
+"""
+
+_MATCH_COLUMNS = """
+    g.slug, g.title, g.game_type, g.result, g.played_date_text, g.round_name,
+    g.total_main_moves, g.excitement, g.volatility, g.ai_analysis, g.moves_data,
+    COALESCE(NULLIF(rp.name, ''), g.red_player_raw, '') AS red_player,
+    COALESCE(NULLIF(bp.name, ''), g.black_player_raw, '') AS black_player,
+    e.name AS event_name,
+    o.ecco_code, o.name_cn, o.name_vi
+"""
+
+_MATCH_SORTS = {
+    "newest": "g.played_date_text DESC NULLS LAST, g.id DESC",
+    "excitement": "g.excitement DESC NULLS LAST, g.id DESC",
+    "moves": "g.total_main_moves DESC, g.id DESC",
+    "shortest": "g.total_main_moves ASC, g.id DESC",
+}
+
+
+def _match_filters(q: str, result: str, ecco: str) -> tuple[str, dict[str, Any]]:
+    clauses = ["g.game_type = 'thuc_chien'"]
+    params: dict[str, Any] = {}
+    keyword = q.strip()
+    if keyword:
+        clauses.append(
+            """
+            (
+                g.title ILIKE :like
+                OR COALESCE(rp.name, g.red_player_raw, '') ILIKE :like
+                OR COALESCE(bp.name, g.black_player_raw, '') ILIKE :like
+                OR COALESCE(e.name, '') ILIKE :like
+            )
+            """
+        )
+        params["like"] = f"%{keyword}%"
+    if result in {"red_win", "black_win", "draw"}:
+        clauses.append("g.result = :result")
+        params["result"] = result
+    code = ecco.strip()
+    if code:
+        clauses.append("o.ecco_code = :ecco")
+        params["ecco"] = code
+    return " WHERE " + " AND ".join(clauses), params
+
+
+@app.get("/api/matches")
+def list_matches(
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=50),
+    q: str = "",
+    result: str = "",
+    ecco: str = "",
+    sort: str = "newest",
+) -> dict[str, Any]:
+    """Paginated practical games. Move trees and AI payloads stay out of the list."""
+    order = _MATCH_SORTS.get(sort, _MATCH_SORTS["newest"])
+    where, params = _match_filters(q, result, ecco)
+    page_params = {**params, "limit": limit, "offset": (page - 1) * limit}
+    with get_engine().connect() as conn:
+        total = int(
+            conn.execute(text(f"SELECT count(*) {_MATCH_FROM} {where}"), params).scalar_one()
+        )
+        rows = conn.execute(
+            text(
+                f"""
+                SELECT {_MATCH_COLUMNS}
+                {_MATCH_FROM}
+                {where}
+                ORDER BY {order}
+                LIMIT :limit OFFSET :offset
+                """
+            ),
+            page_params,
+        ).mappings().all()
+    return {
+        "page": page,
+        "limit": limit,
+        "total": total,
+        "items": [_match_summary(row) for row in rows],
+    }
+
+
+@app.get("/api/matches/{slug}")
+def match_detail(slug: str) -> JSONResponse:
+    """One practical game, looked up only by its public 8-character slug."""
+    if not _PUBLIC_SLUG.fullmatch(slug):
+        raise HTTPException(status_code=404, detail="Match not found")
+    with get_engine().connect() as conn:
+        row = conn.execute(
+            text(
+                f"""
+                SELECT {_MATCH_COLUMNS}
+                {_MATCH_FROM}
+                WHERE g.game_type = 'thuc_chien' AND g.slug = :slug
+                """
+            ),
+            {"slug": slug},
+        ).mappings().first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Match not found")
+    summary = _match_summary(row, include_ai=True)
+    return JSONResponse(
+        {
+            "game": summary,
+            "data": {
+                "title": row["title"],
+                "DhtmlXQ": [row["moves_data"]],
+            },
         }
     )
 
