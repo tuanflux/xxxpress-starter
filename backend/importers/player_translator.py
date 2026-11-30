@@ -18,6 +18,7 @@ from sqlalchemy.engine import Engine
 from backend.db import apply_schema, get_engine
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "kythu.json"
+CHARACTER_READINGS_PATH = DATA_PATH.with_name("player_character_readings.json")
 _CJK = re.compile(r"[\u3400-\u9fff]")
 
 # Surnames whose reading is not the everyday one.
@@ -143,6 +144,30 @@ _CHAR_PY = {
     "妍": "yan", "淳": "chun", "繁": "fan", "睿": "rui", "岩": "yan", "磊": "lei",
     "韬": "tao", "丹": "dan", "波": "bo", "宸": "chen", "富": "fu", "杰": "jie",
 }
+
+
+def _load_character_readings() -> dict[str, dict[str, str]]:
+    payload = json.loads(CHARACTER_READINGS_PATH.read_text(encoding="utf-8"))
+    readings = payload.get("readings") if isinstance(payload, dict) else None
+    if not isinstance(readings, dict):
+        raise ValueError(f"{CHARACTER_READINGS_PATH} must contain a readings object")
+    normalized: dict[str, dict[str, str]] = {}
+    for character, reading in readings.items():
+        if (
+            not isinstance(character, str)
+            or len(character) != 1
+            or not isinstance(reading, dict)
+            or not isinstance(reading.get("vi"), str)
+            or not isinstance(reading.get("pinyin"), str)
+        ):
+            raise ValueError(f"Invalid character reading entry for {character!r}")
+        normalized[character] = {"vi": reading["vi"], "pinyin": reading["pinyin"]}
+    return normalized
+
+
+for _character, _reading in _load_character_readings().items():
+    _CHAR_VI[_character] = _reading["vi"]
+    _CHAR_PY[_character] = _reading["pinyin"]
 
 
 def _load_entries() -> list[dict[str, Any]]:

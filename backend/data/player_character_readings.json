@@ -1,0 +1,1321 @@
+{
+  "sources": [
+    "Hán-Việt readings: ph0ngp/hanviet-pinyin-words, MIT License, Copyright (c) 2024 Phong Phan",
+    "Pinyin readings: mozillazg/python-pinyin, MIT License, Copyright (c) 2016 mozillazg",
+    "Simplified/traditional lookup: BYVoid/OpenCC, MIT License"
+  ],
+  "readings": {
+    "一": {
+      "vi": "Nhất",
+      "pinyin": "yi"
+    },
+    "中": {
+      "vi": "Trung",
+      "pinyin": "zhong"
+    },
+    "临": {
+      "vi": "Lâm",
+      "pinyin": "lin"
+    },
+    "为": {
+      "vi": "Vị",
+      "pinyin": "wei"
+    },
+    "乃": {
+      "vi": "Nãi",
+      "pinyin": "nai"
+    },
+    "义": {
+      "vi": "Nghĩa",
+      "pinyin": "yi"
+    },
+    "乐": {
+      "vi": "Lạc",
+      "pinyin": "le"
+    },
+    "九": {
+      "vi": "Cửu",
+      "pinyin": "jiu"
+    },
+    "书": {
+      "vi": "Thư",
+      "pinyin": "shu"
+    },
+    "二": {
+      "vi": "Nhị",
+      "pinyin": "er"
+    },
+    "云": {
+      "vi": "Vân",
+      "pinyin": "yun"
+    },
+    "亮": {
+      "vi": "Lượng",
+      "pinyin": "liang"
+    },
+    "亿": {
+      "vi": "Ức",
+      "pinyin": "yi"
+    },
+    "仁": {
+      "vi": "Nhân",
+      "pinyin": "ren"
+    },
+    "仓": {
+      "vi": "Thương",
+      "pinyin": "cang"
+    },
+    "仕": {
+      "vi": "Sĩ",
+      "pinyin": "shi"
+    },
+    "付": {
+      "vi": "Phó",
+      "pinyin": "fu"
+    },
+    "传": {
+      "vi": "Truyền",
+      "pinyin": "chuan"
+    },
+    "伦": {
+      "vi": "Luân",
+      "pinyin": "lun"
+    },
+    "佳": {
+      "vi": "Giai",
+      "pinyin": "jia"
+    },
+    "俊": {
+      "vi": "Tuấn",
+      "pinyin": "jun"
+    },
+    "保": {
+      "vi": "Bảo",
+      "pinyin": "bao"
+    },
+    "倩": {
+      "vi": "Thiến",
+      "pinyin": "qian"
+    },
+    "健": {
+      "vi": "Kiện",
+      "pinyin": "jian"
+    },
+    "储": {
+      "vi": "Trữ",
+      "pinyin": "chu"
+    },
+    "元": {
+      "vi": "Nguyên",
+      "pinyin": "yuan"
+    },
+    "兄": {
+      "vi": "Huynh",
+      "pinyin": "xiong"
+    },
+    "兆": {
+      "vi": "Triệu",
+      "pinyin": "zhao"
+    },
+    "克": {
+      "vi": "Khắc",
+      "pinyin": "ke"
+    },
+    "全": {
+      "vi": "Toàn",
+      "pinyin": "quan"
+    },
+    "兵": {
+      "vi": "Binh",
+      "pinyin": "bing"
+    },
+    "其": {
+      "vi": "Kỳ",
+      "pinyin": "qi"
+    },
+    "冉": {
+      "vi": "Nhiễm",
+      "pinyin": "ran"
+    },
+    "军": {
+      "vi": "Quân",
+      "pinyin": "jun"
+    },
+    "冠": {
+      "vi": "Quan",
+      "pinyin": "guan"
+    },
+    "冬": {
+      "vi": "Đông",
+      "pinyin": "dong"
+    },
+    "冰": {
+      "vi": "Băng",
+      "pinyin": "bing"
+    },
+    "凯": {
+      "vi": "Khải",
+      "pinyin": "kai"
+    },
+    "凱": {
+      "vi": "Khải",
+      "pinyin": "kai"
+    },
+    "刚": {
+      "vi": "Cương",
+      "pinyin": "gang"
+    },
+    "利": {
+      "vi": "Lợi",
+      "pinyin": "li"
+    },
+    "力": {
+      "vi": "Lực",
+      "pinyin": "li"
+    },
+    "加": {
+      "vi": "Gia",
+      "pinyin": "jia"
+    },
+    "勇": {
+      "vi": "Dũng",
+      "pinyin": "yong"
+    },
+    "勒": {
+      "vi": "Lặc",
+      "pinyin": "lei"
+    },
+    "勤": {
+      "vi": "Cần",
+      "pinyin": "qin"
+    },
+    "千": {
+      "vi": "Thiên",
+      "pinyin": "qian"
+    },
+    "卅": {
+      "vi": "Tạp",
+      "pinyin": "sa"
+    },
+    "华": {
+      "vi": "Hoa",
+      "pinyin": "hua"
+    },
+    "占": {
+      "vi": "Chiếm",
+      "pinyin": "zhan"
+    },
+    "历": {
+      "vi": "Lịch",
+      "pinyin": "li"
+    },
+    "原": {
+      "vi": "Nguyên",
+      "pinyin": "yuan"
+    },
+    "发": {
+      "vi": "Phát",
+      "pinyin": "fa"
+    },
+    "可": {
+      "vi": "Khả",
+      "pinyin": "ke"
+    },
+    "吉": {
+      "vi": "Cát",
+      "pinyin": "ji"
+    },
+    "吐": {
+      "vi": "Thổ",
+      "pinyin": "tu"
+    },
+    "启": {
+      "vi": "Khởi",
+      "pinyin": "qi"
+    },
+    "和": {
+      "vi": "Hoà",
+      "pinyin": "he"
+    },
+    "品": {
+      "vi": "Phẩm",
+      "pinyin": "pin"
+    },
+    "喜": {
+      "vi": "Hỷ",
+      "pinyin": "xi"
+    },
+    "四": {
+      "vi": "Tứ",
+      "pinyin": "si"
+    },
+    "固": {
+      "vi": "Cố",
+      "pinyin": "gu"
+    },
+    "国": {
+      "vi": "Quốc",
+      "pinyin": "guo"
+    },
+    "圆": {
+      "vi": "Viên",
+      "pinyin": "yuan"
+    },
+    "均": {
+      "vi": "Quân",
+      "pinyin": "jun"
+    },
+    "坤": {
+      "vi": "Khôn",
+      "pinyin": "kun"
+    },
+    "垂": {
+      "vi": "Thuỳ",
+      "pinyin": "chui"
+    },
+    "垚": {
+      "vi": "Nghiêu",
+      "pinyin": "yao"
+    },
+    "培": {
+      "vi": "Bồi",
+      "pinyin": "pei"
+    },
+    "基": {
+      "vi": "Cơ",
+      "pinyin": "ji"
+    },
+    "声": {
+      "vi": "Thanh",
+      "pinyin": "sheng"
+    },
+    "大": {
+      "vi": "Đại",
+      "pinyin": "da"
+    },
+    "夫": {
+      "vi": "Phu",
+      "pinyin": "fu"
+    },
+    "奥": {
+      "vi": "Ảo",
+      "pinyin": "ao"
+    },
+    "如": {
+      "vi": "Như",
+      "pinyin": "ru"
+    },
+    "威": {
+      "vi": "Uy",
+      "pinyin": "wei"
+    },
+    "娄": {
+      "vi": "Lâu",
+      "pinyin": "lou"
+    },
+    "娅": {
+      "vi": "Á",
+      "pinyin": "ya"
+    },
+    "婕": {
+      "vi": "Tiệp",
+      "pinyin": "jie"
+    },
+    "宏": {
+      "vi": "Hoành",
+      "pinyin": "hong"
+    },
+    "宗": {
+      "vi": "Tông",
+      "pinyin": "zong"
+    },
+    "宜": {
+      "vi": "Nghi",
+      "pinyin": "yi"
+    },
+    "宝": {
+      "vi": "Bảo",
+      "pinyin": "bao"
+    },
+    "宪": {
+      "vi": "Hiến",
+      "pinyin": "xian"
+    },
+    "家": {
+      "vi": "Gia",
+      "pinyin": "jia"
+    },
+    "容": {
+      "vi": "Dung",
+      "pinyin": "rong"
+    },
+    "寒": {
+      "vi": "Hàn",
+      "pinyin": "han"
+    },
+    "小": {
+      "vi": "Tiểu",
+      "pinyin": "xiao"
+    },
+    "尔": {
+      "vi": "Nhĩ",
+      "pinyin": "er"
+    },
+    "尚": {
+      "vi": "Thượng",
+      "pinyin": "shang"
+    },
+    "山": {
+      "vi": "Sơn",
+      "pinyin": "shan"
+    },
+    "岭": {
+      "vi": "Linh",
+      "pinyin": "ling"
+    },
+    "峰": {
+      "vi": "Phong",
+      "pinyin": "feng"
+    },
+    "巍": {
+      "vi": "Nguy",
+      "pinyin": "wei"
+    },
+    "川": {
+      "vi": "Xuyên",
+      "pinyin": "chuan"
+    },
+    "巨": {
+      "vi": "Cự",
+      "pinyin": "ju"
+    },
+    "平": {
+      "vi": "Bình",
+      "pinyin": "ping"
+    },
+    "年": {
+      "vi": "Niên",
+      "pinyin": "nian"
+    },
+    "应": {
+      "vi": "Ưng",
+      "pinyin": "ying"
+    },
+    "延": {
+      "vi": "Diên",
+      "pinyin": "yan"
+    },
+    "廷": {
+      "vi": "Đình",
+      "pinyin": "ting"
+    },
+    "建": {
+      "vi": "Kiến",
+      "pinyin": "jian"
+    },
+    "弘": {
+      "vi": "Hoằng",
+      "pinyin": "hong"
+    },
+    "强": {
+      "vi": "Cường",
+      "pinyin": "qiang"
+    },
+    "彤": {
+      "vi": "Đồng",
+      "pinyin": "tong"
+    },
+    "彦": {
+      "vi": "Ngạn",
+      "pinyin": "yan"
+    },
+    "律": {
+      "vi": "Luật",
+      "pinyin": "lv"
+    },
+    "心": {
+      "vi": "Tâm",
+      "pinyin": "xin"
+    },
+    "志": {
+      "vi": "Chí",
+      "pinyin": "zhi"
+    },
+    "念": {
+      "vi": "Niệm",
+      "pinyin": "nian"
+    },
+    "怡": {
+      "vi": "Di",
+      "pinyin": "yi"
+    },
+    "怿": {
+      "vi": "Dịch",
+      "pinyin": "yi"
+    },
+    "恒": {
+      "vi": "Hằng",
+      "pinyin": "heng"
+    },
+    "恩": {
+      "vi": "Ân",
+      "pinyin": "en"
+    },
+    "恬": {
+      "vi": "Điềm",
+      "pinyin": "tian"
+    },
+    "恺": {
+      "vi": "Khải",
+      "pinyin": "kai"
+    },
+    "恽": {
+      "vi": "Uẩn",
+      "pinyin": "yun"
+    },
+    "情": {
+      "vi": "Tình",
+      "pinyin": "qing"
+    },
+    "想": {
+      "vi": "Tưởng",
+      "pinyin": "xiang"
+    },
+    "扬": {
+      "vi": "Dương",
+      "pinyin": "yang"
+    },
+    "承": {
+      "vi": "Thừa",
+      "pinyin": "cheng"
+    },
+    "振": {
+      "vi": "Chấn",
+      "pinyin": "zhen"
+    },
+    "敏": {
+      "vi": "Mẫn",
+      "pinyin": "min"
+    },
+    "斌": {
+      "vi": "Bân",
+      "pinyin": "bin"
+    },
+    "斯": {
+      "vi": "Tư",
+      "pinyin": "si"
+    },
+    "新": {
+      "vi": "Tân",
+      "pinyin": "xin"
+    },
+    "旌": {
+      "vi": "Tinh",
+      "pinyin": "jing"
+    },
+    "日": {
+      "vi": "Nhật",
+      "pinyin": "ri"
+    },
+    "旨": {
+      "vi": "Chỉ",
+      "pinyin": "zhi"
+    },
+    "旭": {
+      "vi": "Húc",
+      "pinyin": "xu"
+    },
+    "昀": {
+      "vi": "Quân",
+      "pinyin": "yun"
+    },
+    "昂": {
+      "vi": "Ngang",
+      "pinyin": "ang"
+    },
+    "昆": {
+      "vi": "Côn",
+      "pinyin": "kun"
+    },
+    "昌": {
+      "vi": "Xương",
+      "pinyin": "chang"
+    },
+    "明": {
+      "vi": "Minh",
+      "pinyin": "ming"
+    },
+    "星": {
+      "vi": "Tinh",
+      "pinyin": "xing"
+    },
+    "春": {
+      "vi": "Xuân",
+      "pinyin": "chun"
+    },
+    "昱": {
+      "vi": "Dục",
+      "pinyin": "yu"
+    },
+    "晋": {
+      "vi": "Tấn",
+      "pinyin": "jin"
+    },
+    "晓": {
+      "vi": "Hiểu",
+      "pinyin": "xiao"
+    },
+    "晟": {
+      "vi": "Thịnh",
+      "pinyin": "cheng"
+    },
+    "晨": {
+      "vi": "Thần",
+      "pinyin": "chen"
+    },
+    "晴": {
+      "vi": "Tình",
+      "pinyin": "qing"
+    },
+    "智": {
+      "vi": "Trí",
+      "pinyin": "zhi"
+    },
+    "曦": {
+      "vi": "Hy",
+      "pinyin": "xi"
+    },
+    "有": {
+      "vi": "Hữu",
+      "pinyin": "you"
+    },
+    "朝": {
+      "vi": "Triều",
+      "pinyin": "chao"
+    },
+    "本": {
+      "vi": "Bản",
+      "pinyin": "ben"
+    },
+    "朵": {
+      "vi": "Đóa",
+      "pinyin": "duo"
+    },
+    "来": {
+      "vi": "Lai",
+      "pinyin": "lai"
+    },
+    "杭": {
+      "vi": "Hàng",
+      "pinyin": "hang"
+    },
+    "松": {
+      "vi": "Tùng",
+      "pinyin": "song"
+    },
+    "柠": {
+      "vi": "Ninh",
+      "pinyin": "ning"
+    },
+    "栋": {
+      "vi": "Đống",
+      "pinyin": "dong"
+    },
+    "校": {
+      "vi": "Hiệu",
+      "pinyin": "xiao"
+    },
+    "根": {
+      "vi": "Căn",
+      "pinyin": "gen"
+    },
+    "格": {
+      "vi": "Cách",
+      "pinyin": "ge"
+    },
+    "梓": {
+      "vi": "Tử",
+      "pinyin": "zi"
+    },
+    "森": {
+      "vi": "Sâm",
+      "pinyin": "sen"
+    },
+    "楠": {
+      "vi": "Nam",
+      "pinyin": "nan"
+    },
+    "楷": {
+      "vi": "Khải",
+      "pinyin": "kai"
+    },
+    "欢": {
+      "vi": "Hoan",
+      "pinyin": "huan"
+    },
+    "欣": {
+      "vi": "Hân",
+      "pinyin": "xin"
+    },
+    "正": {
+      "vi": "Chính",
+      "pinyin": "zheng"
+    },
+    "步": {
+      "vi": "Bộ",
+      "pinyin": "bu"
+    },
+    "毅": {
+      "vi": "Nghị",
+      "pinyin": "yi"
+    },
+    "毋": {
+      "vi": "Vô",
+      "pinyin": "wu"
+    },
+    "母": {
+      "vi": "Mẫu",
+      "pinyin": "mu"
+    },
+    "氏": {
+      "vi": "Thị",
+      "pinyin": "shi"
+    },
+    "永": {
+      "vi": "Vĩnh",
+      "pinyin": "yong"
+    },
+    "汉": {
+      "vi": "Hán",
+      "pinyin": "han"
+    },
+    "汝": {
+      "vi": "Nhữ",
+      "pinyin": "ru"
+    },
+    "汶": {
+      "vi": "Vấn",
+      "pinyin": "wen"
+    },
+    "沂": {
+      "vi": "Nghi",
+      "pinyin": "yi"
+    },
+    "治": {
+      "vi": "Trị",
+      "pinyin": "zhi"
+    },
+    "泉": {
+      "vi": "Tuyền",
+      "pinyin": "quan"
+    },
+    "泳": {
+      "vi": "Vịnh",
+      "pinyin": "yong"
+    },
+    "泽": {
+      "vi": "Trạch",
+      "pinyin": "ze"
+    },
+    "洁": {
+      "vi": "Khiết",
+      "pinyin": "jie"
+    },
+    "洋": {
+      "vi": "Dương",
+      "pinyin": "yang"
+    },
+    "浩": {
+      "vi": "Hạo",
+      "pinyin": "hao"
+    },
+    "海": {
+      "vi": "Hải",
+      "pinyin": "hai"
+    },
+    "涛": {
+      "vi": "Đào",
+      "pinyin": "tao"
+    },
+    "淇": {
+      "vi": "Kỳ",
+      "pinyin": "qi"
+    },
+    "添": {
+      "vi": "Thiêm",
+      "pinyin": "tian"
+    },
+    "清": {
+      "vi": "Thanh",
+      "pinyin": "qing"
+    },
+    "湘": {
+      "vi": "Tương",
+      "pinyin": "xiang"
+    },
+    "源": {
+      "vi": "Nguyên",
+      "pinyin": "yuan"
+    },
+    "滕": {
+      "vi": "Đằng",
+      "pinyin": "teng"
+    },
+    "满": {
+      "vi": "Mãn",
+      "pinyin": "man"
+    },
+    "瀚": {
+      "vi": "Hãn",
+      "pinyin": "han"
+    },
+    "瀛": {
+      "vi": "Doanh",
+      "pinyin": "ying"
+    },
+    "炀": {
+      "vi": "Dương",
+      "pinyin": "yang"
+    },
+    "炎": {
+      "vi": "Viêm",
+      "pinyin": "yan"
+    },
+    "炜": {
+      "vi": "Vĩ",
+      "pinyin": "wei"
+    },
+    "炫": {
+      "vi": "Huyễn",
+      "pinyin": "xuan"
+    },
+    "烁": {
+      "vi": "Thước",
+      "pinyin": "shuo"
+    },
+    "烜": {
+      "vi": "Huyễn",
+      "pinyin": "xuan"
+    },
+    "烨": {
+      "vi": "Diệp",
+      "pinyin": "ye"
+    },
+    "焱": {
+      "vi": "Diễm",
+      "pinyin": "yan"
+    },
+    "然": {
+      "vi": "Nhiên",
+      "pinyin": "ran"
+    },
+    "煊": {
+      "vi": "Huyên",
+      "pinyin": "xuan"
+    },
+    "煌": {
+      "vi": "Hoàng",
+      "pinyin": "huang"
+    },
+    "照": {
+      "vi": "Chiếu",
+      "pinyin": "zhao"
+    },
+    "熏": {
+      "vi": "Huân",
+      "pinyin": "xun"
+    },
+    "燕": {
+      "vi": "Yến",
+      "pinyin": "yan"
+    },
+    "玉": {
+      "vi": "Ngọc",
+      "pinyin": "yu"
+    },
+    "玮": {
+      "vi": "Vĩ",
+      "pinyin": "wei"
+    },
+    "珂": {
+      "vi": "Kha",
+      "pinyin": "ke"
+    },
+    "珍": {
+      "vi": "Trân",
+      "pinyin": "zhen"
+    },
+    "珲": {
+      "vi": "Hồn",
+      "pinyin": "hui"
+    },
+    "球": {
+      "vi": "Cầu",
+      "pinyin": "qiu"
+    },
+    "理": {
+      "vi": "Lý",
+      "pinyin": "li"
+    },
+    "琛": {
+      "vi": "Sâm",
+      "pinyin": "chen"
+    },
+    "琨": {
+      "vi": "Côn",
+      "pinyin": "kun"
+    },
+    "琪": {
+      "vi": "Kỳ",
+      "pinyin": "qi"
+    },
+    "瑀": {
+      "vi": "Vũ",
+      "pinyin": "yu"
+    },
+    "瑞": {
+      "vi": "Thuỵ",
+      "pinyin": "rui"
+    },
+    "生": {
+      "vi": "Sinh",
+      "pinyin": "sheng"
+    },
+    "畅": {
+      "vi": "Sướng",
+      "pinyin": "chang"
+    },
+    "登": {
+      "vi": "Đăng",
+      "pinyin": "deng"
+    },
+    "皓": {
+      "vi": "Hạo",
+      "pinyin": "hao"
+    },
+    "相": {
+      "vi": "Tương",
+      "pinyin": "xiang"
+    },
+    "瞿": {
+      "vi": "Cù",
+      "pinyin": "qu"
+    },
+    "礼": {
+      "vi": "Lễ",
+      "pinyin": "li"
+    },
+    "祎": {
+      "vi": "Y",
+      "pinyin": "yi"
+    },
+    "祐": {
+      "vi": "Hữu",
+      "pinyin": "you"
+    },
+    "福": {
+      "vi": "Phúc",
+      "pinyin": "fu"
+    },
+    "禾": {
+      "vi": "Hoà",
+      "pinyin": "he"
+    },
+    "秀": {
+      "vi": "Tú",
+      "pinyin": "xiu"
+    },
+    "秋": {
+      "vi": "Thu",
+      "pinyin": "qiu"
+    },
+    "科": {
+      "vi": "Khoa",
+      "pinyin": "ke"
+    },
+    "稚": {
+      "vi": "Trĩ",
+      "pinyin": "zhi"
+    },
+    "立": {
+      "vi": "Lập",
+      "pinyin": "li"
+    },
+    "笛": {
+      "vi": "Địch",
+      "pinyin": "di"
+    },
+    "筱": {
+      "vi": "Tiểu",
+      "pinyin": "xiao"
+    },
+    "粟": {
+      "vi": "Túc",
+      "pinyin": "su"
+    },
+    "纶": {
+      "vi": "Luân",
+      "pinyin": "lun"
+    },
+    "绍": {
+      "vi": "Thiệu",
+      "pinyin": "shao"
+    },
+    "经": {
+      "vi": "Kinh",
+      "pinyin": "jing"
+    },
+    "继": {
+      "vi": "Kế",
+      "pinyin": "ji"
+    },
+    "维": {
+      "vi": "Duy",
+      "pinyin": "wei"
+    },
+    "群": {
+      "vi": "Quần",
+      "pinyin": "qun"
+    },
+    "翔": {
+      "vi": "Tường",
+      "pinyin": "xiang"
+    },
+    "翰": {
+      "vi": "Hàn",
+      "pinyin": "han"
+    },
+    "翼": {
+      "vi": "Dực",
+      "pinyin": "yi"
+    },
+    "耀": {
+      "vi": "Diệu",
+      "pinyin": "yao"
+    },
+    "耕": {
+      "vi": "Canh",
+      "pinyin": "geng"
+    },
+    "聪": {
+      "vi": "Thông",
+      "pinyin": "cong"
+    },
+    "肖": {
+      "vi": "Tiếu",
+      "pinyin": "xiao"
+    },
+    "腊": {
+      "vi": "Tịch",
+      "pinyin": "la"
+    },
+    "臣": {
+      "vi": "Thần",
+      "pinyin": "chen"
+    },
+    "舟": {
+      "vi": "Chu",
+      "pinyin": "zhou"
+    },
+    "般": {
+      "vi": "Ban",
+      "pinyin": "ban"
+    },
+    "良": {
+      "vi": "Lương",
+      "pinyin": "liang"
+    },
+    "艳": {
+      "vi": "Diễm",
+      "pinyin": "yan"
+    },
+    "艺": {
+      "vi": "Nghệ",
+      "pinyin": "yi"
+    },
+    "芳": {
+      "vi": "Phương",
+      "pinyin": "fang"
+    },
+    "芸": {
+      "vi": "Vân",
+      "pinyin": "yun"
+    },
+    "若": {
+      "vi": "Nhược",
+      "pinyin": "ruo"
+    },
+    "茗": {
+      "vi": "Mính",
+      "pinyin": "ming"
+    },
+    "茵": {
+      "vi": "Nhân",
+      "pinyin": "yin"
+    },
+    "茹": {
+      "vi": "Như",
+      "pinyin": "ru"
+    },
+    "荣": {
+      "vi": "Vinh",
+      "pinyin": "rong"
+    },
+    "莉": {
+      "vi": "Lị",
+      "pinyin": "li"
+    },
+    "萍": {
+      "vi": "Bình",
+      "pinyin": "ping"
+    },
+    "萨": {
+      "vi": "Tát",
+      "pinyin": "sa"
+    },
+    "萱": {
+      "vi": "Huyên",
+      "pinyin": "xuan"
+    },
+    "蒲": {
+      "vi": "Bồ",
+      "pinyin": "pu"
+    },
+    "蔚": {
+      "vi": "Uý",
+      "pinyin": "wei"
+    },
+    "虎": {
+      "vi": "Hổ",
+      "pinyin": "hu"
+    },
+    "虢": {
+      "vi": "Quắc",
+      "pinyin": "guo"
+    },
+    "衣": {
+      "vi": "Y",
+      "pinyin": "yi"
+    },
+    "裕": {
+      "vi": "Dụ",
+      "pinyin": "yu"
+    },
+    "西": {
+      "vi": "Tây",
+      "pinyin": "xi"
+    },
+    "让": {
+      "vi": "Nhượng",
+      "pinyin": "rang"
+    },
+    "诗": {
+      "vi": "Thi",
+      "pinyin": "shi"
+    },
+    "诚": {
+      "vi": "Thành",
+      "pinyin": "cheng"
+    },
+    "语": {
+      "vi": "Ngữ",
+      "pinyin": "yu"
+    },
+    "诺": {
+      "vi": "Nặc",
+      "pinyin": "nuo"
+    },
+    "谕": {
+      "vi": "Dụ",
+      "pinyin": "yu"
+    },
+    "谦": {
+      "vi": "Khiêm",
+      "pinyin": "qian"
+    },
+    "豪": {
+      "vi": "Hào",
+      "pinyin": "hao"
+    },
+    "贵": {
+      "vi": "Quý",
+      "pinyin": "gui"
+    },
+    "超": {
+      "vi": "Siêu",
+      "pinyin": "chao"
+    },
+    "越": {
+      "vi": "Việt",
+      "pinyin": "yue"
+    },
+    "跃": {
+      "vi": "Dược",
+      "pinyin": "yue"
+    },
+    "轩": {
+      "vi": "Hiên",
+      "pinyin": "xuan"
+    },
+    "轲": {
+      "vi": "Kha",
+      "pinyin": "ke"
+    },
+    "辅": {
+      "vi": "Phụ",
+      "pinyin": "fu"
+    },
+    "辉": {
+      "vi": "Huy",
+      "pinyin": "hui"
+    },
+    "边": {
+      "vi": "Biên",
+      "pinyin": "bian"
+    },
+    "运": {
+      "vi": "Vận",
+      "pinyin": "yun"
+    },
+    "远": {
+      "vi": "Viễn",
+      "pinyin": "yuan"
+    },
+    "迦": {
+      "vi": "Ca",
+      "pinyin": "jia"
+    },
+    "迪": {
+      "vi": "Địch",
+      "pinyin": "di"
+    },
+    "逸": {
+      "vi": "Dật",
+      "pinyin": "yi"
+    },
+    "邰": {
+      "vi": "Thai",
+      "pinyin": "tai"
+    },
+    "鄂": {
+      "vi": "Ngạc",
+      "pinyin": "e"
+    },
+    "钧": {
+      "vi": "Quân",
+      "pinyin": "jun"
+    },
+    "钰": {
+      "vi": "Ngọc",
+      "pinyin": "yu"
+    },
+    "铁": {
+      "vi": "Thiết",
+      "pinyin": "tie"
+    },
+    "铎": {
+      "vi": "Đạc",
+      "pinyin": "duo"
+    },
+    "铭": {
+      "vi": "Minh",
+      "pinyin": "ming"
+    },
+    "锡": {
+      "vi": "Tích",
+      "pinyin": "xi"
+    },
+    "锦": {
+      "vi": "Cẩm",
+      "pinyin": "jin"
+    },
+    "镭": {
+      "vi": "Lôi",
+      "pinyin": "lei"
+    },
+    "长": {
+      "vi": "Trưởng",
+      "pinyin": "zhang"
+    },
+    "隆": {
+      "vi": "Long",
+      "pinyin": "long"
+    },
+    "雄": {
+      "vi": "Hùng",
+      "pinyin": "xiong"
+    },
+    "雅": {
+      "vi": "Nhã",
+      "pinyin": "ya"
+    },
+    "雨": {
+      "vi": "Vũ",
+      "pinyin": "yu"
+    },
+    "雪": {
+      "vi": "Tuyết",
+      "pinyin": "xue"
+    },
+    "霏": {
+      "vi": "Phi",
+      "pinyin": "fei"
+    },
+    "霞": {
+      "vi": "Hà",
+      "pinyin": "xia"
+    },
+    "露": {
+      "vi": "Lộ",
+      "pinyin": "lu"
+    },
+    "青": {
+      "vi": "Thanh",
+      "pinyin": "qing"
+    },
+    "靖": {
+      "vi": "Tĩnh",
+      "pinyin": "jing"
+    },
+    "飞": {
+      "vi": "Phi",
+      "pinyin": "fei"
+    },
+    "饶": {
+      "vi": "Nhiêu",
+      "pinyin": "rao"
+    },
+    "香": {
+      "vi": "Hương",
+      "pinyin": "xiang"
+    },
+    "馨": {
+      "vi": "Hinh",
+      "pinyin": "xin"
+    },
+    "骄": {
+      "vi": "Kiêu",
+      "pinyin": "jiao"
+    },
+    "骆": {
+      "vi": "Lạc",
+      "pinyin": "luo"
+    },
+    "鸣": {
+      "vi": "Minh",
+      "pinyin": "ming"
+    },
+    "麻": {
+      "vi": "Ma",
+      "pinyin": "ma"
+    },
+    "亓": {
+      "vi": "Kỳ",
+      "pinyin": "qi"
+    },
+    "綕": {
+      "vi": "Chức",
+      "pinyin": "zhi"
+    }
+  }
+}
