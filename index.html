@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Xiangqi Viewer — DhtmlXQ</title>
-  <link rel="stylesheet" href="css/style.css?v=3" />
+  <link rel="stylesheet" href="css/style.css?v=4" />
 </head>
 <body>
   <header class="site-nav">
@@ -16,6 +16,13 @@
       <a href="#/van-co" data-nav="van-co">Ván cờ</a>
       <a href="#/giai-dau" data-nav="giai-dau">Giải đấu</a>
       <a href="#/ky-thu" data-nav="ky-thu">Kỳ thủ</a>
+      <div class="nav-item has-children" data-menu="khai-cuoc">
+        <div class="nav-row">
+          <a href="#/khai-cuoc" data-nav="khai-cuoc">Khai cuộc</a>
+          <button type="button" class="nav-expand" aria-label="Mở menu Khai cuộc" aria-expanded="false">▸</button>
+        </div>
+        <div class="nav-sub" id="openingsMenu"></div>
+      </div>
       <div class="nav-item has-children" data-menu="ky-pho">
         <div class="nav-row">
           <a href="#/ky-pho" data-nav="ky-pho">Kỳ phổ</a>
@@ -42,7 +49,7 @@
   <section id="view-matches" class="view view-matches hidden" hidden>
     <div class="matches-wrap">
       <div class="matches-head">
-        <h2>Ván cờ</h2>
+        <h2 id="matchTitle">Ván cờ</h2>
         <input id="matchSearch" class="search" type="search" placeholder="Tìm kỳ thủ, giải đấu, tiêu đề…" />
         <div class="match-filters">
           <label class="match-sort">
@@ -62,6 +69,7 @@
             <button type="button" class="chip" data-result="draw">Hòa</button>
           </div>
         </div>
+        <div id="openingCodeChips" class="opening-code-chips" hidden></div>
         <div id="matchEcco" class="filter-bar" hidden>
           <span id="matchEccoLabel">Đang lọc khai cuộc</span>
           <button id="matchEccoClear" type="button">× Xóa lọc</button>
@@ -73,6 +81,16 @@
         <span id="matchPage"></span>
         <button id="matchNext" type="button">Sau</button>
       </div>
+    </div>
+  </section>
+
+  <section id="view-openings" class="view view-openings hidden" hidden>
+    <div class="matches-wrap">
+      <div class="matches-head">
+        <h2>Khai cuộc</h2>
+        <p class="meta">Tra cứu ván thực chiến theo hệ thống khai cuộc.</p>
+      </div>
+      <div id="openingTree" class="opening-tree"></div>
     </div>
   </section>
 
@@ -252,7 +270,7 @@
 
   <div id="variationPopup" class="variation-popup" hidden></div>
 
-  <script src="js/app.js?v=3"></script>
-  <script src="js/shell.js?v=3"></script>
+  <script src="js/app.js?v=4"></script>
+  <script src="js/shell.js?v=4"></script>
 </body>
 </html>

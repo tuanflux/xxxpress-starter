@@ -23,6 +23,11 @@
     bookGrid: document.getElementById("bookGrid"),
     reader: document.getElementById("view-reader"),
     matches: document.getElementById("view-matches"),
+    openings: document.getElementById("view-openings"),
+    openingTree: document.getElementById("openingTree"),
+    openingsMenu: document.getElementById("openingsMenu"),
+    openingCodeChips: document.getElementById("openingCodeChips"),
+    matchTitle: document.getElementById("matchTitle"),
     events: document.getElementById("view-events"),
     eventListPane: document.getElementById("eventListPane"),
     eventDetailPane: document.getElementById("eventDetailPane"),
@@ -83,6 +88,15 @@
   let matchTimer = 0;
   let catalogTimer = 0;
   let returnHash = "#/van-co";
+  let openingTree = [];
+  let openingTreeLoaded = false;
+  const openingState = {
+    category: "",
+    categorySlug: "",
+    subCategory: "",
+    subCategorySlug: "",
+    code: "",
+  };
 
   function escapeHtml(text) {
     return String(text).replace(/[&<>"']/g, (ch) => ({
@@ -100,6 +114,7 @@
       shelf: els.shelf,
       reader: els.reader,
       matches: els.matches,
+      openings: els.openings,
       events: els.events,
       players: els.players,
     };
@@ -137,6 +152,7 @@
       book: parts[1] || "",
       chapter: parts[2] || "",
       page,
+      tail: parts.slice(3),
     };
   }
 
@@ -169,6 +185,127 @@
     } catch (_err) {
       els.kyPhoMenu.innerHTML = "";
     }
+  }
+
+  function openingUrl(category, subCategory = "", code = "") {
+    const parts = ["#/khai-cuoc", category.slug];
+    if (subCategory) parts.push(subCategory.slug);
+    if (code) parts.push("ecco", code);
+    return parts.join("/");
+  }
+
+  function openingCount(count) {
+    return `<small class="opening-count">${Number(count) || 0}</small>`;
+  }
+
+  function renderOpeningMenu() {
+    if (!els.openingsMenu) return;
+    els.openingsMenu.innerHTML = openingTree.map((category) => {
+      const hasChildren = category.sub_categories.length > 0;
+      const arrow = hasChildren
+        ? `<button type="button" class="opening-menu-arrow nav-expand" aria-label="Mở nhánh ${escapeHtml(category.name)}" aria-expanded="false">›</button>`
+        : `<span class="opening-menu-arrow" aria-hidden="true"></span>`;
+      const link = `<div class="opening-menu-row">
+        <a class="opening-menu-link" href="${openingUrl(category)}">
+          <span class="opening-menu-name">${escapeHtml(category.name)}</span>
+          ${openingCount(category.games_count)}
+        </a>
+        ${arrow}
+      </div>`;
+      if (!hasChildren) return link;
+      return `<div class="nav-item has-children opening-menu-group">
+        ${link}
+        <div class="nav-sub">${category.sub_categories.map((sub) => `
+          <div class="opening-menu-row">
+            <a class="opening-menu-link" href="${openingUrl(category, sub)}">
+              <span class="opening-menu-name">${escapeHtml(sub.name)}</span>
+              ${openingCount(sub.games_count)}
+            </a>
+            <span class="opening-menu-arrow" aria-hidden="true"></span>
+          </div>`
+        ).join("")}</div>
+      </div>`;
+    }).join("");
+  }
+
+  async function loadOpeningTree() {
+    if (openingTreeLoaded) return true;
+    try {
+      const res = await fetch("/api/openings/tree");
+      if (!res.ok) throw new Error("Cannot load opening tree");
+      const data = await res.json();
+      openingTree = Array.isArray(data.categories) ? data.categories : [];
+      openingTreeLoaded = true;
+      renderOpeningMenu();
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  function renderOpeningTree() {
+    if (!els.openingTree) return;
+    els.openingTree.innerHTML = openingTree.map((category) => {
+      const href = openingUrl(category);
+      const children = category.sub_categories.length
+        ? `<button type="button" class="opening-tree-toggle" aria-label="Mở nhánh ${escapeHtml(category.name)}" aria-expanded="false">⌄</button>`
+        : "";
+      const subs = category.sub_categories.map((sub) =>
+        `<a class="opening-tree-sub" href="${openingUrl(category, sub)}">
+          <span>${escapeHtml(sub.name)}</span>${openingCount(sub.games_count)}
+        </a>`
+      ).join("");
+      return `<article class="opening-tree-card">
+        <div class="opening-tree-head">
+          <a href="${href}" class="opening-tree-category">
+            <strong>${escapeHtml(category.name)}</strong>${openingCount(category.games_count)}
+          </a>
+          ${children}
+        </div>
+        ${subs ? `<div class="opening-tree-subs">${subs}</div>` : ""}
+      </article>`;
+    }).join("");
+  }
+
+  async function showOpenings() {
+    openingState.category = "";
+    openingState.categorySlug = "";
+    openingState.subCategory = "";
+    openingState.subCategorySlug = "";
+    openingState.code = "";
+    window.XiangqiViewer?.resetViewerState();
+    showView("openings");
+    setActiveNav("khai-cuoc");
+    if (!await loadOpeningTree()) {
+      els.openingTree.innerHTML = `<p class="muted">Không kết nối được API khai cuộc.</p>`;
+      return;
+    }
+    renderOpeningTree();
+  }
+
+  function openingCategory(slug) {
+    return openingTree.find((item) => item.slug === slug);
+  }
+
+  function showOpeningMatches(category, subCategory, code, page) {
+    const subCategoryName = subCategory?.name || "";
+    const scopeChanged = openingState.category !== category.name
+      || openingState.subCategory !== subCategoryName;
+    if (scopeChanged) {
+      matchState.q = "";
+      matchState.result = "";
+      if (els.matchSearch) els.matchSearch.value = "";
+    }
+    openingState.category = category.name;
+    openingState.categorySlug = category.slug;
+    openingState.subCategory = subCategoryName;
+    openingState.subCategorySlug = subCategory?.slug || "";
+    openingState.code = code;
+    matchState.page = page || 1;
+    window.XiangqiViewer?.resetViewerState();
+    showView("matches");
+    setActiveNav("khai-cuoc");
+    loadMatches();
   }
 
   async function loadCatalog() {
@@ -389,6 +526,7 @@
     back.href = returnHash;
     if (returnHash.startsWith("#/giai-dau")) back.textContent = "← Giải đấu";
     else if (returnHash.startsWith("#/ky-thu")) back.textContent = "← Kỳ thủ";
+    else if (returnHash.startsWith("#/khai-cuoc")) back.textContent = "← Khai cuộc";
     else back.textContent = "← Ván cờ";
   }
 
@@ -424,8 +562,45 @@
     }).join("");
   }
 
+  function renderOpeningCodeChips() {
+    const host = els.openingCodeChips;
+    if (!host) return;
+    if (parseHash().section !== "khai-cuoc" || !openingState.category) {
+      host.hidden = true;
+      host.innerHTML = "";
+      return;
+    }
+    const category = openingCategory(openingState.categorySlug);
+    const subCategory = category?.sub_categories.find(
+      (item) => item.slug === openingState.subCategorySlug
+    );
+    const codes = subCategory
+      ? subCategory.ecco_codes
+      : category?.sub_categories.length
+        ? category.sub_categories.flatMap((item) => item.ecco_codes)
+        : category?.ecco_codes || [];
+    const popular = [...codes]
+      .sort((a, b) => b.games_count - a.games_count || a.ecco_code.localeCompare(b.ecco_code))
+      .slice(0, 12);
+    if (openingState.code && !popular.some((item) => item.ecco_code === openingState.code)) {
+      const selected = codes.find((item) => item.ecco_code === openingState.code);
+      if (selected) popular.push(selected);
+    }
+    host.hidden = !popular.length;
+    host.innerHTML = popular.length
+      ? [
+          `<span class="opening-chip-label">Mã ECCO</span>`,
+          `<button type="button" class="chip${openingState.code ? "" : " is-on"}" data-opening-code="">Tất cả</button>`,
+          ...popular.map((item) =>
+            `<button type="button" class="chip${openingState.code === item.ecco_code ? " is-on" : ""}" data-opening-code="${escapeHtml(item.ecco_code)}">${escapeHtml(item.ecco_code)}${openingCount(item.games_count)}</button>`
+          ),
+        ].join("")
+      : "";
+  }
+
   async function loadMatches() {
     const token = ++loadToken;
+    const openingMode = parseHash().section === "khai-cuoc" && Boolean(openingState.category);
     const params = new URLSearchParams({
       page: String(matchState.page),
       limit: String(matchState.limit),
@@ -433,7 +608,13 @@
     });
     if (matchState.q) params.set("q", matchState.q);
     if (matchState.result) params.set("result", matchState.result);
-    if (matchState.ecco) params.set("ecco", matchState.ecco);
+    if (openingMode) {
+      params.set("opening_category", openingState.category);
+      if (openingState.subCategory) params.set("opening_sub_category", openingState.subCategory);
+      if (openingState.code) params.set("ecco", openingState.code);
+    } else if (matchState.ecco) {
+      params.set("ecco", matchState.ecco);
+    }
     syncMatchChips();
     let data = { items: [], total: 0, page: 1, limit: matchState.limit };
     try {
@@ -447,6 +628,15 @@
     if (token !== loadToken) return;
     matchState.total = Number(data.total) || 0;
     matchState.limit = Number(data.limit) || matchState.limit;
+    if (els.matchTitle) {
+      if (openingMode) {
+        const path = [openingState.category, openingState.subCategory].filter(Boolean).join(" → ");
+        els.matchTitle.textContent = `Khai cuộc: ${path} · ${matchState.total} ván`;
+      } else {
+        els.matchTitle.textContent = "Ván cờ";
+      }
+    }
+    renderOpeningCodeChips();
     renderMatchCards(data.items || []);
     const pages = Math.max(1, Math.ceil(matchState.total / matchState.limit));
     if (els.matchPage) els.matchPage.textContent = `${data.page || matchState.page} / ${pages}`;
@@ -454,7 +644,7 @@
     if (els.matchNext) els.matchNext.disabled = matchState.page >= pages;
     if (els.matchEcco) {
       const sample = (data.items || []).find((item) => item.opening && item.opening.ecco_code === matchState.ecco);
-      els.matchEcco.hidden = !matchState.ecco;
+      els.matchEcco.hidden = openingMode || !matchState.ecco;
       if (els.matchEccoLabel) {
         const label = openingLabel(sample && sample.opening) || matchState.ecco;
         els.matchEccoLabel.textContent = matchState.ecco ? `Đang lọc khai cuộc: ${label}` : "";
@@ -670,6 +860,13 @@
   async function route() {
     const { section, book, chapter, page } = parseHash();
     closeDrawer();
+    if (section !== "khai-cuoc") {
+      openingState.category = "";
+      openingState.categorySlug = "";
+      openingState.subCategory = "";
+      openingState.subCategorySlug = "";
+      openingState.code = "";
+    }
     if (!books.length && section === "ky-pho") {
       try {
         await loadCatalog();
@@ -708,6 +905,30 @@
     if (section === "ky-thu") {
       if (/^[a-z0-9]{8}$/.test(book)) await openPlayer(book, page);
       else showPlayers(page);
+      return;
+    }
+
+    if (section === "khai-cuoc") {
+      if (!await loadOpeningTree()) {
+        await showOpenings();
+        return;
+      }
+      if (!book) {
+        openingState.category = "";
+        await showOpenings();
+        return;
+      }
+      const category = openingCategory(book);
+      if (!category) {
+        await showOpenings();
+        return;
+      }
+      const subCategory = category.sub_categories.find((item) => item.slug === chapter) || null;
+      const tail = parseHash().tail;
+      const code = chapter === "ecco"
+        ? tail[0] || ""
+        : tail[0] === "ecco" ? tail[1] || "" : "";
+      showOpeningMatches(category, subCategory, code, page);
       return;
     }
 
@@ -763,6 +984,20 @@
     matchState.page = 1;
     syncMatchHash();
   });
+  els.openingTree?.addEventListener("click", (ev) => {
+    const toggle = ev.target.closest(".opening-tree-toggle");
+    if (!toggle) return;
+    const card = toggle.closest(".opening-tree-card");
+    const open = card.classList.toggle("is-open");
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  els.openingCodeChips?.addEventListener("click", (ev) => {
+    const chip = ev.target.closest("[data-opening-code]");
+    if (!chip || !openingState.category) return;
+    openingState.code = chip.dataset.openingCode || "";
+    matchState.page = 1;
+    syncOpeningHash();
+  });
   document.querySelector(".match-chips")?.addEventListener("click", (ev) => {
     const chip = ev.target.closest(".chip");
     if (!chip) return;
@@ -781,6 +1016,7 @@
     if (!/^[a-z0-9]{8}$/.test(slug)) return;
     const here = parseHash();
     if (here.section === "van-co" && here.book === "khai-cuoc") returnHash = location.hash;
+    else if (here.section === "khai-cuoc" && here.book) returnHash = location.hash;
     else if ((here.section === "giai-dau" || here.section === "ky-thu") && here.book) returnHash = location.hash;
     else returnHash = "#/van-co";
     location.hash = `#/van-co/${slug}`;
@@ -842,8 +1078,23 @@
     matchState.page = 1;
     location.hash = "#/van-co";
   });
+  function openingRouteBase() {
+    const parts = ["#/khai-cuoc", openingState.categorySlug];
+    if (openingState.subCategorySlug) parts.push(openingState.subCategorySlug);
+    if (openingState.code) parts.push("ecco", openingState.code);
+    return parts.join("/");
+  }
+  function syncOpeningHash() {
+    const target = withPage(openingRouteBase(), matchState.page);
+    if (location.hash === target) loadMatches();
+    else location.hash = target;
+  }
   function syncMatchHash() {
     const here = parseHash();
+    if (here.section === "khai-cuoc" && openingState.category) {
+      syncOpeningHash();
+      return;
+    }
     if (here.section !== "van-co" || /^[a-z0-9]{8}$/.test(here.book)) return;
     const base = matchState.ecco ? `#/van-co/khai-cuoc/${matchState.ecco}` : "#/van-co";
     const target = withPage(base, matchState.page);
@@ -851,6 +1102,10 @@
     else location.hash = target;
   }
   function openMatchPage(page) {
+    if (openingState.category && parseHash().section === "khai-cuoc") {
+      location.hash = withPage(openingRouteBase(), page);
+      return;
+    }
     const base = matchState.ecco ? `#/van-co/khai-cuoc/${matchState.ecco}` : "#/van-co";
     location.hash = withPage(base, page);
   }
@@ -866,6 +1121,7 @@
 
   window.addEventListener("hashchange", route);
   loadMenu();
+  loadOpeningTree();
   if (!location.hash) location.hash = "#/ky-pho";
   else route();
 })();
