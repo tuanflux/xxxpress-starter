@@ -20,6 +20,35 @@ from backend.db import apply_schema, get_engine
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "openings_dict.json"
 _FULLWIDTH = str.maketrans("０１２３４５６７８９", "0123456789")
 
+OPENING_GROUPS = (
+    ("Trung pháo", (
+        "Thuận pháo",
+        "Nghịch pháo",
+        "Phản cung mã",
+        "Bình phong mã",
+        "Bán đồ nghịch pháo",
+        "Pháo đầu VS Tam bộ hổ",
+        "Pháo đầu VS Đơn đề mã",
+        "Pháo đầu VS Quy bối pháo",
+        "Pháo đầu VS Điệp pháo",
+        "Pháo đầu VS những khai cuộc bất thường",
+    )),
+    ("Khởi sĩ cục", ()),
+    ("Phi tượng cục", ()),
+    ("Khởi mã cục", ()),
+    ("Tiên nhân chỉ lộ", (
+        "Đối tốt để pháo",
+        "Đối binh cục",
+        "Đối phi tượng",
+        "Đối khởi mã",
+        "Khác",
+    )),
+    ("Quá cung pháo", ()),
+    ("Sĩ giác pháo", ()),
+    ("Kim câu pháo / Liêm pháo", ()),
+    ("Khởi pháo khác", ()),
+)
+
 # Longer phrases first. Glosses stay lowercase; _polish capitalizes systems.
 _PHRASES = (
     ("半途列炮", "bán đồ nghịch pháo"),
@@ -200,10 +229,10 @@ def classify(code: str, name_cn: str) -> tuple[str, str | None]:
     """Pick the Vietnamese family from the title, then from the ECCO letter."""
     text_value = _normalize(name_cn)
     letter = (code or " ").strip()[:1].upper()
-    if "屏风马" in text_value:
-        return "Trung pháo", "Bình phong mã"
     if "半途列炮" in text_value:
         return "Trung pháo", "Bán đồ nghịch pháo"
+    if "屏风马" in text_value:
+        return "Trung pháo", "Bình phong mã"
     if "顺炮" in text_value:
         return "Trung pháo", "Thuận pháo"
     if "列炮" in text_value:
@@ -211,34 +240,28 @@ def classify(code: str, name_cn: str) -> tuple[str, str | None]:
     if "反宫马" in text_value:
         return "Trung pháo", "Phản cung mã"
     if "三步虎" in text_value:
-        return "Trung pháo", "Tam bộ hổ"
+        return "Trung pháo", "Pháo đầu VS Tam bộ hổ"
     if "单提马" in text_value:
-        return "Trung pháo", "Đơn đề mã"
+        return "Trung pháo", "Pháo đầu VS Đơn đề mã"
     if "龟背炮" in text_value:
-        return "Trung pháo", "Quy bối pháo"
+        return "Trung pháo", "Pháo đầu VS Quy bối pháo"
     if "叠炮" in text_value:
-        return "Trung pháo", "Điệp pháo"
+        return "Trung pháo", "Pháo đầu VS Điệp pháo"
     if "仙人指路" in text_value or "两头蛇" in text_value:
-        sub = None
         if "卒底炮" in text_value or "兵底炮" in text_value:
-            sub = "Tốt để pháo"
-        elif "飞象" in text_value or "飞相" in text_value:
-            sub = "Phi tượng"
-        elif "金钩炮" in text_value:
-            sub = "Kim câu pháo"
-        elif "两头蛇" in text_value:
-            sub = "Lưỡng đầu xà"
-        return "Tiên nhân chỉ lộ", sub
+            return "Tiên nhân chỉ lộ", "Đối tốt để pháo"
+        if "对兵" in text_value:
+            return "Tiên nhân chỉ lộ", "Đối binh cục"
+        if "飞象" in text_value or "飞相" in text_value:
+            return "Tiên nhân chỉ lộ", "Đối phi tượng"
+        if "起马" in text_value or "进左马" in text_value or "进右马" in text_value:
+            return "Tiên nhân chỉ lộ", "Đối khởi mã"
+        return "Tiên nhân chỉ lộ", "Khác"
     if "对兵" in text_value:
-        sub = "Binh để pháo" if "兵底炮" in text_value else None
-        return "Đối binh cục", sub
+        return "Tiên nhân chỉ lộ", "Đối binh cục"
     if "飞相" in text_value or text_value.startswith("飞象"):
         return "Phi tượng cục", None
     if "起马" in text_value or "边马" in text_value:
-        if "仕角炮" in text_value or "士角炮" in text_value:
-            return "Khởi mã cục", "Sĩ giác pháo"
-        if "边马" in text_value:
-            return "Khởi mã cục", "Biên mã"
         return "Khởi mã cục", None
     if "过宫炮" in text_value:
         return "Quá cung pháo", None
@@ -249,23 +272,18 @@ def classify(code: str, name_cn: str) -> tuple[str, str | None]:
     if "上士" in text_value:
         return "Khởi sĩ cục", None
     if "中炮" in text_value or letter == "B":
-        return "Trung pháo", "Khai cuộc bất thường"
+        return "Trung pháo", "Pháo đầu VS những khai cuộc bất thường"
     if letter == "C":
         return "Trung pháo", "Bình phong mã"
     if letter == "D":
         return "Trung pháo", "Thuận pháo"
     if letter == "E":
-        return "Trung pháo", "Thuận pháo"
+        return "Tiên nhân chỉ lộ", "Khác"
     return "Khởi pháo khác", None
 
 
 def _from_entry(entry: dict[str, Any], code: str, name_cn: str) -> dict[str, Any]:
-    category = str(entry.get("category") or "").strip()
-    sub = entry.get("sub_category")
-    sub = str(sub).strip() if isinstance(sub, str) else ""
-    if not category:
-        category, guessed = classify(code, name_cn)
-        sub = sub or (guessed or "")
+    category, sub = classify(code, name_cn or str(entry.get("zh") or ""))
     return {
         "ecco_code": code,
         "name_cn": name_cn,

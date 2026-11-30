@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+import unicodedata
 from typing import Any
 
 from contextlib import asynccontextmanager
@@ -22,6 +23,7 @@ from sqlalchemy.engine import Connection
 
 from backend.db import ROOT, apply_schema, get_engine
 from backend.importers.event_translator import translate_round
+from backend.importers.opening_translator import OPENING_GROUPS
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -308,6 +310,73 @@ def _has_ai(value: Any) -> bool:
     return isinstance(value, dict) and isinstance(value.get("red_scores"), list) and len(value["red_scores"]) > 0
 
 
+def _opening_slug(value: str) -> str:
+    value = value.lower().replace("đ", "d")
+    value = unicodedata.normalize("NFKD", value)
+    value = "".join(char for char in value if not unicodedata.combining(char))
+    return re.sub(r"[^a-z0-9]+", "-", value).strip("-")
+
+
+@app.get("/api/openings/tree")
+def openings_tree() -> dict[str, Any]:
+    categories: dict[str, dict[str, Any]] = {}
+    for name, subs in OPENING_GROUPS:
+        categories[name] = {
+            "name": name,
+            "slug": _opening_slug(name),
+            "games_count": 0,
+            "ecco_codes": [],
+            "sub_categories": [
+                {
+                    "name": sub,
+                    "slug": _opening_slug(sub),
+                    "games_count": 0,
+                    "ecco_codes": [],
+                }
+                for sub in subs
+            ],
+        }
+
+    with get_engine().connect() as conn:
+        rows = conn.execute(
+            text(
+                """
+                SELECT o.category, COALESCE(o.sub_category, '') AS sub_category,
+                       o.ecco_code, o.name_vi, count(g.id) AS games_count
+                FROM openings o
+                LEFT JOIN games g
+                  ON g.opening_id = o.id AND g.game_type = 'thuc_chien'
+                GROUP BY o.id, o.category, o.sub_category, o.ecco_code, o.name_vi
+                ORDER BY o.ecco_code NULLS LAST, o.name_vi
+                """
+            )
+        ).mappings().all()
+
+    for row in rows:
+        category = categories.get(row["category"])
+        if category is None:
+            continue
+        count = int(row["games_count"] or 0)
+        category["games_count"] += count
+        code = str(row["ecco_code"] or "").strip()
+        if not code:
+            continue
+        item = {
+            "ecco_code": code,
+            "name_vi": row["name_vi"] or "",
+            "games_count": count,
+        }
+        sub = next(
+            (item for item in category["sub_categories"] if item["name"] == row["sub_category"]),
+            None,
+        )
+        (sub["ecco_codes"] if sub else category["ecco_codes"]).append(item)
+        if sub:
+            sub["games_count"] += count
+
+    return {"categories": list(categories.values())}
+
+
 # Public match identity. Sequential ids and source keys are not accepted.
 _PUBLIC_SLUG = re.compile(r"^[a-z0-9]{8}$")
 
@@ -392,6 +461,8 @@ def _match_filters(
     ecco: str,
     event: str = "",
     player: str = "",
+    opening_category: str = "",
+    opening_sub_category: str = "",
 ) -> tuple[str, dict[str, Any]]:
     clauses = ["g.game_type = 'thuc_chien'"]
     params: dict[str, Any] = {}
@@ -434,6 +505,14 @@ def _match_filters(
     if code:
         clauses.append("o.ecco_code = :ecco")
         params["ecco"] = code
+    category = opening_category.strip()
+    if category:
+        clauses.append("o.category = :opening_category")
+        params["opening_category"] = category
+    sub_category = opening_sub_category.strip()
+    if sub_category:
+        clauses.append("o.sub_category = :opening_sub_category")
+        params["opening_sub_category"] = sub_category
     event_slug = event.strip()
     if event_slug:
         clauses.append("e.slug = :event_slug")
@@ -454,11 +533,15 @@ def list_matches(
     ecco: str = "",
     event: str = "",
     player: str = "",
+    opening_category: str = "",
+    opening_sub_category: str = "",
     sort: str = "newest",
 ) -> dict[str, Any]:
     """Paginated practical games. Move trees and AI payloads stay out of the list."""
     order = _MATCH_SORTS.get(sort, _MATCH_SORTS["newest"])
-    where, params = _match_filters(q, result, ecco, event, player)
+    where, params = _match_filters(
+        q, result, ecco, event, player, opening_category, opening_sub_category
+    )
     page_params = {**params, "limit": limit, "offset": (page - 1) * limit}
     with get_engine().connect() as conn:
         total = int(
