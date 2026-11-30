@@ -711,7 +711,7 @@
     "zh": "王琳娜",
     "pinyin": "Wang LinNa",
     "vi": "Vương Lâm Na",
-    "nickname": null
+    "nickname": "Hắc Long Giang"
   },
   {
     "zh": "董旭彬",
@@ -807,7 +807,7 @@
     "zh": "陈丽淳",
     "pinyin": "Chen LiChun",
     "vi": "Trần Lệ Thuần",
-    "nickname": null
+    "nickname": "Quảng Đông"
   },
   {
     "zh": "宇兵",
@@ -2277,7 +2277,7 @@
     "zh": "董毓男",
     "pinyin": "Dong YuNan",
     "vi": "Đổng Dục Nam",
-    "nickname": null
+    "nickname": "Giang Tô"
   },
   {
     "zh": "胡雯銥",
@@ -2289,19 +2289,19 @@
     "zh": "陈幸琳",
     "pinyin": "Chen XingLin",
     "vi": "Trần Hạnh Lâm",
-    "nickname": null
+    "nickname": "Quảng Đông"
   },
   {
     "zh": "李沁",
     "pinyin": "Li Qin",
-    "vi": "Lý Tấm",
-    "nickname": null
+    "vi": "Lý Thấm",
+    "nickname": "Giang Tô"
   },
   {
     "zh": "郎祺琪",
     "pinyin": "Lang QiQi",
     "vi": "Lang Kỳ Kỳ",
-    "nickname": null
+    "nickname": "Tứ Xuyên"
   },
   {
     "zh": "杨世哲",
@@ -2331,31 +2331,31 @@
     "zh": "王子涵",
     "pinyin": "Wang ZiHan",
     "vi": "Vương Tử Hàm",
-    "nickname": null
+    "nickname": "Hà Bắc"
   },
   {
     "zh": "沈思凡",
     "pinyin": "Shen SiFan",
     "vi": "Thẩm Tư Phàm",
-    "nickname": null
+    "nickname": "Hàng Châu"
   },
   {
     "zh": "张婷婷",
     "pinyin": "Zhang TingTing",
     "vi": "Trương Đình Đình",
-    "nickname": null
+    "nickname": "Hà Bắc"
   },
   {
     "zh": "董嘉琦",
     "pinyin": "Dong JiaQi",
     "vi": "Đổng Gia Kỳ",
-    "nickname": null
+    "nickname": "Thượng Hải"
   },
   {
     "zh": "王文君",
     "pinyin": "Wang WenJun",
     "vi": "Vương Văn Quân",
-    "nickname": null
+    "nickname": "Hàng Châu"
   },
   {
     "zh": "叶祯",
@@ -2385,7 +2385,7 @@
     "zh": "黄蕾蕾",
     "pinyin": "Huang LeiLei",
     "vi": "Hoàng Lôi Lôi",
-    "nickname": null
+    "nickname": "Sơn Đông"
   },
   {
     "zh": "陈丽媛",
@@ -2428,5 +2428,77 @@
     "pinyin": "Cui Hang",
     "vi": "Thôi Hàng",
     "nickname": null
+  },
+  {
+    "zh": "刘欢",
+    "pinyin": "Liu Huan",
+    "vi": "Lưu Hoan",
+    "nickname": "Bắc Kinh"
+  },
+  {
+    "zh": "赵冠芳",
+    "pinyin": "Zhao GuanFang",
+    "vi": "Triệu Quán Phương",
+    "nickname": "Vân Nam / Hà Bắc"
+  },
+  {
+    "zh": "吴可欣",
+    "pinyin": "Wu KeXin",
+    "vi": "Ngô Khả Hân",
+    "nickname": "Chiết Giang"
+  },
+  {
+    "zh": "玉思源",
+    "pinyin": "Yu SiYuan",
+    "vi": "Ngọc Tư Nguyên",
+    "nickname": "Tứ Xuyên"
+  },
+  {
+    "zh": "党国蕾",
+    "pinyin": "Dang GuoLei",
+    "vi": "Đảng Quốc Lôi",
+    "nickname": "Vân Nam"
+  },
+  {
+    "zh": "刘钰",
+    "pinyin": "Liu Yu",
+    "vi": "Lưu Ngọc",
+    "nickname": "Hà Bắc"
+  },
+  {
+    "zh": "金海英",
+    "pinyin": "Jin HaiYing",
+    "vi": "Kim Hải Anh",
+    "nickname": "Chiết Giang"
+  },
+  {
+    "zh": "林延秋",
+    "pinyin": "Lin YanQiu",
+    "vi": "Lâm Diên Thu",
+    "nickname": "Quảng Đông"
+  },
+  {
+    "zh": "董波",
+    "pinyin": "Dong Bo",
+    "vi": "Đổng Ba",
+    "nickname": "Hồ Bắc"
+  },
+  {
+    "zh": "宋晓琬",
+    "pinyin": "Song XiaoWan",
+    "vi": "Tống Hiểu Uyển",
+    "nickname": "Sơn Đông"
+  },
+  {
+    "zh": "邵如凌冰",
+    "pinyin": "Shao RuLingBing",
+    "vi": "Thiệu Như Lăng Băng",
+    "nickname": "Tự do / Hàng Châu"
+  },
+  {
+    "zh": "尤颖钦",
+    "pinyin": "You YingQin",
+    "vi": "Vưu Dĩnh Khâm",
+    "nickname": "Hà Bắc"
   }
 ]

@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS raw_01xq_games (
     convert_error TEXT,
     fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     converted_at TIMESTAMPTZ,
-    CONSTRAINT raw_01xq_convert_status_chk CHECK (convert_status IN ('pending', 'converted', 'failed'))
+    CONSTRAINT raw_01xq_convert_status_chk CHECK (convert_status IN ('pending', 'converted', 'failed', 'skipped'))
 );
 
 CREATE INDEX IF NOT EXISTS raw_01xq_games_comm_id_idx ON raw_01xq_games (comm_id);

@@ -1,3 +1,35 @@
-Lúc rảnh muốn cào dần lịch sử: chạy --mode backfill --limit 500 --convert (nó tự đọc oldest_id = 122700 rồi thụt lùi từ 122699 trở xuống).
+# Cập nhật ván mới nhất + vùng đệm 50 số
+python -m backend.crawlers.xq01_crawler --mode sync-new --convert
 
-Hằng ngày cập nhật ván mới: chạy --mode sync-new --convert (nó tự quét lại vùng đệm 50 số phía sau để bắt ván mới mở công khai rồi tiến lên hốt ván mới nhất).
+# Cào lùi dần kho lịch sử (500 ván mỗi đợt)
+python -m backend.crawlers.xq01_crawler --mode backfill --limit 500 --convert --min-delay 2.0 --max-delay 8.0
+
+
+# Crawl top matches between the 108 nicknamed players with auto-convert
+python -m backend.crawlers.xq01_crawler `
+  --mode by-players `
+  --only-nicknamed `
+  --both-players `
+  --limit 100 `
+  --min-delay 2.0 `
+  --max-delay 6.0 `
+  --skip-delay 0.5 `
+  --convert
+
+
+  # Crawl matches where both Red and Black players are in kythu.json
+  python -m backend.crawlers.xq01_crawler `
+    --mode by-players `
+    --both-players `
+    --limit 100 `
+    --min-delay 2.0 `
+    --max-delay 6.0 `
+    --skip-delay 0.5 `
+    --convert
+
+ Convert trực tiếp từ db:
+python -c "from backend.db import get_engine; from backend.importers.xq01_converter import convert_pending; print(convert_pending(get_engine(), reconvert=False))"
+
+Xóa kỳ thủ vô danh:
+python -m backend.importers.prune_unknown_games --dry-run
+python -m backend.importers.prune_unknown_games --execute

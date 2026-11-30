@@ -7,11 +7,16 @@ One requests.Session keeps the ASPSESSIONID cookie for the whole run.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import html.parser
 import json
 import random
+import re
 import signal
 import time
+from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
 import requests
 from sqlalchemy import text
@@ -21,7 +26,9 @@ from backend.db import apply_schema, get_engine
 from backend.importers.xq01_converter import convert_pending, sample_converted, usable_analysis
 
 API_URL = "https://www.01xq.com/asp/api.asp"
+SEARCH_URL = "https://www.01xq.com/search.asp"
 SOURCE_NAME = "01xq"
+WHITELIST_PATH = Path(__file__).resolve().parents[1] / "data" / "kythu.json"
 HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -34,32 +41,143 @@ HEADERS = {
 }
 
 
+def normalize_player_name(name: Any) -> str:
+    return re.sub(r"\s+", "", str(name or "")).casefold()
+
+
+def terminal_text(value: Any) -> str:
+    return str(value).encode("ascii", "backslashreplace").decode("ascii")
+
+
+def load_whitelist(only_nicknamed: bool = False) -> list[dict[str, Any]]:
+    with open(WHITELIST_PATH, encoding="utf-8") as file:
+        players = json.load(file)
+    if not isinstance(players, list):
+        raise ValueError(f"{WHITELIST_PATH} must contain a JSON array")
+    selected = [
+        player
+        for player in players
+        if isinstance(player, dict)
+        and player.get("zh")
+        and (not only_nicknamed or str(player.get("nickname") or "").strip())
+    ]
+    if not selected:
+        raise ValueError(f"{WHITELIST_PATH} contains no usable players")
+    return selected
+
+
+def whitelist_names(players: list[dict[str, Any]]) -> set[str]:
+    return {
+        normalized
+        for player in players
+        for value in (player.get("zh"), player.get("vi"), player.get("pinyin"))
+        if (normalized := normalize_player_name(value))
+    }
+
+
+def matches_whitelist(red_name: Any, black_name: Any, names: set[str], both_players: bool) -> bool:
+    red_matches = normalize_player_name(red_name) in names
+    black_matches = normalize_player_name(black_name) in names
+    return red_matches and black_matches if both_players else red_matches or black_matches
+
+
+def resolve_players(tokens: list[str], players: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    by_name = {
+        normalize_player_name(value): player
+        for player in players
+        for value in (player.get("zh"), player.get("vi"), player.get("pinyin"))
+        if normalize_player_name(value)
+    }
+    resolved = []
+    seen = set()
+    for token in tokens:
+        player = by_name.get(normalize_player_name(token))
+        if player is None:
+            raise ValueError(f"player not found in kythu.json: {terminal_text(token)}")
+        if player["zh"] not in seen:
+            resolved.append(player)
+            seen.add(player["zh"])
+    return resolved
+
+
+class GameSearchParser(html.parser.HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.games: list[dict[str, str]] = []
+        self._href: str | None = None
+        self._text: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() != "a":
+            return
+        href = dict(attrs).get("href")
+        if href and "gview.asp" in href.lower():
+            self._href = href
+            self._text = []
+
+    def handle_data(self, data: str) -> None:
+        if self._href is not None:
+            self._text.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() != "a" or self._href is None:
+            return
+        query = parse_qs(urlparse(self._href).query)
+        did = next(iter(query.get("id", [])), "").strip()
+        names = re.split(r"\s+vs\.?\s+", " ".join(self._text).strip(), maxsplit=1, flags=re.IGNORECASE)
+        if did:
+            self.games.append({
+                "did": did,
+                "red_name": names[0].strip() if len(names) == 2 else "",
+                "black_name": names[1].strip() if len(names) == 2 else "",
+            })
+        self._href = None
+        self._text = []
+
+
 class CrawlStopped(Exception):
     """Raised when the remote site answers 403 or 429 too many times."""
 
 
 class Xq01Crawler:
-    def __init__(self, engine: Engine, min_delay: float, max_delay: float, force: bool) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        min_delay: float,
+        max_delay: float,
+        force: bool,
+        skip_delay: float = 0.7,
+        whitelist: set[str] | None = None,
+        both_players: bool = False,
+    ) -> None:
         self.engine = engine
         self.min_delay = min_delay
         self.max_delay = max_delay
         self.force = force
+        self.skip_delay = skip_delay
+        self.whitelist = whitelist or set()
+        self.both_players = both_players
         self.stop = False
         self.session = requests.Session()
         self.session.headers.update(HEADERS)
         self._calls = 0
         self._blocked = 0
+        self._skip_delay_satisfied = False
         self.scanned = 0
         self.saved = 0
         self.skipped_existing = 0
         self.skipped_missing = 0
+        self.skipped_filter = 0
         self.valid_ids: list[int] = []
 
     def request_stop(self, *_args: Any) -> None:
         self.stop = True
         print("stop requested; finishing the current id and saving state", flush=True)
 
-    def _pause(self) -> None:
+    def _pause(self, fast_skip: bool = False) -> None:
+        if fast_skip and self._skip_delay_satisfied:
+            self._skip_delay_satisfied = False
+            return
         if self._calls == 0:
             self._calls += 1
             return
@@ -71,12 +189,18 @@ class Xq01Crawler:
                 return
             time.sleep(0.1)
 
-    def _get_json(self, *, params: dict[str, Any] | None = None, data: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    def _get_json(
+        self,
+        *,
+        params: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
+        fast_skip: bool = False,
+    ) -> dict[str, Any] | None:
         """GET or POST one API call. Network blips retry; repeated 403/429 stops the run."""
         for attempt in range(4):
             if self.stop:
                 return None
-            self._pause()
+            self._pause(fast_skip=fast_skip)
             if self.stop:
                 return None
             try:
@@ -108,8 +232,11 @@ class Xq01Crawler:
             return payload if isinstance(payload, dict) else None
         return None
 
-    def fetch_game(self, source_id: int) -> dict[str, Any] | None:
-        payload = self._get_json(params={"type": "getGameData", "id": source_id})
+    def fetch_game(self, source_id: int | str, fast_skip: bool = False) -> dict[str, Any] | None:
+        payload = self._get_json(
+            params={"type": "getGameData", "id": source_id},
+            fast_skip=fast_skip,
+        )
         if payload is None:
             return None
         if not payload.get("success"):
@@ -128,11 +255,27 @@ class Xq01Crawler:
             return None
         return usable_analysis(payload.get("data"))
 
-    def already_stored(self, source_id: int) -> bool:
+    def already_stored(self, source_id: int | str) -> bool:
+        lookup_id = str(source_id).strip()
         with self.engine.connect() as conn:
             found = conn.execute(
-                text("SELECT 1 FROM raw_01xq_games WHERE source_id = :source_id"),
-                {"source_id": source_id},
+                text(
+                    """
+                    SELECT 1
+                    FROM raw_01xq_games
+                    WHERE comm_id = :lookup_id
+                       OR source_id = CASE
+                            WHEN CAST(:lookup_id AS text) ~ '^[0-9]+$'
+                            THEN CAST(:lookup_id AS bigint)
+                            ELSE NULL
+                          END
+                    UNION ALL
+                    SELECT 1 FROM games
+                    WHERE source_type = '01xq' AND source_ref = :lookup_id
+                    LIMIT 1
+                    """
+                ),
+                {"lookup_id": lookup_id},
             ).scalar()
         return found is not None
 
@@ -169,39 +312,140 @@ class Xq01Crawler:
         self.valid_ids.append(source_id)
         print(f"saved {source_id} analysis={'yes' if analysis else 'no'}", flush=True)
 
-    def ingest(self, source_id: int) -> str:
+    def skip_filtered(
+        self,
+        source_id: int | str,
+        red_name: str,
+        black_name: str,
+        reason: str = "outside whitelist",
+    ) -> None:
+        self.skipped_filter += 1
+        print(
+            f"fast-skip {source_id}: {reason} "
+            f"({terminal_text(red_name)} vs {terminal_text(black_name)})",
+            flush=True,
+        )
+        deadline = time.monotonic() + self.skip_delay
+        while time.monotonic() < deadline and not self.stop:
+            time.sleep(min(0.1, deadline - time.monotonic()))
+        self._skip_delay_satisfied = True
+
+    def ingest(
+        self,
+        source_id: int | str,
+        already_checked: bool = False,
+        dedupe_always: bool = False,
+        required_players: set[str] | None = None,
+    ) -> str:
         """Fetch one id. Returns 'saved', 'missing', 'exists', or 'stopped'."""
         if self.stop:
             return "stopped"
         self.scanned += 1
-        if not self.force and self.already_stored(source_id):
+        if not already_checked and (dedupe_always or not self.force) and self.already_stored(source_id):
             self.skipped_existing += 1
-            self.valid_ids.append(source_id)
             return "exists"
-        game = self.fetch_game(source_id)
+        game = self.fetch_game(source_id, fast_skip=bool(self.whitelist))
         if game is None and self.stop:
             return "stopped"
         if not game:
             self.skipped_missing += 1
             return "missing"
+        actual_id = int(game["nId"])
+        if actual_id != source_id and (dedupe_always or not self.force) and self.already_stored(actual_id):
+            self.skipped_existing += 1
+            return "exists"
+        red_name = str(game.get("RName") or "")
+        black_name = str(game.get("BName") or "")
+        if required_players and not (
+            normalize_player_name(red_name) in required_players
+            or normalize_player_name(black_name) in required_players
+        ):
+            self.skip_filtered(
+                actual_id,
+                red_name,
+                black_name,
+                reason="not the selected player",
+            )
+            return "filtered"
+        if self.whitelist and not matches_whitelist(
+            red_name, black_name, self.whitelist, self.both_players
+        ):
+            self.skip_filtered(actual_id, red_name, black_name)
+            return "filtered"
         comm_id = str(game.get("cCommId") or "").strip()
         analysis = self.fetch_analysis(comm_id) if comm_id and not self.stop else None
         self.store(game, analysis)
         return "saved"
 
+    def fetch_search_page(self, player_name: str, page: int) -> list[dict[str, str]] | None:
+        for attempt in range(4):
+            if self.stop:
+                return None
+            self._pause(fast_skip=True)
+            if self.stop:
+                return None
+            try:
+                response = self.session.get(
+                    SEARCH_URL,
+                    params={"q": player_name, "type": "game", "page": page},
+                    headers={"Accept": "text/html,application/xhtml+xml"},
+                    timeout=30,
+                )
+            except requests.RequestException as exc:
+                wait = 2 ** attempt
+                print(
+                    f"search retry for {terminal_text(player_name)} page {page} in {wait}s: {exc}",
+                    flush=True,
+                )
+                time.sleep(wait)
+                continue
+            if response.status_code in (403, 429):
+                self._blocked += 1
+                print(f"search http {response.status_code} strike {self._blocked}", flush=True)
+                if self._blocked >= 3:
+                    raise CrawlStopped(f"HTTP {response.status_code} repeated")
+                time.sleep(2 ** attempt)
+                continue
+            self._blocked = 0
+            if response.status_code >= 500:
+                time.sleep(2 ** attempt)
+                continue
+            if response.status_code >= 400:
+                print(
+                    f"search http {response.status_code} for {terminal_text(player_name)} page {page}",
+                    flush=True,
+                )
+                return None
+            parser = GameSearchParser()
+            parser.feed(response.text)
+            unique: dict[str, dict[str, str]] = {}
+            for game in parser.games:
+                unique.setdefault(game["did"], game)
+            return list(unique.values())
+        return None
 
-def load_state(engine: Engine) -> dict[str, Any]:
+
+def load_state(engine: Engine, source_name: str = SOURCE_NAME) -> dict[str, Any]:
     with engine.connect() as conn:
         row = conn.execute(
             text("SELECT newest_id, oldest_id, meta FROM crawler_state WHERE source_name = :name"),
-            {"name": SOURCE_NAME},
+            {"name": source_name},
         ).mappings().first()
     if not row:
         return {"newest_id": None, "oldest_id": None, "meta": {}}
-    return {"newest_id": row["newest_id"], "oldest_id": row["oldest_id"], "meta": row["meta"] or {}}
+    meta = row["meta"] or {}
+    if isinstance(meta, str):
+        meta = json.loads(meta)
+    return {"newest_id": row["newest_id"], "oldest_id": row["oldest_id"], "meta": meta}
 
 
-def save_state(engine: Engine, newest: int | None, oldest: int | None, meta: dict[str, Any]) -> None:
+def save_state(
+    engine: Engine,
+    newest: int | None,
+    oldest: int | None,
+    meta: dict[str, Any],
+    source_name: str = SOURCE_NAME,
+) -> None:
     with engine.begin() as conn:
         conn.execute(
             text(
@@ -224,7 +468,7 @@ def save_state(engine: Engine, newest: int | None, oldest: int | None, meta: dic
                 """
             ),
             {
-                "name": SOURCE_NAME,
+                "name": source_name,
                 "newest": newest,
                 "oldest": oldest,
                 "meta": json.dumps(meta, ensure_ascii=False),
@@ -255,10 +499,19 @@ def run_range(crawler: Xq01Crawler, start_id: int, end_id: int) -> None:
     )
 
 
-def run_probe(crawler: Xq01Crawler, seed_id: int, max_empty_streak: int) -> int | None:
+def run_probe(
+    crawler: Xq01Crawler,
+    seed_id: int,
+    max_empty_streak: int,
+    limit: int | None = None,
+) -> int | None:
     source_id = seed_id
     empty_streak = 0
-    while empty_streak < max_empty_streak and not crawler.stop:
+    while (
+        empty_streak < max_empty_streak
+        and not crawler.stop
+        and (limit is None or crawler.saved < limit)
+    ):
         outcome = crawler.ingest(source_id)
         if outcome == "stopped":
             break
@@ -272,7 +525,7 @@ def run_probe(crawler: Xq01Crawler, seed_id: int, max_empty_streak: int) -> int 
         crawler.engine,
         newest,
         None,
-        {"mode": "probe-peak", "seed_id": seed_id, "stopped": crawler.stop},
+        {"mode": "probe-peak", "seed_id": seed_id, "saved": crawler.saved, "stopped": crawler.stop},
     )
     return newest
 
@@ -282,7 +535,7 @@ def run_backfill(crawler: Xq01Crawler, limit: int, seed_id: int, max_empty_strea
     oldest = state["oldest_id"]
     if oldest is None:
         print("no oldest_id; probing the current peak first", flush=True)
-        run_probe(crawler, seed_id, max_empty_streak)
+        run_probe(crawler, seed_id, max_empty_streak, limit=limit)
         crawler.valid_ids.clear()
         state = load_state(crawler.engine)
         oldest = state["oldest_id"] if state["oldest_id"] is not None else state["newest_id"]
@@ -290,7 +543,7 @@ def run_backfill(crawler: Xq01Crawler, limit: int, seed_id: int, max_empty_strea
         print("backfill has no starting id", flush=True)
         return
     source_id = int(oldest) - 1
-    found = 0
+    found = crawler.saved
     lowest_visited = int(oldest)
     while found < limit and source_id > 0 and not crawler.stop:
         outcome = crawler.ingest(source_id)
@@ -304,27 +557,30 @@ def run_backfill(crawler: Xq01Crawler, limit: int, seed_id: int, max_empty_strea
         crawler.engine,
         None,
         lowest_visited,
-        {"mode": "backfill", "found": found, "stopped": crawler.stop},
+        {"mode": "backfill", "found": found, "skipped_filter": crawler.skipped_filter, "stopped": crawler.stop},
     )
 
 
-def run_sync_new(crawler: Xq01Crawler, lookback: int, max_empty_streak: int, seed_id: int) -> None:
+def run_sync_new(crawler: Xq01Crawler, lookback: int, max_empty_streak: int, seed_id: int, limit: int) -> None:
     state = load_state(crawler.engine)
     newest = state["newest_id"]
     if newest is None:
         print("no newest_id; probing the current peak first", flush=True)
-        newest = run_probe(crawler, seed_id, max_empty_streak)
+        newest = run_probe(crawler, seed_id, max_empty_streak, limit=limit)
         crawler.valid_ids.clear()
         if newest is None:
             print("sync-new has no peak", flush=True)
             return
     source_id = max(1, int(newest) - lookback)
     empty_streak = 0
-    while not crawler.stop:
+    found = crawler.saved
+    while found < limit and not crawler.stop:
         past_peak = source_id > int(newest)
         outcome = crawler.ingest(source_id)
         if outcome == "stopped":
             break
+        if outcome == "saved":
+            found += 1
         if past_peak and outcome == "missing":
             empty_streak += 1
             if empty_streak >= max_empty_streak:
@@ -337,8 +593,139 @@ def run_sync_new(crawler: Xq01Crawler, lookback: int, max_empty_streak: int, see
         crawler.engine,
         found_newest,
         None,
-        {"mode": "sync-new", "lookback": lookback, "stopped": crawler.stop},
+        {
+            "mode": "sync-new",
+            "lookback": lookback,
+            "found": found,
+            "skipped_filter": crawler.skipped_filter,
+            "stopped": crawler.stop,
+        },
     )
+
+
+def _player_state_name(player_name: str) -> str:
+    digest = hashlib.sha256(normalize_player_name(player_name).encode("utf-8")).hexdigest()[:16]
+    return f"{SOURCE_NAME}:player:{digest}"
+
+
+def _save_player_progress(
+    crawler: Xq01Crawler,
+    player_name: str,
+    page: int,
+    offset: int,
+    state_name: str,
+    exhausted: bool = False,
+) -> None:
+    save_state(
+        crawler.engine,
+        None,
+        None,
+        {
+            "mode": "by-players",
+            "player": player_name,
+            "page": page,
+            "offset": offset,
+            "exhausted": exhausted,
+            "stopped": crawler.stop,
+        },
+        source_name=state_name,
+    )
+
+
+def run_by_players(
+    crawler: Xq01Crawler,
+    players: list[dict[str, Any]],
+    max_pages: int,
+    limit: int,
+) -> None:
+    for player in players:
+        if crawler.stop or crawler.saved >= limit:
+            break
+        player_name = str(player["zh"])
+        state_name = _player_state_name(player_name)
+        state = load_state(crawler.engine, state_name)
+        meta = state["meta"]
+        page = max(1, int(meta.get("page") or 1))
+        offset = max(0, int(meta.get("offset") or 0))
+        pages_read = 0
+        selected_names = whitelist_names([player])
+        print(
+            f"by-players: {terminal_text(player_name)} "
+            f"({terminal_text(player.get('vi') or player.get('pinyin') or '')}) "
+            f"starting page={page} offset={offset}",
+            flush=True,
+        )
+        while pages_read < max_pages and not crawler.stop and crawler.saved < limit:
+            games = crawler.fetch_search_page(player_name, page)
+            if crawler.stop:
+                break
+            if games is None:
+                print(
+                    f"{terminal_text(player_name)}: search failed on page {page}; "
+                    "will resume there next run",
+                    flush=True,
+                )
+                _save_player_progress(crawler, player_name, page, offset, state_name)
+                break
+            if not games:
+                print(f"{terminal_text(player_name)}: no games on page {page}; search cycle complete", flush=True)
+                _save_player_progress(crawler, player_name, 1, 0, state_name, exhausted=True)
+                break
+            pages_read += 1
+            if offset >= len(games):
+                page += 1
+                offset = 0
+                _save_player_progress(crawler, player_name, page, offset, state_name)
+                continue
+            while offset < len(games) and not crawler.stop and crawler.saved < limit:
+                result = games[offset]
+                did = result["did"]
+                if crawler.already_stored(did):
+                    crawler.scanned += 1
+                    crawler.skipped_existing += 1
+                    print(f"skip {did}: already stored", flush=True)
+                elif result["red_name"] and result["black_name"] and (
+                    not (
+                        normalize_player_name(result["red_name"]) in selected_names
+                        or normalize_player_name(result["black_name"]) in selected_names
+                    )
+                    or not matches_whitelist(
+                        result["red_name"],
+                        result["black_name"],
+                        crawler.whitelist,
+                        crawler.both_players,
+                    )
+                ):
+                    crawler.scanned += 1
+                    crawler.skip_filtered(
+                        did,
+                        result["red_name"],
+                        result["black_name"],
+                        reason="not the selected player or outside whitelist",
+                    )
+                else:
+                    outcome = crawler.ingest(
+                        did,
+                        already_checked=True,
+                        dedupe_always=True,
+                        required_players=selected_names,
+                    )
+                    if outcome == "stopped":
+                        _save_player_progress(crawler, player_name, page, offset, state_name)
+                        break
+                offset += 1
+                _save_player_progress(crawler, player_name, page, offset, state_name)
+            if crawler.stop or crawler.saved >= limit:
+                break
+            if offset >= len(games):
+                page += 1
+                offset = 0
+                _save_player_progress(crawler, player_name, page, offset, state_name)
+        print(
+            f"{terminal_text(player_name)}: pages={pages_read} saved_total={crawler.saved} "
+            f"skipped_existing={crawler.skipped_existing} fast_skipped={crawler.skipped_filter}",
+            flush=True,
+        )
 
 
 def run_retry_analysis(crawler: Xq01Crawler) -> None:
@@ -437,6 +824,7 @@ def print_acceptance(engine: Engine, crawler: Xq01Crawler, start_id: int | None,
     print(f"saved={crawler.saved}", flush=True)
     print(f"skipped_existing={crawler.skipped_existing}", flush=True)
     print(f"skipped_missing={crawler.skipped_missing}", flush=True)
+    print(f"fast_skipped_outside_filter={crawler.skipped_filter}", flush=True)
     print(f"games_01xq={game_count}", flush=True)
     print(f"games_with_ai={analysis_count}", flush=True)
     print(f"oldest_id={state['oldest_id']}", flush=True)
@@ -446,7 +834,11 @@ def print_acceptance(engine: Engine, crawler: Xq01Crawler, start_id: int | None,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Crawl 01xq games into raw_01xq_games.")
-    parser.add_argument("--mode", required=True, choices=("range", "backfill", "sync-new", "probe-peak", "retry-analysis"))
+    parser.add_argument(
+        "--mode",
+        required=True,
+        choices=("range", "backfill", "sync-new", "probe-peak", "retry-analysis", "by-players"),
+    )
     parser.add_argument("--start-id", type=int)
     parser.add_argument("--end-id", type=int)
     parser.add_argument("--limit", type=int, default=20)
@@ -455,17 +847,86 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-empty-streak", type=int, default=30)
     parser.add_argument("--min-delay", type=float, default=1.2)
     parser.add_argument("--max-delay", type=float, default=2.5)
+    parser.add_argument("--skip-delay", type=float, default=0.7)
+    parser.add_argument("--filter-whitelist", action="store_true")
+    parser.add_argument("--both-players", action="store_true")
+    parser.add_argument("--max-pages", type=int)
+    player_selection = parser.add_mutually_exclusive_group()
+    player_selection.add_argument("--player", help="One Chinese or Vietnamese player name from kythu.json.")
+    player_selection.add_argument("--players", help="Comma-separated Chinese or Vietnamese player names.")
+    player_selection.add_argument("--only-nicknamed", action="store_true")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--convert", action="store_true")
     args = parser.parse_args(argv)
     if args.min_delay < 0 or args.max_delay < args.min_delay:
         parser.error("--max-delay must be greater than or equal to --min-delay")
+    if args.skip_delay < 0:
+        parser.error("--skip-delay must be non-negative")
+    if args.limit < 1:
+        parser.error("--limit must be positive")
     if args.mode == "range" and (args.start_id is None or args.end_id is None):
         parser.error("range mode needs --start-id and --end-id")
+    if args.mode == "by-players":
+        if args.max_pages is None:
+            args.max_pages = 10
+        if args.max_pages < 1:
+            parser.error("--max-pages must be positive")
+    elif args.player or args.players or args.only_nicknamed or args.max_pages is not None:
+        parser.error("--player, --players, --only-nicknamed, and --max-pages are for by-players mode")
+    if args.filter_whitelist and args.mode not in ("backfill", "sync-new"):
+        parser.error("--filter-whitelist is supported only with backfill and sync-new")
+    if args.both_players and args.mode not in ("by-players", "backfill", "sync-new"):
+        parser.error("--both-players is supported only with by-players, backfill, and sync-new")
+    if args.both_players and args.mode in ("backfill", "sync-new") and not args.filter_whitelist:
+        parser.error("--both-players requires --filter-whitelist in backfill/sync-new mode")
 
+    selected_players: list[dict[str, Any]] = []
+    whitelist: set[str] = set()
+    if args.mode == "by-players" or args.filter_whitelist:
+        try:
+            all_players = load_whitelist()
+            whitelist = whitelist_names(all_players)
+            if not whitelist:
+                parser.error(f"{WHITELIST_PATH} contains no usable player names")
+            if args.mode == "by-players":
+                if args.player:
+                    selected_players = resolve_players([args.player], all_players)
+                elif args.players:
+                    tokens = [token.strip() for token in args.players.split(",") if token.strip()]
+                    if not tokens:
+                        parser.error("--players must contain at least one name")
+                    selected_players = resolve_players(tokens, all_players)
+                elif args.only_nicknamed:
+                    selected_players = load_whitelist(only_nicknamed=True)
+                else:
+                    selected_players = all_players
+                if not selected_players:
+                    parser.error("no players selected from backend/data/kythu.json")
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            parser.error(str(exc))
     engine = get_engine()
     apply_schema(engine)
-    crawler = Xq01Crawler(engine, args.min_delay, args.max_delay, args.force)
+    crawler = Xq01Crawler(
+        engine,
+        args.min_delay,
+        args.max_delay,
+        args.force,
+        skip_delay=args.skip_delay,
+        whitelist=whitelist if args.filter_whitelist or args.mode == "by-players" else None,
+        both_players=args.both_players,
+    )
+    if args.mode == "by-players":
+        print(
+            f"mode=by-players selected_players={len(selected_players)} limit={args.limit} "
+            f"max_pages_per_player={args.max_pages} both_players={args.both_players}",
+            flush=True,
+        )
+    else:
+        print(
+            f"mode={args.mode} whitelist_filter={args.filter_whitelist} "
+            f"both_players={args.both_players} limit={args.limit}",
+            flush=True,
+        )
     signal.signal(signal.SIGINT, crawler.request_stop)
     try:
         if args.mode == "range":
@@ -473,11 +934,13 @@ def main(argv: list[str] | None = None) -> int:
         elif args.mode == "backfill":
             run_backfill(crawler, args.limit, args.seed_id, args.max_empty_streak)
         elif args.mode == "sync-new":
-            run_sync_new(crawler, args.lookback, args.max_empty_streak, args.seed_id)
+            run_sync_new(crawler, args.lookback, args.max_empty_streak, args.seed_id, args.limit)
         elif args.mode == "probe-peak":
             run_probe(crawler, args.seed_id, args.max_empty_streak)
-        else:
+        elif args.mode == "retry-analysis":
             run_retry_analysis(crawler)
+        else:
+            run_by_players(crawler, selected_players, args.max_pages, args.limit)
     except CrawlStopped as exc:
         print(f"stopped: {exc}", flush=True)
         newest, oldest = _bounds(crawler)
