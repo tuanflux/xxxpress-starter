@@ -447,53 +447,8 @@
     render();
   }
 
-  function drawBoardSvg() {
-    const lines = [];
-    for (let y = 0; y <= 9; y++) {
-      lines.push(`<line x1="0" y1="${y}" x2="8" y2="${y}" />`);
-    }
-    for (let x = 0; x <= 8; x++) {
-      if (x === 0 || x === 8) {
-        lines.push(`<line x1="${x}" y1="0" x2="${x}" y2="9" />`);
-      } else {
-        lines.push(`<line x1="${x}" y1="0" x2="${x}" y2="4" />`);
-        lines.push(`<line x1="${x}" y1="5" x2="${x}" y2="9" />`);
-      }
-    }
-    lines.push(`<line x1="3" y1="0" x2="5" y2="2" />`);
-    lines.push(`<line x1="5" y1="0" x2="3" y2="2" />`);
-    lines.push(`<line x1="3" y1="7" x2="5" y2="9" />`);
-    lines.push(`<line x1="5" y1="7" x2="3" y2="9" />`);
-    return `
-      <svg viewBox="0 0 8 9" preserveAspectRatio="none">
-        <g fill="none" stroke="#6b3e1f" stroke-width="0.045" stroke-linecap="square">
-          ${lines.join("")}
-        </g>
-        <text x="2" y="4.62" text-anchor="middle" font-size="0.42" fill="#7a1f1a" font-family="serif">楚 河</text>
-        <text x="6" y="4.62" text-anchor="middle" font-size="0.42" fill="#7a1f1a" font-family="serif">漢 界</text>
-      </svg>
-    `;
-  }
-
   function renderBoard(board, last) {
-    const cells = [];
-    for (let y = 0; y < 10; y++) {
-      for (let x = 0; x < 9; x++) {
-        const piece = board[y][x];
-        const hl =
-          last.from && last.from.x === x && last.from.y === y
-            ? `hl-from ${last.color === "black" ? "hl-black" : "hl-red"}`
-            : "";
-        const glyph = piece ? pieceChar(piece) : "";
-        const isDest =
-          last.to && last.to.x === x && last.to.y === y && piece;
-        const body = piece
-          ? `<div class="piece ${piece.color}${isDest ? " active" : ""}" title="${glyph}">${glyph}</div>`
-          : "";
-        cells.push(`<div class="point ${hl}" data-x="${x}" data-y="${y}">${body}</div>`);
-      }
-    }
-    els.board.innerHTML = `${drawBoardSvg()}<div class="points">${cells.join("")}</div>`;
+    window.XiangqiBoardRenderer.render(els.board, board, last);
   }
 
   function renderPath() {

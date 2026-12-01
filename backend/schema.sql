@@ -144,6 +144,8 @@ ALTER TABLE games ADD COLUMN IF NOT EXISTS volatility DOUBLE PRECISION;
 ALTER TABLE games ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 ALTER TABLE games ADD COLUMN IF NOT EXISTS deleted_from_chapter_id BIGINT;
 ALTER TABLE games ADD COLUMN IF NOT EXISTS deleted_from_path TEXT NOT NULL DEFAULT '';
+ALTER TABLE games ADD COLUMN IF NOT EXISTS hygiene_status TEXT NOT NULL DEFAULT 'unchecked';
+ALTER TABLE games ADD COLUMN IF NOT EXISTS hygiene_issues JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE INDEX IF NOT EXISTS games_excitement_idx ON games (excitement);
 CREATE INDEX IF NOT EXISTS games_deleted_at_idx ON games (deleted_at) WHERE deleted_at IS NOT NULL;
@@ -160,8 +162,15 @@ CREATE TABLE IF NOT EXISTS raw_01xq_games (
     CONSTRAINT raw_01xq_convert_status_chk CHECK (convert_status IN ('pending', 'converted', 'failed', 'skipped'))
 );
 
+CREATE TABLE IF NOT EXISTS ignored_01xq_games (
+    source_game_id BIGINT PRIMARY KEY,
+    reason TEXT NOT NULL DEFAULT 'Removed by administrator',
+    rejected_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE INDEX IF NOT EXISTS raw_01xq_games_comm_id_idx ON raw_01xq_games (comm_id);
 CREATE INDEX IF NOT EXISTS raw_01xq_games_status_idx ON raw_01xq_games (convert_status);
+CREATE INDEX IF NOT EXISTS games_hygiene_status_idx ON games (hygiene_status) WHERE source_type = '01xq';
 
 CREATE TABLE IF NOT EXISTS crawler_state (
     source_name TEXT PRIMARY KEY,

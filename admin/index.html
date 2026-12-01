@@ -6,6 +6,7 @@
   <title>Chessweb · Data & Crawler Studio</title>
   <link rel="stylesheet" href="/admin-assets/admin.css">
   <link rel="stylesheet" href="/admin-assets/admin-wide.css">
+  <link rel="stylesheet" href="/css/board-renderer.css?v=1">
 </head>
 <body>
   <main class="studio-shell">
@@ -19,6 +20,7 @@
       <button class="tab active" data-tab="pgn">01 · Nạp Sách / Kỳ Phổ</button>
       <button class="tab" data-tab="crawler">02 · Cập nhật Ván Đấu</button>
       <button class="tab" data-tab="library">03 · Quản lý Menu &amp; Ván cờ</button>
+      <button class="tab" data-tab="matches">04 · Kho Ván Đấu (01xq)</button>
     </nav>
 
     <section class="panel active" id="pgn-panel">
@@ -96,8 +98,74 @@
       </div>
       <p id="library-message" class="message" role="status"></p>
     </section>
+    <section class="panel" id="matches-panel">
+      <div class="section-heading">
+        <div><p class="eyebrow">01XQ MATCH ARCHIVE</p><h2>Kho Ván Đấu · Vệ sinh dữ liệu</h2></div>
+        <div class="heading-actions"><span id="matches-scan-time" class="muted">Chưa quét</span><button id="matches-scan" class="button primary">🔍 Quét toàn bộ vệ sinh</button></div>
+      </div>
+      <div class="match-hygiene-strip" id="match-hygiene-strip"></div>
+      <div class="match-filter-grid">
+        <input id="match-search" class="search" type="search" placeholder="Tìm Đỏ, Đen, giải, tiêu đề hoặc 01xq ID">
+        <select id="match-event"><option value="">Tất cả giải đấu</option></select>
+        <select id="match-player"><option value="">Tất cả danh thủ</option></select>
+        <select id="match-player-side"><option value="any">Cả hai</option><option value="red">Đi Đỏ</option><option value="black">Đi Đen</option></select>
+        <select id="match-opponent"><option value="">Gặp đối thủ</option></select>
+        <select id="match-year-from"><option value="">Năm từ</option><option value="missing">Chưa có năm</option></select>
+        <select id="match-year-to"><option value="">Năm đến</option><option value="missing">Chưa có năm</option></select>
+        <select id="match-opening"><option value="">Tất cả khai cuộc</option></select>
+        <select id="match-result"><option value="">Mọi kết quả</option><option value="1-0">Đỏ thắng</option><option value="0-1">Đen thắng</option><option value="1/2-1/2">Hòa</option><option value="*">Chưa rõ</option></select>
+        <button id="match-reset" class="button quiet">Đặt lại lọc</button>
+      </div>
+      <div class="match-view-switch" role="group" aria-label="Góc nhìn kho ván đấu">
+        <button class="button small active" data-match-view="list">Danh sách Ván đấu</button>
+        <button class="button small quiet" data-match-view="event">Theo Giải đấu</button>
+        <button class="button small quiet" data-match-view="player">Theo Danh thủ</button>
+        <button class="button small quiet" data-match-view="year">Theo Năm</button>
+      </div>
+      <button id="match-merge-entities" class="button secondary" hidden>⇄ Gộp thực thể trùng</button>
+      <div id="match-bulk-actions" class="library-bulk-actions" hidden>
+        <span id="match-selected-count">Đã chọn 0 ván</span>
+        <button id="match-select-visible" class="button quiet">Chọn tất cả đang hiển thị</button>
+        <button id="match-bulk-trash" class="button danger">🗑 Bỏ thùng rác &amp; Chặn 01xq</button>
+        <button id="match-bulk-restore" class="button secondary" hidden>↩ Khôi phục</button>
+        <button id="match-bulk-purge" class="button danger" hidden>✕ Xóa vĩnh viễn</button>
+        <button id="match-clear-selection" class="button quiet">Bỏ chọn</button>
+      </div>
+      <div id="match-content" class="preview-wrap"><div class="empty-state">Đang tải kho ván đấu…</div></div>
+      <div class="match-pagination"><button id="match-prev" class="button quiet">← Trước</button><span id="match-page-label">Trang 1</span><button id="match-next" class="button quiet">Sau →</button></div>
+      <p id="match-message" class="message" role="status"></p>
+    </section>
     <footer>Chessweb · Xiangqi study and professional game archive</footer>
   </main>
+  <aside id="match-preview-drawer" class="match-preview-drawer" aria-label="Xem nhanh ván đấu" aria-hidden="true">
+    <div class="match-drawer-heading"><div><p class="eyebrow">QUICK PREVIEW</p><h2 id="match-preview-title">Xem nhanh</h2></div><button id="match-drawer-close" class="button quiet" aria-label="Đóng">✕</button></div>
+    <div id="match-preview-meta" class="match-preview-meta"></div>
+    <div id="match-preview-issues" class="match-preview-issues"></div>
+    <button id="match-preview-error-jump" class="button quiet" hidden>Nhảy đến nước lỗi</button>
+    <div id="match-preview-board" class="match-preview-board board" aria-live="polite"></div>
+    <div class="match-preview-controls"><button data-preview-step="-999" aria-label="Về đầu">|&lt;</button><button data-preview-step="-1" aria-label="Lùi một nước">&lt;</button><span id="match-preview-ply">0 / 0</span><button data-preview-step="1" aria-label="Tiến một nước">&gt;</button><button data-preview-step="999" aria-label="Tới cuối">&gt;|</button></div>
+    <p id="match-preview-notation" class="match-preview-notation">Vị trí ban đầu</p>
+    <div class="match-drawer-actions"><button id="match-preview-trash" class="button danger">🗑 Xóa &amp; Chặn 01xq</button><button id="match-preview-promote" class="button secondary">📚 Đưa vào Sách</button></div>
+  </aside>
+  <dialog class="studio-modal" id="match-edit-dialog">
+    <form id="match-edit-form">
+      <div class="modal-heading"><div><p class="eyebrow">EDIT MATCH</p><h2>Sửa metadata ván đấu</h2></div><button class="button quiet modal-close" type="button" data-close="match-edit-dialog">✕</button></div>
+      <label>Tên giải<select id="match-edit-event"></select></label>
+      <div class="form-grid"><label>Năm đấu<input id="match-edit-year" type="number" min="1800" max="2200"></label><label>Ngày đấu<input id="match-edit-date" type="date"></label></div>
+      <label>Kỳ thủ Đỏ<select id="match-edit-red"></select></label><label>Kỳ thủ Đen<select id="match-edit-black"></select></label>
+      <div class="form-grid"><label>Kết quả<select id="match-edit-result"><option value="unknown">Chưa rõ</option><option value="red_win">Đỏ thắng</option><option value="black_win">Đen thắng</option><option value="draw">Hòa</option></select></label><label>Khai cuộc<select id="match-edit-opening"></select></label></div>
+      <div class="modal-actions"><button class="button quiet" type="button" data-close="match-edit-dialog">Hủy</button><button class="button primary" type="submit">Lưu</button></div>
+    </form>
+  </dialog>
+  <dialog class="studio-modal" id="match-promote-dialog">
+    <form id="match-promote-form">
+      <div class="modal-heading"><div><p class="eyebrow">PROMOTE TO LIBRARY</p><h2>Đưa ván đấu vào Sách Kỳ phổ</h2></div><button class="button quiet modal-close" type="button" data-close="match-promote-dialog">✕</button></div>
+      <label>Danh mục<select id="match-promote-category" required></select></label>
+      <label>Sách<select id="match-promote-book" required disabled></select></label>
+      <label>Chương<select id="match-promote-chapter" required disabled></select></label>
+      <div class="modal-actions"><button class="button quiet" type="button" data-close="match-promote-dialog">Hủy</button><button class="button primary" type="submit">Tạo bản sao trong Sách</button></div>
+    </form>
+  </dialog>
   <dialog class="studio-modal" id="library-node-dialog">
     <form id="library-node-form">
       <div class="modal-heading"><div><p class="eyebrow">LIBRARY NODE</p><h2 id="library-node-dialog-title">Sửa mục</h2></div><button class="button quiet modal-close" type="button" data-close="library-node-dialog" aria-label="Đóng">✕</button></div>
@@ -138,6 +206,8 @@
     <div class="modal-actions"><span id="log-status"></span><button class="button secondary" id="copy-import-log">Copy toàn bộ log</button></div>
     <div id="log-content" class="pipeline-steps"></div>
   </dialog>
+  <script src="/js/board-renderer.js?v=1" defer></script>
+  <script src="/admin-assets/match-preview.js" defer></script>
   <script src="/admin-assets/admin.js" defer></script>
 </body>
 </html>

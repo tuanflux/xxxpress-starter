@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import re
@@ -11,7 +12,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -27,12 +28,17 @@ from backend.crawlers.xq01_crawler import (
 )
 from backend.db import ROOT, apply_schema, get_engine
 from backend.importers.dhtmlxq_pgn_exporter import export_chapter_pgn
+from backend.importers.game_hygiene import scan_move_data
 from backend.importers.pgn_book_importer import decode_pgn_with_encoding, import_games, parse_pgn
-from backend.importers.xq01_converter import convert_pending
+from backend.importers.xq01_converter import allocate_public_slug, convert_pending
 from backend.textutil import slugify
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 page_router = APIRouter(tags=["admin-pages"])
+_invalid_scan_lock = threading.Lock()
+_invalid_scan_state: dict[str, Any] = {
+    "running": False, "scanned": 0, "total": 0, "started_at": None, "finished_at": None, "error": None,
+}
 WHITELIST_PATH = ROOT / "backend" / "data" / "kythu.json"
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
@@ -112,6 +118,32 @@ class LibraryGamesReorder(BaseModel):
 class ChapterMerge(BaseModel):
     target_chapter_id: int
     delete_source: bool = False
+
+
+class MatchIds(BaseModel):
+    game_ids: list[int] = Field(min_length=1, max_length=500)
+
+
+class MatchMetadataUpdate(BaseModel):
+    event_id: int | None = None
+    played_year: int | None = None
+    played_date_text: str | None = None
+    red_player_id: int | None = None
+    black_player_id: int | None = None
+    red_player_raw: str | None = None
+    black_player_raw: str | None = None
+    result: str | None = None
+    opening_id: int | None = None
+
+
+class EntityMerge(BaseModel):
+    entity_type: str
+    source_ids: list[int] = Field(min_length=1, max_length=100)
+    target_id: int
+
+
+class PromoteMatch(BaseModel):
+    chapter_id: int
 
 
 def merge_chapter_game_ids(source_game_ids: list[int], target_game_ids: list[int]) -> list[int]:
@@ -1519,3 +1551,459 @@ def start_by_players(payload: ByPlayersRequest) -> dict[str, Any]:
 def stop_crawler() -> dict[str, Any]:
     crawler_manager.stop()
     return {"ok": True, "stopping": True}
+
+
+def _match_where(
+    *, q: str = "", event_id: int | None = None, player_id: int | None = None,
+    player_side: str = "any", opponent_id: int | None = None,
+    year_from: int | None = None, year_to: int | None = None, missing_year: bool = False,
+    opening_id: int | None = None, result: str | None = None, hygiene: str = "all",
+) -> tuple[str, dict[str, Any]]:
+    clauses = ["g.source_type='01xq'"]
+    params: dict[str, Any] = {}
+    if hygiene == "trash":
+        clauses.append("g.deleted_at IS NOT NULL")
+    else:
+        clauses.append("g.deleted_at IS NULL")
+    if q.strip():
+        clauses.append("""(COALESCE(rp.name,'') ILIKE :q OR COALESCE(bp.name,'') ILIKE :q
+            OR COALESCE(e.name,'') ILIKE :q OR g.title ILIKE :q OR COALESCE(g.source_ref,'') ILIKE :q)""")
+        params["q"] = f"%{q.strip()}%"
+    if event_id is not None:
+        clauses.append("g.event_id=:event_id")
+        params["event_id"] = event_id
+    if player_id is not None:
+        if player_side == "red":
+            clauses.append("g.red_player_id=:player_id")
+        elif player_side == "black":
+            clauses.append("g.black_player_id=:player_id")
+        elif opponent_id is not None:
+            clauses.append("""((g.red_player_id=:player_id AND g.black_player_id=:opponent_id)
+                            OR (g.black_player_id=:player_id AND g.red_player_id=:opponent_id))""")
+            params["opponent_id"] = opponent_id
+        else:
+            clauses.append("(g.red_player_id=:player_id OR g.black_player_id=:player_id)")
+        params["player_id"] = player_id
+    if opponent_id is not None and player_id is None:
+        clauses.append("(g.red_player_id=:opponent_id OR g.black_player_id=:opponent_id)")
+        params["opponent_id"] = opponent_id
+    if missing_year:
+        clauses.append("g.played_year IS NULL")
+    else:
+        if year_from is not None:
+            clauses.append("g.played_year>=:year_from")
+            params["year_from"] = year_from
+        if year_to is not None:
+            clauses.append("g.played_year<=:year_to")
+            params["year_to"] = year_to
+    if opening_id is not None:
+        clauses.append("g.opening_id=:opening_id")
+        params["opening_id"] = opening_id
+    result_map = {"1-0": "red_win", "0-1": "black_win", "1/2-1/2": "draw", "*": "unknown"}
+    if result in result_map:
+        clauses.append("g.result=:result")
+        params["result"] = result_map[result]
+    if hygiene == "invalid_moves":
+        clauses.append("g.hygiene_issues @> '[{\"code\":\"invalid_moves\"}]'::jsonb")
+    elif hygiene == "empty_or_short":
+        clauses.append("g.hygiene_issues @> '[{\"code\":\"empty_or_short\"}]'::jsonb")
+    elif hygiene == "duplicate":
+        clauses.append("g.hygiene_issues @> '[{\"code\":\"duplicate\"}]'::jsonb")
+    elif hygiene == "missing_meta":
+        clauses.append("g.hygiene_issues @> '[{\"code\":\"missing_meta\"}]'::jsonb")
+    elif hygiene != "all" and hygiene != "trash":
+        raise HTTPException(status_code=422, detail="Unknown hygiene filter")
+    return " AND ".join(clauses), params
+
+
+_ADMIN_MATCH_FROM = """FROM games g
+    LEFT JOIN players rp ON rp.id=g.red_player_id
+    LEFT JOIN players bp ON bp.id=g.black_player_id
+    LEFT JOIN events e ON e.id=g.event_id
+    LEFT JOIN openings o ON o.id=g.opening_id"""
+
+
+@router.post("/matches/scan-hygiene")
+def scan_match_hygiene() -> dict[str, Any]:
+    with get_engine().begin() as conn:
+        rows = conn.execute(text("""SELECT id,source_ref,red_player_id,black_player_id,red_player_raw,
+                black_player_raw,played_year,event_id,initial_fen,mainline_moves,deleted_at
+            FROM games WHERE source_type='01xq' AND deleted_at IS NULL ORDER BY id""")).mappings().all()
+        duplicate_groups: dict[tuple[Any, ...], list[int]] = {}
+        source_groups: dict[str, list[int]] = {}
+        for row in rows:
+            key = (row["red_player_id"], row["black_player_id"], row["mainline_moves"])
+            duplicate_groups.setdefault(key, []).append(int(row["id"]))
+            if row["source_ref"]:
+                source_groups.setdefault(str(row["source_ref"]), []).append(int(row["id"]))
+        scanned = 0
+        totals = {"invalid_moves": 0, "empty_or_short": 0, "duplicate": 0, "missing_meta": 0, "clean": 0}
+        for row in rows:
+            issues = scan_move_data(row["initial_fen"], row["mainline_moves"])
+            game_id = int(row["id"])
+            if len(duplicate_groups[(row["red_player_id"], row["black_player_id"], row["mainline_moves"])]) > 1:
+                duplicates = duplicate_groups[(row["red_player_id"], row["black_player_id"], row["mainline_moves"])]
+                if game_id != min(duplicates):
+                    issues.append({"code": "duplicate", "detail": f"Trùng nội dung với game nội bộ {min(duplicates)}."})
+            same_sources = source_groups.get(str(row["source_ref"]), [])
+            if len(same_sources) > 1 and game_id != min(same_sources):
+                issues.append({"code": "duplicate", "detail": f"Trùng source_game_id với game nội bộ {min(same_sources)}."})
+            if (not row["event_id"] or not row["played_year"]
+                    or str(row["red_player_raw"] or "").strip() in {"", "?", "未知"}
+                    or str(row["black_player_raw"] or "").strip() in {"", "?", "未知"}):
+                issues.append({"code": "missing_meta", "detail": "Thiếu giải, năm đấu hoặc tên kỳ thủ hợp lệ."})
+            codes = {issue["code"] for issue in issues}
+            status = "error" if codes.intersection({"invalid_moves", "empty_or_short"}) else "warning" if codes else "clean"
+            conn.execute(text("""UPDATE games SET hygiene_status=:status,hygiene_issues=CAST(:issues AS jsonb)
+                WHERE id=:id"""), {"status": status, "issues": json.dumps(issues, ensure_ascii=False), "id": game_id})
+            scanned += 1
+            if not codes:
+                totals["clean"] += 1
+            else:
+                for code in codes:
+                    totals[code] += 1
+    return {"scanned": scanned, "counts": totals, "scanned_at": time.time()}
+
+
+@router.get("/matches")
+def admin_matches(
+    q: str = "", event_id: int | None = None, player_id: int | None = None,
+    player_side: str = "any", opponent_id: int | None = None,
+    year_from: int | None = None, year_to: int | None = None, missing_year: bool = False,
+    opening_id: int | None = None, result: str | None = None, hygiene: str = "all",
+    page: int = Query(default=1, ge=1), page_size: int = Query(default=50, ge=1, le=200),
+    sort: str = "created_at",
+) -> dict[str, Any]:
+    if player_side not in {"any", "red", "black"}:
+        raise HTTPException(status_code=422, detail="player_side must be any, red, or black")
+    where, params = _match_where(
+        q=q, event_id=event_id, player_id=player_id, player_side=player_side,
+        opponent_id=opponent_id, year_from=year_from, year_to=year_to,
+        missing_year=missing_year, opening_id=opening_id, result=result, hygiene=hygiene,
+    )
+    order = {"year": "g.played_year DESC NULLS LAST,g.id DESC",
+             "moves_count": "g.total_main_moves DESC,g.id DESC",
+             "created_at": "g.created_at DESC,g.id DESC"}.get(sort)
+    if not order:
+        raise HTTPException(status_code=422, detail="sort must be year, moves_count, or created_at")
+    page_params = {**params, "limit": page_size, "offset": (page - 1) * page_size}
+    with get_engine().connect() as conn:
+        total = int(conn.execute(text(f"SELECT count(*) {_ADMIN_MATCH_FROM} WHERE {where}"), params).scalar_one())
+        rows = conn.execute(text(f"""SELECT g.id AS game_id,g.slug,g.title,g.source_ref AS source_game_id,
+                g.red_player_id,COALESCE(rp.name,g.red_player_raw,'') AS red_name,
+                g.black_player_id,COALESCE(bp.name,g.black_player_raw,'') AS black_name,
+                g.event_id,e.name AS event_name,g.played_year,g.played_date_text,
+                g.opening_id,o.name_vi AS opening_name,g.result,g.total_main_moves AS moves_count,
+                g.hygiene_status,g.hygiene_issues,g.deleted_at,g.created_at,
+                '/#/matches/' || g.slug AS viewer_url
+            {_ADMIN_MATCH_FROM} WHERE {where} ORDER BY {order} LIMIT :limit OFFSET :offset"""),
+            page_params).mappings().all()
+    return {"items": [dict(row) for row in rows], "page": page, "page_size": page_size, "total": total,
+            "pages": max(1, (total + page_size - 1) // page_size)}
+
+
+@router.get("/matches/facets")
+def admin_match_facets() -> dict[str, Any]:
+    with get_engine().connect() as conn:
+        events = conn.execute(text("""SELECT e.id,e.name,count(g.id)::integer AS count,
+            count(g.id)::integer AS games_count,max(g.played_year) AS latest_year FROM events e
+            JOIN games g ON g.event_id=e.id AND g.source_type='01xq' AND g.deleted_at IS NULL
+            GROUP BY e.id ORDER BY latest_year DESC NULLS LAST,games_count DESC,e.name""")).mappings().all()
+        players = conn.execute(text("""SELECT p.id,p.name,count(DISTINCT g.id)::integer AS count,
+            count(DISTINCT g.id)::integer AS games_count FROM players p
+            JOIN games g ON g.source_type='01xq' AND g.deleted_at IS NULL
+            JOIN LATERAL (VALUES(g.red_player_id),(g.black_player_id)) side(player_id) ON side.player_id=p.id
+            GROUP BY p.id ORDER BY games_count DESC,p.name""")).mappings().all()
+        years = conn.execute(text("""SELECT played_year AS year,count(*)::integer AS count FROM games
+            WHERE source_type='01xq' AND deleted_at IS NULL AND played_year IS NOT NULL
+            GROUP BY played_year ORDER BY played_year DESC""")).mappings().all()
+        openings = conn.execute(text("""SELECT o.id,COALESCE(o.name_vi,o.ecco_code,'Chưa rõ') AS name,
+            count(g.id)::integer AS count,count(g.id)::integer AS games_count FROM openings o JOIN games g ON g.opening_id=o.id
+            WHERE g.source_type='01xq' AND g.deleted_at IS NULL GROUP BY o.id
+            ORDER BY games_count DESC,name""")).mappings().all()
+        counts = _hygiene_counts(conn)
+        blacklist_count = int(conn.execute(text("""SELECT count(*) FROM ignored_01xq_games i
+            WHERE NOT EXISTS (SELECT 1 FROM games g WHERE g.source_type='01xq'
+                AND g.source_ref=i.source_game_id::text AND g.deleted_at IS NOT NULL)""")).scalar_one())
+    return {"events": [dict(row) for row in events], "players": [dict(row) for row in players],
+            "years": [dict(row) for row in years], "openings": [dict(row) for row in openings],
+            "counts": {**dict(counts), "blacklist_count": blacklist_count}}
+
+
+def _hygiene_counts(conn: Any) -> dict[str, int]:
+    row = conn.execute(text("""WITH active AS (
+        SELECT g.id,g.source_ref,g.mainline_moves,g.total_main_moves,g.played_year,g.event_id,
+            COALESCE(NULLIF(btrim(rp.name),''),NULLIF(btrim(g.red_player_raw),'')) AS red_name,
+            COALESCE(NULLIF(btrim(bp.name),''),NULLIF(btrim(g.black_player_raw),'')) AS black_name,
+            NULLIF(btrim(e.name),'') AS event_name,
+            CASE WHEN g.mainline_moves IS NOT NULL
+                THEN char_length(regexp_replace(g.mainline_moves,'[[:space:]]','','g'))/4
+                ELSE COALESCE(g.total_main_moves,0) END AS ply_count,
+            g.hygiene_issues
+        FROM games g
+        LEFT JOIN players rp ON rp.id=g.red_player_id
+        LEFT JOIN players bp ON bp.id=g.black_player_id
+        LEFT JOIN events e ON e.id=g.event_id
+        WHERE g.source_type='01xq' AND g.deleted_at IS NULL
+    ), duplicate_content AS (
+        SELECT id,min(id) OVER (PARTITION BY lower(btrim(red_name)),lower(btrim(black_name)),mainline_moves) AS keep_id
+        FROM active
+        WHERE NULLIF(btrim(red_name),'') IS NOT NULL AND NULLIF(btrim(black_name),'') IS NOT NULL
+            AND NULLIF(btrim(mainline_moves),'') IS NOT NULL
+    ), duplicate_source AS (
+        SELECT id,min(id) OVER (PARTITION BY source_ref) AS keep_id
+        FROM active WHERE NULLIF(btrim(source_ref),'') IS NOT NULL
+    ), duplicates AS (
+        SELECT id FROM duplicate_content WHERE id<>keep_id
+        UNION
+        SELECT id FROM duplicate_source WHERE id<>keep_id
+    )
+    SELECT count(*)::integer AS all_count,
+        (SELECT count(*)::integer FROM games WHERE source_type='01xq' AND deleted_at IS NOT NULL) AS trash_count,
+        count(*) FILTER(WHERE ply_count<6)::integer AS empty_or_short,
+        count(*) FILTER(WHERE hygiene_issues @> '[{"code":"invalid_moves"}]'::jsonb)::integer AS invalid_moves,
+        count(DISTINCT duplicates.id)::integer AS duplicate,
+        count(*) FILTER(WHERE event_name IS NULL OR played_year IS NULL
+            OR lower(btrim(COALESCE(red_name,''))) IN ('','?','未知')
+            OR lower(btrim(COALESCE(black_name,''))) IN ('','?','未知'))::integer AS missing_meta
+    FROM active LEFT JOIN duplicates ON duplicates.id=active.id""")).mappings().one()
+    return {key: int(value or 0) for key, value in row.items()}
+
+
+@router.get("/matches/hygiene-summary")
+def admin_match_hygiene_summary() -> dict[str, Any]:
+    with get_engine().connect() as conn:
+        counts = _hygiene_counts(conn)
+        blacklist_count = int(conn.execute(text("""SELECT count(*) FROM ignored_01xq_games i
+            WHERE NOT EXISTS (SELECT 1 FROM games g WHERE g.source_type='01xq'
+                AND g.source_ref=i.source_game_id::text AND g.deleted_at IS NOT NULL)""")).scalar_one())
+    with _invalid_scan_lock:
+        scan = dict(_invalid_scan_state)
+    return {"counts": {**counts, "blacklist_count": blacklist_count}, "scan": scan}
+
+
+def _run_invalid_move_scan() -> None:
+    try:
+        with get_engine().connect() as conn:
+            rows = conn.execute(text("""SELECT id,initial_fen,mainline_moves,hygiene_issues
+                FROM games WHERE source_type='01xq' AND deleted_at IS NULL ORDER BY id""")).mappings().all()
+        with _invalid_scan_lock:
+            _invalid_scan_state.update(total=len(rows), scanned=0, started_at=time.time(), error=None)
+        batch: list[dict[str, Any]] = []
+        for row in rows:
+            stored = row["hygiene_issues"]
+            if isinstance(stored, str):
+                stored = json.loads(stored or "[]")
+            issues = [item for item in (stored or []) if item.get("code") != "invalid_moves"]
+            issues.extend(item for item in scan_move_data(row["initial_fen"], row["mainline_moves"])
+                          if item["code"] == "invalid_moves")
+            codes = {item["code"] for item in issues}
+            status = "error" if codes.intersection({"invalid_moves", "empty_or_short"}) else "warning" if codes else "clean"
+            batch.append({
+                "id": int(row["id"]), "status": status,
+                "issues": json.dumps(issues, ensure_ascii=False),
+            })
+            if len(batch) == 100:
+                _save_invalid_scan_batch(batch)
+                batch = []
+                with _invalid_scan_lock:
+                    _invalid_scan_state["scanned"] += 100
+        if batch:
+            _save_invalid_scan_batch(batch)
+            with _invalid_scan_lock:
+                _invalid_scan_state["scanned"] += len(batch)
+        with _invalid_scan_lock:
+            _invalid_scan_state.update(running=False, finished_at=time.time())
+    except Exception as exc:
+        with _invalid_scan_lock:
+            _invalid_scan_state.update(running=False, finished_at=time.time(), error=str(exc))
+
+
+def _save_invalid_scan_batch(batch: list[dict[str, Any]]) -> None:
+    with get_engine().begin() as conn:
+        conn.execute(text("""UPDATE games SET hygiene_status=:status,hygiene_issues=CAST(:issues AS jsonb)
+            WHERE id=:id AND source_type='01xq' AND deleted_at IS NULL"""), batch)
+
+
+@router.post("/matches/scan-invalid")
+def start_invalid_move_scan() -> dict[str, Any]:
+    with _invalid_scan_lock:
+        if _invalid_scan_state["running"]:
+            return {**_invalid_scan_state, "already_running": True}
+        _invalid_scan_state.update(
+            running=True, scanned=0, total=0, started_at=time.time(), finished_at=None, error=None,
+        )
+        response = dict(_invalid_scan_state)
+    threading.Thread(target=_run_invalid_move_scan, name="01xq-invalid-move-scan", daemon=True).start()
+    return response
+
+
+@router.get("/matches/scan-invalid/status")
+def invalid_move_scan_status() -> dict[str, Any]:
+    with _invalid_scan_lock:
+        return dict(_invalid_scan_state)
+
+
+@router.get("/matches/groups")
+def admin_match_groups(by: str = "event", q: str = "", sort: str = "games") -> dict[str, Any]:
+    if by not in {"event", "player", "year"} or sort not in {"games", "errors"}:
+        raise HTTPException(status_code=422, detail="Unsupported group or sort")
+    if by == "event":
+        name_expr, id_expr, join_expr = "e.name", "e.id", "LEFT JOIN events e ON e.id=g.event_id"
+        group_expr = "e.id,e.name"
+    elif by == "player":
+        name_expr, id_expr, join_expr = "p.name", "p.id", "JOIN players p ON p.id=ANY(ARRAY[g.red_player_id,g.black_player_id])"
+        group_expr = "p.id,p.name"
+    else:
+        name_expr, id_expr, join_expr = "COALESCE(g.played_year::text,'Chưa rõ năm')", "g.played_year", ""
+        group_expr = "g.played_year"
+    search = "AND name_value ILIKE :q" if q.strip() else ""
+    order = "error_count DESC,name_value" if sort == "errors" else "games_count DESC,name_value"
+    with get_engine().connect() as conn:
+        rows = conn.execute(text(f"""WITH grouped AS (
+            SELECT {id_expr} AS entity_id,{name_expr} AS name_value,count(DISTINCT g.id)::integer AS games_count,
+                count(DISTINCT g.id) FILTER(WHERE g.hygiene_status IN ('error','warning'))::integer AS error_count,
+                min(g.played_year) AS year_from,max(g.played_year) AS year_to
+            FROM games g {join_expr}
+            WHERE g.source_type='01xq' AND g.deleted_at IS NULL
+            GROUP BY {group_expr})
+            SELECT * FROM grouped WHERE name_value IS NOT NULL {search} ORDER BY {order} LIMIT 500"""),
+            {"q": f"%{q.strip()}%"}).mappings().all()
+    return {"items": [dict(row) for row in rows], "by": by}
+
+
+@router.post("/matches/entities/merge")
+def merge_match_entities(payload: EntityMerge) -> dict[str, Any]:
+    if payload.entity_type not in {"event", "player"}:
+        raise HTTPException(status_code=422, detail="entity_type must be event or player")
+    ids = list(dict.fromkeys([*payload.source_ids, payload.target_id]))
+    if len(ids) < 2:
+        raise HTTPException(status_code=422, detail="Select at least two entities")
+    table, columns = ("events", ["event_id"]) if payload.entity_type == "event" else ("players", ["red_player_id", "black_player_id"])
+    with get_engine().begin() as conn:
+        found = conn.execute(text(f"SELECT id FROM {table} WHERE id=ANY(:ids) FOR UPDATE"), {"ids": ids}).scalars().all()
+        if len(found) != len(ids):
+            raise HTTPException(status_code=404, detail="One or more entities were not found")
+        moved = 0
+        for column in columns:
+            result = conn.execute(text(f"UPDATE games SET {column}=:target WHERE {column}=ANY(:sources) AND source_type='01xq'"),
+                                  {"target": payload.target_id, "sources": [value for value in ids if value != payload.target_id]})
+            moved = max(moved, result.rowcount or 0)
+        conn.execute(text(f"DELETE FROM {table} WHERE id=ANY(:ids) AND id<>:target"),
+                     {"ids": ids, "target": payload.target_id})
+    return {"merged": len(ids) - 1, "games_updated": moved, "target_id": payload.target_id}
+
+
+@router.put("/matches/{game_id}")
+def update_admin_match(game_id: int, payload: MatchMetadataUpdate) -> dict[str, Any]:
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        return {"updated": False, "game_id": game_id}
+    if "result" in updates and updates["result"] not in {"red_win", "black_win", "draw", "unknown"}:
+        raise HTTPException(status_code=422, detail="Invalid match result")
+    allowed_refs = {"event_id": "events", "opening_id": "openings", "red_player_id": "players", "black_player_id": "players"}
+    with get_engine().begin() as conn:
+        exists = conn.execute(text("SELECT 1 FROM games WHERE id=:id AND source_type='01xq'"), {"id": game_id}).first()
+        if not exists:
+            raise HTTPException(status_code=404, detail="01xq match not found")
+        for column, table in allowed_refs.items():
+            if updates.get(column) is not None and not conn.execute(text(f"SELECT 1 FROM {table} WHERE id=:id"), {"id": updates[column]}).first():
+                raise HTTPException(status_code=404, detail=f"{column} target not found")
+        setters = ", ".join(f"{key}=:{key}" for key in updates)
+        conn.execute(text(f"UPDATE games SET {setters},updated_at=now() WHERE id=:id"), {**updates, "id": game_id})
+    return {"updated": True, "game_id": game_id}
+
+
+@router.post("/matches/trash")
+def trash_admin_matches(payload: MatchIds) -> dict[str, Any]:
+    ids = list(dict.fromkeys(payload.game_ids))
+    with get_engine().begin() as conn:
+        rows = conn.execute(text("""SELECT id,source_ref FROM games WHERE id=ANY(:ids)
+            AND source_type='01xq' AND deleted_at IS NULL FOR UPDATE"""), {"ids": ids}).mappings().all()
+        if len(rows) != len(ids):
+            raise HTTPException(status_code=404, detail="One or more active 01xq matches were not found")
+        for row in rows:
+            conn.execute(text("""UPDATE games SET deleted_at=now(),updated_at=now() WHERE id=:id"""), {"id": row["id"]})
+            if str(row["source_ref"] or "").isdigit():
+                conn.execute(text("""INSERT INTO ignored_01xq_games(source_game_id,reason)
+                    VALUES(:source_id,'Removed from match archive') ON CONFLICT(source_game_id)
+                    DO UPDATE SET reason=EXCLUDED.reason,rejected_at=now()"""), {"source_id": int(row["source_ref"])})
+                conn.execute(text("""UPDATE raw_01xq_games SET convert_status='skipped',
+                    convert_error='Blacklisted by administrator' WHERE source_id=:source_id"""),
+                    {"source_id": int(row["source_ref"])})
+    return {"trashed": len(rows), "game_ids": ids}
+
+
+@router.post("/matches/restore")
+def restore_admin_matches(payload: MatchIds) -> dict[str, Any]:
+    ids = list(dict.fromkeys(payload.game_ids))
+    with get_engine().begin() as conn:
+        rows = conn.execute(text("""SELECT id,source_ref FROM games WHERE id=ANY(:ids)
+            AND source_type='01xq' AND deleted_at IS NOT NULL FOR UPDATE"""), {"ids": ids}).mappings().all()
+        if len(rows) != len(ids):
+            raise HTTPException(status_code=404, detail="One or more trashed 01xq matches were not found")
+        for row in rows:
+            conn.execute(text("UPDATE games SET deleted_at=NULL,updated_at=now() WHERE id=:id"), {"id": row["id"]})
+            if str(row["source_ref"] or "").isdigit():
+                conn.execute(text("DELETE FROM ignored_01xq_games WHERE source_game_id=:source_id"),
+                             {"source_id": int(row["source_ref"])})
+                conn.execute(text("""UPDATE raw_01xq_games SET convert_status='converted',convert_error=NULL
+                    WHERE source_id=:source_id"""), {"source_id": int(row["source_ref"])})
+    return {"restored": len(rows), "game_ids": ids}
+
+
+@router.post("/matches/purge")
+def purge_admin_matches(payload: MatchIds) -> dict[str, Any]:
+    ids = list(dict.fromkeys(payload.game_ids))
+    with get_engine().begin() as conn:
+        rows = conn.execute(text("""SELECT id,source_ref FROM games WHERE id=ANY(:ids)
+            AND source_type='01xq' AND deleted_at IS NOT NULL FOR UPDATE"""), {"ids": ids}).mappings().all()
+        if len(rows) != len(ids):
+            raise HTTPException(status_code=404, detail="One or more trashed 01xq matches were not found")
+        conn.execute(text("DELETE FROM games WHERE id=ANY(:ids) AND source_type='01xq' AND deleted_at IS NOT NULL"), {"ids": ids})
+    return {"purged": len(rows), "blocked_source_ids": [int(row["source_ref"]) for row in rows if str(row["source_ref"] or "").isdigit()]}
+
+
+@router.post("/matches/{game_id}/promote-to-book")
+def promote_match_to_book(game_id: int, payload: PromoteMatch) -> dict[str, Any]:
+    with get_engine().begin() as conn:
+        source = conn.execute(text("""SELECT g.* FROM games g WHERE g.id=:id
+            AND g.source_type='01xq' AND g.deleted_at IS NULL FOR UPDATE"""), {"id": game_id}).mappings().first()
+        chapter = conn.execute(text("""SELECT c.id,c.title,c.slug,b.slug AS book_slug FROM chapters c
+            JOIN books b ON b.id=c.book_id JOIN categories cat ON cat.id=b.category_id
+            WHERE c.id=:id AND cat.menu_group='ky_pho' AND cat.is_active"""), {"id": payload.chapter_id}).mappings().first()
+        if not source or not chapter:
+            raise HTTPException(status_code=404, detail="Active match or target library chapter not found")
+        title = f"{source['red_player_raw'] or 'Chưa rõ'} vs {source['black_player_raw'] or 'Chưa rõ'}"
+        if source["event_id"]:
+            event_name = conn.execute(text("SELECT name FROM events WHERE id=:id"), {"id": source["event_id"]}).scalar_one_or_none()
+            if event_name:
+                title += f" · {event_name}"
+        if source["played_year"]:
+            title += f" · {source['played_year']}"
+        digest = hashlib.sha256(f"promoted:{game_id}:{chapter['id']}:{source['content_hash']}".encode()).hexdigest()
+        new_id = conn.execute(text("""INSERT INTO games
+            (slug,title,game_type,event_id,red_player_id,black_player_id,red_player_raw,black_player_raw,
+             round_name,played_year,played_date_text,result,opening_id,initial_fen,mainline_moves,moves_data,
+             total_main_moves,has_variations,has_comments,source_type,source_ref,content_hash,hygiene_status)
+            VALUES(:slug,:title,'ky_pho',:event_id,:red_player_id,:black_player_id,:red_player_raw,:black_player_raw,
+             :round_name,:played_year,:played_date_text,:result,:opening_id,:initial_fen,:mainline_moves,:moves_data,
+             :total_main_moves,:has_variations,:has_comments,'dhtmlxq_json',:source_ref,:content_hash,'unchecked')
+            RETURNING id"""), {
+                "slug": allocate_public_slug(conn), "title": title, "event_id": source["event_id"],
+                "red_player_id": source["red_player_id"], "black_player_id": source["black_player_id"],
+                "red_player_raw": source["red_player_raw"], "black_player_raw": source["black_player_raw"],
+                "round_name": source["round_name"], "played_year": source["played_year"],
+                "played_date_text": source["played_date_text"], "result": source["result"],
+                "opening_id": source["opening_id"], "initial_fen": source["initial_fen"],
+                "mainline_moves": source["mainline_moves"], "moves_data": json.dumps(source["moves_data"], ensure_ascii=False),
+                "total_main_moves": source["total_main_moves"], "has_variations": source["has_variations"],
+                "has_comments": source["has_comments"], "source_ref": f"promoted:{source['slug']}",
+                "content_hash": digest,
+            }).scalar_one()
+        new_slug = conn.execute(text("SELECT slug FROM games WHERE id=:id"), {"id": new_id}).scalar_one()
+        order = int(conn.execute(text("SELECT COALESCE(MAX(sort_order),0)+1 FROM chapter_games WHERE chapter_id=:id"),
+                                    {"id": chapter["id"]}).scalar_one())
+        conn.execute(text("INSERT INTO chapter_games(chapter_id,game_id,sort_order) VALUES(:chapter,:game,:sort)"),
+                        {"chapter": chapter["id"], "game": new_id, "sort": order})
+    return {"promoted": True, "game_id": int(new_id), "slug": new_slug}

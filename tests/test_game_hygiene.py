@@ -1,0 +1,45 @@
+import unittest
+from unittest.mock import patch
+
+from sqlalchemy import create_engine, text
+
+from backend.importers.game_hygiene import is_ignored_source, scan_move_data
+from backend.crawlers.xq01_crawler import Xq01Crawler
+
+STANDARD_BINIT = "8979695949392919097717866646260600102030405060708012720323436383"
+
+
+class GameHygieneTests(unittest.TestCase):
+    def test_empty_and_short_games_are_flagged(self):
+        self.assertIn("empty_or_short", {item["code"] for item in scan_move_data(STANDARD_BINIT, "")})
+        issues = scan_move_data(STANDARD_BINIT, "7747")
+        self.assertIn("empty_or_short", {item["code"] for item in issues})
+        self.assertNotIn("invalid_moves", {item["code"] for item in issues})
+
+    def test_invalid_coordinate_move_is_reported_at_first_ply(self):
+        issues = scan_move_data(STANDARD_BINIT, "9947" + "7747")
+        invalid = next(item for item in issues if item["code"] == "invalid_moves")
+        self.assertEqual(invalid["ply"], 1)
+
+    def test_crawler_blacklist_lookup_uses_source_game_id(self):
+        engine = create_engine("sqlite://")
+        with engine.begin() as conn:
+            conn.execute(text("CREATE TABLE ignored_01xq_games (source_game_id INTEGER PRIMARY KEY)"))
+            conn.execute(text("INSERT INTO ignored_01xq_games(source_game_id) VALUES (812345)"))
+            self.assertTrue(is_ignored_source(conn, "812345"))
+            self.assertFalse(is_ignored_source(conn, "812346"))
+
+    def test_crawler_skips_blacklisted_id_before_fetching(self):
+        engine = create_engine("sqlite://")
+        with engine.begin() as conn:
+            conn.execute(text("CREATE TABLE ignored_01xq_games (source_game_id INTEGER PRIMARY KEY)"))
+            conn.execute(text("INSERT INTO ignored_01xq_games(source_game_id) VALUES (812345)"))
+        crawler = Xq01Crawler(engine, 0, 0, force=True)
+        with patch.object(crawler, "fetch_game", side_effect=AssertionError("blacklisted source must not be fetched")):
+            self.assertEqual(crawler.ingest(812345), "ignored")
+        self.assertEqual(crawler.scanned, 1)
+        self.assertEqual(crawler.skipped_existing, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

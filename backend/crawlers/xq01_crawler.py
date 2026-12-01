@@ -24,6 +24,7 @@ from sqlalchemy.engine import Engine
 
 from backend.db import apply_schema, get_engine
 from backend.importers.xq01_converter import convert_pending, sample_converted, usable_analysis
+from backend.importers.game_hygiene import is_ignored_source
 
 API_URL = "https://www.01xq.com/asp/api.asp"
 SEARCH_URL = "https://www.01xq.com/search.asp"
@@ -279,10 +280,21 @@ class Xq01Crawler:
             ).scalar()
         return found is not None
 
+    def is_ignored(self, source_id: int | str) -> bool:
+        with self.engine.connect() as conn:
+            return is_ignored_source(conn, source_id)
+
     def store(self, game: dict[str, Any], analysis: dict[str, Any] | None) -> None:
         source_id = int(game["nId"])
         analysis = usable_analysis(analysis)
         with self.engine.begin() as conn:
+            if conn.execute(
+                text("SELECT 1 FROM ignored_01xq_games WHERE source_game_id=:source_id FOR SHARE"),
+                {"source_id": source_id},
+            ).first():
+                self.skipped_existing += 1
+                print(f"skip {source_id}: blacklisted by administrator", flush=True)
+                return
             conn.execute(
                 text(
                     """
@@ -341,6 +353,9 @@ class Xq01Crawler:
         if self.stop:
             return "stopped"
         self.scanned += 1
+        if self.is_ignored(source_id):
+            self.skipped_existing += 1
+            return "ignored"
         if not already_checked and (dedupe_always or not self.force) and self.already_stored(source_id):
             self.skipped_existing += 1
             return "exists"
@@ -351,6 +366,9 @@ class Xq01Crawler:
             self.skipped_missing += 1
             return "missing"
         actual_id = int(game["nId"])
+        if actual_id != int(source_id) and self.is_ignored(actual_id):
+            self.skipped_existing += 1
+            return "ignored"
         if actual_id != source_id and (dedupe_always or not self.force) and self.already_stored(actual_id):
             self.skipped_existing += 1
             return "exists"

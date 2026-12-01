@@ -24,6 +24,7 @@ from sqlalchemy.engine import Connection, Engine
 
 from backend.db import apply_schema, get_engine
 from backend.importers.event_translator import translate_event
+from backend.importers.game_hygiene import is_ignored_source
 from backend.importers.opening_translator import translate_opening
 from backend.importers.player_translator import translate
 
@@ -438,6 +439,8 @@ def allocate_public_slug(conn: Connection, table: str = "games") -> str:
 
 
 def _write_game(conn: Connection, record: dict[str, Any]) -> None:
+    if is_ignored_source(conn, record["source_id"]):
+        return
     red_id = upsert_player(conn, record["red_name"])
     black_id = upsert_player(conn, record["black_name"])
     event_id = upsert_event(conn, record["event_name"], record["year"])
@@ -534,19 +537,32 @@ def _write_game(conn: Connection, record: dict[str, Any]) -> None:
 
 def convert_pending(engine: Engine, reconvert: bool = False) -> dict[str, int]:
     """Convert pending staging rows. One failure does not stop the batch."""
-    status_filter = "" if reconvert else "WHERE convert_status = 'pending'"
+    status_filter = "WHERE convert_status = 'pending'" if not reconvert else "WHERE TRUE"
     with engine.connect() as conn:
         rows = conn.execute(
-            text(f"SELECT source_id, game_json, analysis_json FROM raw_01xq_games {status_filter} ORDER BY source_id")
+            text(f"""SELECT source_id, game_json, analysis_json FROM raw_01xq_games r
+                {status_filter} AND NOT EXISTS (
+                    SELECT 1 FROM ignored_01xq_games ignored WHERE ignored.source_game_id=r.source_id
+                ) ORDER BY source_id""")
         ).mappings().all()
     converted = 0
     failed = 0
     with_analysis = 0
+    ignored = 0
     for row in rows:
         source_id = int(row["source_id"])
         try:
             record = _game_record(dict(row))
             with engine.begin() as conn:
+                is_ignored = is_ignored_source(conn, source_id)
+                if is_ignored:
+                    conn.execute(
+                        text("""UPDATE raw_01xq_games SET convert_status='skipped',convert_error='Blacklisted by administrator'
+                                WHERE source_id=:source_id"""),
+                        {"source_id": source_id},
+                    )
+                    ignored += 1
+                    continue
                 _write_game(conn, record)
                 conn.execute(
                     text(
@@ -576,7 +592,7 @@ def convert_pending(engine: Engine, reconvert: bool = False) -> dict[str, int]:
                     {"source_id": source_id, "error": message},
                 )
             print(f"convert failed {source_id}: {message}", flush=True)
-    return {"converted": converted, "failed": failed, "with_analysis": with_analysis, "seen": len(rows)}
+    return {"converted": converted, "failed": failed, "with_analysis": with_analysis, "ignored": ignored, "seen": len(rows)}
 
 
 def sample_converted(engine: Engine, start_id: int | None = None, end_id: int | None = None) -> dict[str, Any] | None:
