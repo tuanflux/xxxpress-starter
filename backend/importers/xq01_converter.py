@@ -36,12 +36,28 @@ _SLUG_ALPHABET = string.ascii_lowercase + string.digits
 
 RESULT_BY_CODE = {2: "red_win", 1: "draw", 0: "black_win"}
 RESULT_BY_TITLE = {"先胜": "red_win", "先勝": "red_win", "先和": "draw", "先负": "black_win", "先負": "black_win"}
+CINIT_PIECES = {
+    "r": ("black", "車"), "n": ("black", "馬"), "b": ("black", "象"),
+    "a": ("black", "士"), "k": ("black", "將"), "c": ("black", "炮"), "p": ("black", "卒"),
+    "R": ("red", "車"), "N": ("red", "馬"), "B": ("red", "相"),
+    "A": ("red", "仕"), "K": ("red", "帥"), "C": ("red", "炮"), "P": ("red", "兵"),
+}
+STANDARD_PIECE_SLOTS = [
+    ("red", "車"), ("red", "馬"), ("red", "相"), ("red", "仕"), ("red", "帥"),
+    ("red", "仕"), ("red", "相"), ("red", "馬"), ("red", "車"),
+    ("red", "炮"), ("red", "炮"),
+    ("red", "兵"), ("red", "兵"), ("red", "兵"), ("red", "兵"), ("red", "兵"),
+    ("black", "車"), ("black", "馬"), ("black", "象"), ("black", "士"), ("black", "將"),
+    ("black", "士"), ("black", "象"), ("black", "馬"), ("black", "車"),
+    ("black", "炮"), ("black", "炮"),
+    ("black", "卒"), ("black", "卒"), ("black", "卒"), ("black", "卒"), ("black", "卒"),
+]
 
 
 def flip_movelist(contents: str) -> str:
     """Convert an 01xq Contents string into a DhtmlXQ movelist."""
-    digits = re.sub(r"\D", "", contents or "")
-    if not digits or len(digits) % 4 != 0:
+    digits = str(contents or "").strip()
+    if not digits or not digits.isdigit() or len(digits) % 4 != 0:
         raise ValueError("Contents is not a sequence of 4-digit moves")
     parts: list[str] = []
     for index in range(0, len(digits), 4):
@@ -53,10 +69,29 @@ def flip_movelist(contents: str) -> str:
 
 
 def initial_binit(c_init: str) -> str:
-    """Map cInit onto a 64-digit DhtmlXQ binit. Empty means the standard array."""
+    """Map 01xq's empty, coordinate, or 90-square setup to DhtmlXQ binit."""
     raw = re.sub(r"\s+", "", c_init or "")
     if not raw:
         return STANDARD_BINIT
+    if len(raw) == 90 and all(char in "rnbakcpRNBAKCP*" for char in raw):
+        squares: dict[tuple[str, str], list[tuple[int, int]]] = {}
+        for index, code in enumerate(raw):
+            if code == "*":
+                continue
+            color, piece = CINIT_PIECES[code]
+            squares.setdefault((color, piece), []).append((index % 9, index // 9))
+        positions: list[tuple[int, int] | None] = [None] * len(STANDARD_PIECE_SLOTS)
+        available: dict[tuple[str, str], list[int]] = {}
+        for slot_index, slot in enumerate(STANDARD_PIECE_SLOTS):
+            available.setdefault(slot, []).append(slot_index)
+        for piece, locations in squares.items():
+            slots = available.get(piece, [])
+            if len(locations) > len(slots):
+                raise ValueError(f"cInit contains too many {piece[1]} pieces")
+            locations.sort(key=lambda square: square[0], reverse=piece[0] == "red")
+            for slot, location in zip(slots, locations):
+                positions[slot] = location
+        return "".join("99" if position is None else f"{position[0]}{position[1]}" for position in positions)
     if len(raw) == 64 and raw.isdigit():
         flipped: list[str] = []
         for index in range(0, 64, 2):
@@ -67,7 +102,7 @@ def initial_binit(c_init: str) -> str:
                 y = 9 - y
             flipped.append(f"{x}{y}")
         return "".join(flipped)
-    raise ValueError("cInit is neither empty nor a 64-digit coordinate string")
+    raise ValueError("cInit is neither empty, a 64-digit coordinate string, nor a valid 90-square board")
 
 
 def red_scores(scores: list[Any]) -> list[float | int]:
