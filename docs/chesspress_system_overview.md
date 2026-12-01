@@ -11,7 +11,7 @@ Phần lớn các công cụ cờ tướng hiện nay rơi vào một trong hai 
 **ChessPress** giải quyết trọn vẹn khoảng trống giữa hai thế giới đó thông qua 3 trụ cột giá trị:
 
 * **Tách bạch hoàn toàn 2 dòng dữ liệu (Domain Separation):**
-  * **Kho Ván Đấu (Tournament Archive):** Tự động hút hàng chục nghìn ván đấu đỉnh cao từ `01xq.com`, tự động dịch tên kỳ thủ/giải đấu/khai cuộc sang tiếng Việt chuẩn, lọc rác, gộp thực thể trùng lặp và chặn ván lỗi.
+  * **Kho Ván Đấu (Tournament Archive):** Crawler `01xq.com` hỗ trợ thu thập theo nhiều chế độ; dữ liệu được chuẩn hóa tên kỳ thủ/giải đấu/khai cuộc, kiểm tra vệ sinh và hỗ trợ xử lý thực thể trùng lặp.
   * **Thư Viện Kỳ Phổ (Curated Books & Study):** Tổ chức kiến thức cờ bài bản theo cây phân cấp **Danh mục → Sách → Chương → Ván cờ** (Khai cuộc, Trung cuộc, Tàn cuộc) để người học tra cứu như một bộ giáo trình sống.
 * **Trải nghiệm "Đọc cờ chuẩn Việt" (Mobile-First & SGK):** Toàn bộ nước đi được chuẩn hóa sang **ký hiệu Sách Giáo Khoa tiếng Việt** (`.` tiến, `/` thoái, `-` bình), hỗ trợ xem nhánh phụ rẽ trực tiếp và lời bình chú rõ ràng trên cả điện thoại lẫn máy tính.
 * **Quy trình vận hành chuẩn CMS (WordPress Mindset):** Người biên tập không cần đụng vào code hay câu lệnh SQL để xuất bản một cuốn sách cờ mới, ẩn/hiện nháp, kéo thả sắp xếp chương, hay mở một ván đấu lên bình chú và thẩm định lại bằng engine.
@@ -23,13 +23,13 @@ Phần lớn các công cụ cờ tướng hiện nay rơi vào một trong hai 
 ```mermaid
 flowchart LR
     subgraph INGEST["1. Thu thập & Nạp dữ liệu"]
-        CRAWLER["01xq Crawler Worker<br/>(Docker độc lập)"]
-        IMPORTER["PGN / CBL / CCW<br/>& DhtmlXQ Importers"]
+        CRAWLER["01xq Crawler<br/>(backend process)"]
+        IMPORTER["PGN Import<br/>& DhtmlXQ move data"]
     end
 
     subgraph CORE["2. Lõi Backend & Engine"]
-        API["FastAPI Modular API<br/>(57 operations)"]
-        DB[("PostgreSQL<br/>(12 bảng, 39 index)")]
+        API["FastAPI"]
+        DB[("PostgreSQL")]
         PIKA["Pikafish UCI Engine<br/>(Linux Binary)"]
     end
 
@@ -39,7 +39,7 @@ flowchart LR
         EDITOR["CCBridge Board Editor<br/>(/admin/editor: Cây biến, FEN, Eval)"]
     end
 
-    CRAWLER --> DB
+    CRAWLER --> API
     IMPORTER --> API
     API <--> DB
     API <--> PIKA
@@ -56,10 +56,12 @@ Hệ thống được thiết kế theo hướng **tách module rõ ràng**, tr�
 
 | Phân hệ | Thành phần chính | Chức năng & Đặc điểm nổi bật |
 | :--- | :--- | :--- |
-| **Thu thập & Nạp dữ liệu** | `xq01_crawler.py` (hỗ trợ tách Docker Worker riêng), `ccbridge_pgn_parser.py`, `pgn_book_importer.py`, `dhtmlxq_*` | Chạy đa chế độ (`backfill` ván cũ, `sync-new` ván mới, `by-players`), đọc trực tiếp định dạng PGN/CBL/CCW/DhtmlXQ, tự dịch tên kỳ thủ/giải đấu/khai cuộc và lưu checkpoint chống mất tiến độ. |
-| **Lõi Backend & Dữ liệu** | **FastAPI** (57 API operations tách router) + **PostgreSQL** (12 bảng, 39 index) | Lưu trữ có cấu trúc (`games`, `categories`, `books`, `chapters`, `chapter_games`, `players`, `events`, `openings`, `raw_01xq_games`, `ignored_01xq_games`, `crawler_state`, `pgn_import_logs`), chống trùng lặp bằng `content_hash` và hỗ trợ xóa mềm (soft delete). |
+| **Thu thập & Nạp dữ liệu** | `xq01_crawler.py`, `ccbridge_pgn_parser.py`, `pgn_book_importer.py`, `dhtmlxq_*` | Crawler chạy trong backend process và hỗ trợ các chế độ `backfill`, `sync-new`, `by-players`; Admin upload PGN, parser bảo toàn nhánh/bình chú và dữ liệu DhtmlXQ được dùng trong Viewer. Không có crawler container riêng hoặc luồng upload CBL/CCW trong cấu hình/route hiện tại. |
+| **Lõi Backend & Dữ liệu** | **FastAPI** + **PostgreSQL** | Schema có các miền kho ván đấu, thư viện sách, entity và staging crawler; `content_hash` hỗ trợ chống trùng lặp, còn xóa mềm được dùng trong các luồng quản trị có hỗ trợ. |
 | **Engine Thẩm định** | **Pikafish UCI (Linux Binary)** + `backend/services/pikafish_engine.py` | Chạy nội bộ qua tiến trình giữ sống kèm khóa tuần tự (`asyncio.Lock`), chuẩn hóa điểm ưu thế về góc nhìn quân Đỏ (`+` Đỏ ưu, `-` Đen ưu), xuất top biến gợi ý bằng ký hiệu SGK. |
-| **Giao diện Người dùng** | **Public Web App** (`board-renderer.js`, `app.js`, `shell.js`) | Hiển thị bàn cờ sắc nét, duyệt cây kỳ phổ, tra cứu theo kỳ thủ/giải đấu/khai cuộc, xem biến phụ và bình chú mượt mà trên mọi màn hình. |
+| **Giao diện Người dùng** | **Public Web App** (`board-renderer.js`, `app.js`, `shell.js`) | Viewer Book/Match có bố cục Desktop ba cột dùng chung kích thước bàn cờ; mục lục sách mở bằng overlay drawer, Book Desktop có thanh progress theo số nước của nhánh đang xem. Viewer hỗ trợ nhánh/bình chú; đồ thị đánh giá tự scale theo biên độ điểm thực tế trong giới hạn hiển thị ±400. Metadata ván Match liên kết tới danh sách cùng giải và vòng, hoặc cùng ngày khi thiếu vòng. |
+
+Compose hiện khai báo hai service `backend` và `postgres`; backend phục vụ HTTP ở cổng 8787 và mount Pikafish chỉ đọc. Crawler chạy trong backend, không phải service/container riêng. Tại lần xác minh cập nhật này, nhánh làm việc là `public/match-viewer`; các service Compose đang chạy và PostgreSQL báo healthy. Đây là trạng thái môi trường được kiểm tra ngày 2026-12-02, không phải cam kết trạng thái production.
 
 ---
 

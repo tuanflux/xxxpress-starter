@@ -650,6 +650,8 @@ def _match_filters(
     player: str = "",
     opening_category: str = "",
     opening_sub_category: str = "",
+    round_name: str = "",
+    round_date: str = "",
 ) -> tuple[str, dict[str, Any]]:
     clauses = ["g.game_type = 'thuc_chien'"]
     params: dict[str, Any] = {}
@@ -704,6 +706,26 @@ def _match_filters(
     if event_slug:
         clauses.append("e.slug = :event_slug")
         params["event_slug"] = event_slug if _PUBLIC_SLUG.fullmatch(event_slug) else ""
+    round_prefix = round_name.strip()
+    if (round_prefix or round_date.strip()) and not _PUBLIC_SLUG.fullmatch(event_slug):
+        clauses.append("1 = 0")
+    if round_prefix:
+        round_number = re.match(r"^Vòng\s*(\d+)(?:\s|$)", round_prefix, re.IGNORECASE)
+        stored_prefix = f"{int(round_number.group(1))}轮" if round_number else round_prefix
+        clauses.append(
+            """
+            (
+                left(COALESCE(g.round_name, ''), length(:round_stored_prefix)) = :round_stored_prefix
+                OR left(lower(COALESCE(g.round_name, '')), length(:round_display_prefix))
+                    = lower(:round_display_prefix)
+            )
+            """
+        )
+        params["round_stored_prefix"] = stored_prefix
+        params["round_display_prefix"] = round_prefix
+    elif round_date.strip():
+        clauses.append("g.played_date_text = :round_date")
+        params["round_date"] = round_date.strip()
     player_slug = player.strip()
     if player_slug:
         clauses.append("(rp.slug = :player_slug OR bp.slug = :player_slug)")
@@ -722,12 +744,14 @@ def list_matches(
     player: str = "",
     opening_category: str = "",
     opening_sub_category: str = "",
+    round: str = "",
+    date: str = "",
     sort: str = "newest",
 ) -> dict[str, Any]:
     """Paginated practical games. Move trees and AI payloads stay out of the list."""
     order = _MATCH_SORTS.get(sort, _MATCH_SORTS["newest"])
     where, params = _match_filters(
-        q, result, ecco, event, player, opening_category, opening_sub_category
+        q, result, ecco, event, player, opening_category, opening_sub_category, round, date
     )
     page_params = {**params, "limit": limit, "offset": (page - 1) * limit}
     with get_engine().connect() as conn:

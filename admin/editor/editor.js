@@ -1,4 +1,4 @@
-import "/js/board-renderer.js";
+import "/js/board-renderer.js?v=3";
 import {
   addMove, createTree, deleteBranch, indexTree, listNags, moveNumberLabel, pathToNode,
   promoteMove, renderTree,

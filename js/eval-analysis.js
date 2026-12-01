@@ -6,26 +6,56 @@
   const CHART_PAD_X = 28;
   const CHART_PAD_Y = 16;
 
-  function chartPoint(index, total, score) {
-    const clamped = Math.max(-400, Math.min(400, score));
+  function clampChartScore(value) {
+    const score = Number(value);
+    if (!Number.isFinite(score)) return 0;
+    return Math.max(-400, Math.min(400, score));
+  }
+
+  function chartScale(scores) {
+    const clampedScores = scores.map(clampChartScore);
+    const maxAbs = clampedScores.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+    if (maxAbs <= 0) return 20;
+
+    const raw = maxAbs * 1.2;
+    if (raw <= 100) return Math.max(20, Math.ceil(raw / 10) * 10);
+    if (raw <= 250) return Math.ceil(raw / 25) * 25;
+    return Math.min(400, Math.ceil(raw / 50) * 50);
+  }
+
+  function chartPoint(index, total, score, scale, height = CHART_H, paddingY = CHART_PAD_Y) {
+    const clamped = Math.max(-scale, Math.min(scale, score));
     const x = CHART_PAD_X + (index / Math.max(total, 1)) * (CHART_W - CHART_PAD_X * 2);
-    const y = CHART_PAD_Y + (1 - (clamped + 400) / 800) * (CHART_H - CHART_PAD_Y * 2);
+    const y = paddingY + (1 - (clamped + scale) / (scale * 2)) * (height - paddingY * 2);
     return { x, y };
   }
 
   function renderChart(container, scores, selectedPly) {
     if (!container || !Array.isArray(scores) || !scores.length) return;
-    const series = [0, ...scores.map((value) => Number(value) || 0)];
+    const compact = container.classList.contains("ai-sparkline");
+    const height = compact ? 42 : CHART_H;
+    const paddingY = compact ? 4 : CHART_PAD_Y;
+    const scale = chartScale(scores);
+    const series = [0, ...scores.map(clampChartScore)];
     const last = series.length - 1;
     const cursor = Math.max(0, Math.min(last, Number(selectedPly) || 0));
-    const points = series.map((score, index) => chartPoint(index, last, score));
+    const points = series.map((score, index) => chartPoint(index, last, score, scale, height, paddingY));
     const line = points.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ");
-    const zero = chartPoint(0, last, 0).y;
-    const mark = chartPoint(cursor, last, series[cursor] || 0);
-    const horizontalLevels = [400, 200, 0, -200, -400];
+    const zero = chartPoint(0, last, 0, scale, height, paddingY).y;
+    const mark = chartPoint(cursor, last, series[cursor] || 0, scale, height, paddingY);
+    if (compact) {
+      container.innerHTML = `<svg viewBox="0 0 ${CHART_W} ${height}" preserveAspectRatio="none" data-score-count="${scores.length}" data-scale="${scale}" role="img" aria-label="Đồ thị ưu thế">
+        <line x1="${CHART_PAD_X}" y1="${zero}" x2="${CHART_W - CHART_PAD_X}" y2="${zero}" class="eval-grid-zero"/>
+        <polyline class="eval-curve" points="${line}"/>
+        <line x1="${mark.x}" y1="2" x2="${mark.x}" y2="${height - 2}" class="eval-cursor"/>
+        <circle cx="${mark.x}" cy="${mark.y}" r="3" class="eval-current-point"/>
+      </svg>`;
+      return;
+    }
+    const horizontalLevels = [scale, scale / 2, 0, -scale / 2, -scale];
     const verticalSteps = 5;
     const gridLines = horizontalLevels.map((score) => {
-      const y = chartPoint(0, last, score).y;
+      const y = chartPoint(0, last, score, scale).y;
       const isZero = score === 0;
       return `<line x1="${CHART_PAD_X}" y1="${y}" x2="${CHART_W - CHART_PAD_X}" y2="${y}" class="${isZero ? "eval-grid-zero" : "eval-grid-line"}"/>`;
     }).join("");
@@ -34,15 +64,19 @@
       return `<line x1="${x}" y1="${CHART_PAD_Y}" x2="${x}" y2="${CHART_H - CHART_PAD_Y}" class="eval-grid-line"/>`;
     }).join("");
     container.innerHTML = `
-      <svg viewBox="0 0 ${CHART_W} ${CHART_H}" preserveAspectRatio="none" role="img">
+      <div class="eval-chart-stage">
+        <svg viewBox="0 0 ${CHART_W} ${CHART_H}" preserveAspectRatio="none" data-score-count="${scores.length}" data-scale="${scale}" role="img">
         <g aria-hidden="true">${verticalGrid}${gridLines}</g>
         <polyline class="eval-curve" points="${line}"/>
         <line x1="${mark.x}" y1="${CHART_PAD_Y}" x2="${mark.x}" y2="${CHART_H - CHART_PAD_Y}" class="eval-cursor"/>
         <circle cx="${mark.x}" cy="${mark.y}" r="3.5" class="eval-current-point"/>
-        <text x="2" y="${CHART_PAD_Y + 4}" class="eval-axis-label">+400</text>
-        <text x="8" y="${zero + 3}" class="eval-axis-label">0</text>
-        <text x="2" y="${CHART_H - 4}" class="eval-axis-label">-400</text>
-      </svg>`;
+        </svg>
+        <div class="eval-axis-labels" aria-hidden="true">
+          <span class="eval-axis-label eval-axis-top">${formatEval(scale)}</span>
+          <span class="eval-axis-label eval-axis-middle">0</span>
+          <span class="eval-axis-label eval-axis-bottom">${formatEval(-scale)}</span>
+        </div>
+      </div>`;
   }
 
   function plyFromChartEvent(container, event, scoreCount) {
@@ -50,7 +84,7 @@
     if (!svg || !scoreCount) return null;
     const rect = svg.getBoundingClientRect();
     if (!rect.width) return null;
-    const x = ((event.clientX - rect.left) / rect.width) * CHART_W;
+    const x = Math.max(0, Math.min(CHART_W, ((event.clientX - rect.left) / rect.width) * CHART_W));
     const span = CHART_W - CHART_PAD_X * 2;
     const ratio = (x - CHART_PAD_X) / span;
     return Math.max(0, Math.min(scoreCount, Math.round(ratio * scoreCount)));
@@ -63,8 +97,57 @@
   }
 
   function phaseCell(value) {
-    if (value === null || value === undefined || value === "" || Number(value) === 0) return "—";
-    return escapeHtml(String(value));
+    if (value === null || value === undefined || value === "") return "—";
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? escapeHtml(String(value)) : "—";
+  }
+
+  function summarizeScores(redScores) {
+    const phases = { o: { r: [], b: [] }, m: { r: [], b: [] }, e: { r: [], b: [] } };
+    const clean = [];
+    let previous = 0;
+    let lastSign = 0;
+    let leadChanges = 0;
+    for (let index = 0; index < redScores.length; index++) {
+      const rawScore = redScores[index];
+      if (rawScore === null || rawScore === undefined || rawScore === "") continue;
+      const score = Number(rawScore);
+      if (!Number.isFinite(score)) continue;
+      const bounded = Math.max(-1000, Math.min(1000, score));
+      const ply = index + 1;
+      const loss = Math.max(0, ply % 2 ? previous - bounded : bounded - previous);
+      const accuracy = 10 * Math.exp(-2.5 * Math.min(loss, 1000) / 1000);
+      const phase = ply <= 20 ? "o" : ply <= 60 ? "m" : "e";
+      const side = ply % 2 ? "r" : "b";
+      phases[phase][side].push(accuracy);
+      clean.push(bounded);
+      previous = bounded;
+      const sign = Math.sign(bounded);
+      if (sign) {
+        if (lastSign && sign !== lastSign) leadChanges++;
+        lastSign = sign;
+      }
+    }
+    const average = (values) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+    const score = {};
+    const allMoves = { r: [], b: [] };
+    for (const [phase, sides] of Object.entries(phases)) {
+      for (const [side, values] of Object.entries(sides)) {
+        score[`${side}_${phase}`] = average(values).toFixed(1);
+        allMoves[side].push(...values);
+      }
+    }
+    for (const [side, values] of Object.entries(allMoves)) score[`${side}_t`] = average(values).toFixed(1);
+    const swings = clean.map((value, index) => Math.abs(value - (index ? clean[index - 1] : 0)));
+    const mean = average(swings);
+    const variance = swings.length > 1
+      ? average(swings.map((value) => (value - mean) ** 2))
+      : 0;
+    return {
+      score,
+      excitement: Math.min(12, mean / 25 + 10 * leadChanges / Math.max(swings.length, 1)),
+      volatility: mean + Math.sqrt(variance),
+    };
   }
 
   function formatEval(score) {
@@ -74,7 +157,15 @@
 
   function renderScoreTable(container, analysis, excitement, volatility) {
     if (!container) return;
-    const score = analysis?.score && typeof analysis.score === "object" ? analysis.score : {};
+    const nested = analysis?.pikafish?.score && typeof analysis.pikafish.score === "object"
+      ? analysis.pikafish.score
+      : {};
+    const calculated = Array.isArray(analysis?.red_scores) && analysis.red_scores.length
+      ? summarizeScores(analysis.red_scores)
+      : { score: {}, excitement: null, volatility: null };
+    const score = { ...calculated.score, ...nested, ...(analysis?.score || {}) };
+    const resolvedExcitement = excitement ?? analysis?.excitement ?? calculated.excitement;
+    const resolvedVolatility = volatility ?? analysis?.volatility ?? calculated.volatility;
     const rows = [
       ["Khai cuộc", score.r_o, score.b_o],
       ["Trung cuộc", score.r_m, score.b_m],
@@ -86,8 +177,8 @@
       <thead><tr><th></th><th class="red">Đỏ</th><th class="black">Đen</th></tr></thead>
       <tbody>
         ${rows.map(([label, red, black]) => `<tr><td>${label}</td><td class="score-value red">${phaseCell(red)}</td><td class="score-value black">${phaseCell(black)}</td></tr>`).join("")}
-        <tr><td>Độ kịch tính</td><td colspan="2" class="score-value score-metric-value">${excitement == null ? "—" : Number(excitement).toFixed(2)}</td></tr>
-        <tr><td>Biến động</td><td colspan="2" class="score-value score-metric-value">${volatility == null ? "—" : Number(volatility).toFixed(0)}</td></tr>
+        <tr><td>Độ kịch tính</td><td colspan="2" class="score-value score-metric-value">${resolvedExcitement != null && Number.isFinite(Number(resolvedExcitement)) ? Number(resolvedExcitement).toFixed(2) : "—"}</td></tr>
+        <tr><td>Biến động</td><td colspan="2" class="score-value score-metric-value">${resolvedVolatility != null && Number.isFinite(Number(resolvedVolatility)) ? Number(resolvedVolatility).toFixed(0) : "—"}</td></tr>
       </tbody>`;
   }
 

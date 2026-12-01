@@ -68,6 +68,9 @@
     matchEcco: document.getElementById("matchEcco"),
     matchEccoLabel: document.getElementById("matchEccoLabel"),
     matchEccoClear: document.getElementById("matchEccoClear"),
+    matchRound: document.getElementById("matchRound"),
+    matchRoundLabel: document.getElementById("matchRoundLabel"),
+    matchRoundClear: document.getElementById("matchRoundClear"),
     chapterList: document.getElementById("chapterList"),
     libraryTree: document.getElementById("libraryTree"),
     librarySidebarToggle: document.getElementById("librarySidebarToggle"),
@@ -90,7 +93,9 @@
   let currentGameSlug = "";
   let libraryTreeError = "";
   let loadToken = 0;
-  const matchState = { page: 1, q: "", result: "", sort: "newest", ecco: "", total: 0, limit: 20 };
+  const matchState = {
+    page: 1, q: "", result: "", sort: "newest", ecco: "", event: "", round: "", date: "", total: 0, limit: 20,
+  };
   const eventState = { page: 1, q: "", sort: "newest", total: 0, limit: 20 };
   const playerState = { page: 1, q: "", sort: "games_count", total: 0, limit: 20 };
   const scopeState = { page: 1, total: 0, limit: 20, slug: "", kind: "" };
@@ -149,7 +154,9 @@
 
   function parseHash() {
     const raw = (location.hash || "#/ky-pho").replace(/^#/, "");
-    const parts = raw.split("/").filter(Boolean);
+    const [path, query = ""] = raw.split("?", 2);
+    const parts = path.split("/").filter(Boolean);
+    const filters = new URLSearchParams(query);
     let page = 1;
     const marker = parts.indexOf("trang");
     if (marker >= 0) {
@@ -162,6 +169,9 @@
       chapter: parts[2] || "",
       page,
       tail: parts.slice(3),
+      event: filters.get("event") || "",
+      round: filters.get("round") || "",
+      date: filters.get("date") || "",
     };
   }
 
@@ -800,6 +810,9 @@
     });
     if (matchState.q) params.set("q", matchState.q);
     if (matchState.result) params.set("result", matchState.result);
+    if (/^[a-z0-9]{8}$/.test(matchState.event)) params.set("event", matchState.event);
+    if (matchState.round) params.set("round", matchState.round);
+    else if (matchState.date) params.set("date", matchState.date);
     if (openingMode) {
       params.set("opening_category", openingState.category);
       if (openingState.subCategory) params.set("opening_sub_category", openingState.subCategory);
@@ -840,6 +853,14 @@
       if (els.matchEccoLabel) {
         const label = openingLabel(sample && sample.opening) || matchState.ecco;
         els.matchEccoLabel.textContent = matchState.ecco ? `Đang lọc khai cuộc: ${label}` : "";
+      }
+    }
+    if (els.matchRound) {
+      els.matchRound.hidden = !matchState.event || (!matchState.round && !matchState.date);
+      if (els.matchRoundLabel) {
+        els.matchRoundLabel.textContent = matchState.round
+          ? `Đang lọc các ván cùng vòng: ${matchState.round}`
+          : `Đang lọc các ván cùng ngày: ${matchState.date}`;
       }
     }
   }
@@ -1050,8 +1071,13 @@
   }
 
   async function route() {
-    const { section, book, chapter, page, tail } = parseHash();
+    const { section, book, chapter, page, tail, event, round, date } = parseHash();
     closeDrawer();
+    if (section === "van-co" && !/^[a-z0-9]{8}$/.test(book)) {
+      matchState.event = event;
+      matchState.round = round;
+      matchState.date = date;
+    }
     if (section !== "khai-cuoc") {
       openingState.category = "";
       openingState.categorySlug = "";
@@ -1176,7 +1202,25 @@
       expand.setAttribute("aria-expanded", open ? "true" : "false");
       return;
     }
-    if (ev.target.closest("a")) closeDrawer();
+    const link = ev.target.closest("a");
+    if (link) {
+      const submenu = link.closest(".nav-sub");
+      if (submenu) {
+        const dropdown = submenu.parentElement.closest(".nav-item");
+        dropdown?.classList.add("nav-dropdown-dismissed");
+        dropdown?.classList.remove("is-open");
+        dropdown?.querySelectorAll(".is-open").forEach((item) => item.classList.remove("is-open"));
+        dropdown?.querySelectorAll(".nav-expand").forEach((button) => button.setAttribute("aria-expanded", "false"));
+        document.activeElement?.blur();
+      }
+      closeDrawer();
+    }
+  });
+  els.nav?.addEventListener("pointerout", (ev) => {
+    const dropdown = ev.target.closest(".nav-item.nav-dropdown-dismissed");
+    if (dropdown && !dropdown.contains(ev.relatedTarget)) {
+      dropdown.classList.remove("nav-dropdown-dismissed");
+    }
   });
 
   els.matchSearch?.addEventListener("input", () => {
@@ -1286,6 +1330,13 @@
     matchState.page = 1;
     location.hash = "#/van-co";
   });
+  els.matchRoundClear?.addEventListener("click", () => {
+    matchState.event = "";
+    matchState.round = "";
+    matchState.date = "";
+    matchState.page = 1;
+    syncMatchHash();
+  });
   function openingRouteBase() {
     const parts = ["#/khai-cuoc", openingState.categorySlug];
     if (openingState.subCategorySlug) parts.push(openingState.subCategorySlug);
@@ -1304,18 +1355,25 @@
       return;
     }
     if (here.section !== "van-co" || /^[a-z0-9]{8}$/.test(here.book)) return;
-    const base = matchState.ecco ? `#/van-co/khai-cuoc/${matchState.ecco}` : "#/van-co";
-    const target = withPage(base, matchState.page);
+    const target = matchListHash(matchState.page);
     if (location.hash === target) loadMatches();
     else location.hash = target;
+  }
+  function matchListHash(page) {
+    const base = matchState.ecco ? `#/van-co/khai-cuoc/${matchState.ecco}` : "#/van-co";
+    const path = withPage(base, page);
+    if (!/^[a-z0-9]{8}$/.test(matchState.event) || (!matchState.round && !matchState.date)) return path;
+    const filters = new URLSearchParams({ event: matchState.event });
+    if (matchState.round) filters.set("round", matchState.round);
+    else filters.set("date", matchState.date);
+    return `${path}?${filters.toString()}`;
   }
   function openMatchPage(page) {
     if (openingState.category && parseHash().section === "khai-cuoc") {
       location.hash = withPage(openingRouteBase(), page);
       return;
     }
-    const base = matchState.ecco ? `#/van-co/khai-cuoc/${matchState.ecco}` : "#/van-co";
-    location.hash = withPage(base, page);
+    location.hash = matchListHash(page);
   }
   els.matchPrev?.addEventListener("click", () => {
     if (matchState.page <= 1) return;

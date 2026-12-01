@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Xiangqi Viewer — DhtmlXQ</title>
-  <link rel="stylesheet" href="css/style.css?v=6" />
-  <link rel="stylesheet" href="css/board-renderer.css?v=1" />
-  <link rel="stylesheet" href="css/eval-analysis.css?v=2" />
+  <link rel="stylesheet" href="css/style.css?v=20" />
+  <link rel="stylesheet" href="css/board-renderer.css?v=3" />
+  <link rel="stylesheet" href="css/eval-analysis.css?v=4" />
 </head>
 <body>
   <header class="site-nav">
@@ -75,6 +75,10 @@
         <div id="matchEcco" class="filter-bar" hidden>
           <span id="matchEccoLabel">Đang lọc khai cuộc</span>
           <button id="matchEccoClear" type="button">× Xóa lọc</button>
+        </div>
+        <div id="matchRound" class="filter-bar" hidden>
+          <span id="matchRoundLabel"></span>
+          <button id="matchRoundClear" type="button">× Xóa lọc</button>
         </div>
       </div>
       <div id="matchList" class="match-list"></div>
@@ -171,6 +175,11 @@
 
   <div id="view-reader" class="view view-reader hidden" hidden>
     <div class="app">
+      <header id="matchViewerHeader" class="match-viewer-header" hidden>
+        <nav id="matchBreadcrumb" class="reader-breadcrumb" aria-label="Vị trí ván đấu"></nav>
+        <h1 id="matchHeading"></h1>
+        <p id="matchSubmeta" class="match-submeta"></p>
+      </header>
       <aside class="sidebar">
         <header class="brand">
           <div class="brand-mark">車</div>
@@ -180,7 +189,7 @@
           </div>
         </header>
 
-        <button id="librarySidebarToggle" class="library-sidebar-toggle" type="button" aria-expanded="true">Đóng cây thư viện</button>
+        <button id="librarySidebarToggle" class="library-sidebar-toggle" type="button" aria-expanded="false">Đóng mục lục</button>
         <a class="back-shelf" href="#/ky-pho">← Tủ sách</a>
         <input id="gameSearch" class="search" type="search" placeholder="Tìm ván cờ…" aria-label="Tìm trong cây thư viện" />
         <div id="libraryTree" class="library-tree" role="tree" aria-label="Cây thư viện kỳ phổ"></div>
@@ -189,11 +198,14 @@
 
       <div class="main">
         <section class="col col-board">
-          <a id="matchBack" class="back-shelf match-back" href="#/van-co" hidden>← Ván cờ</a>
-          <div id="readerError" class="reader-error" role="alert" hidden></div>
-          <nav id="readerBreadcrumb" class="reader-breadcrumb" aria-label="Vị trí trong kỳ phổ"></nav>
-          <h2 id="gameTitle">Chưa chọn ván</h2>
-          <p id="gameMeta" class="meta"></p>
+          <div class="reader-board-header">
+            <button id="libraryDrawerTrigger" class="library-drawer-trigger" type="button" aria-expanded="false">☰ Mục lục</button>
+            <a id="matchBack" class="back-shelf match-back" href="#/van-co" hidden>← Ván cờ</a>
+            <div id="readerError" class="reader-error" role="alert" hidden></div>
+            <nav id="readerBreadcrumb" class="reader-breadcrumb" aria-label="Vị trí trong kỳ phổ"></nav>
+            <h2 id="gameTitle">Chưa chọn ván</h2>
+            <p id="gameMeta" class="meta"></p>
+          </div>
 
           <div class="board-panel">
             <div class="board-cluster">
@@ -215,12 +227,17 @@
                 </button>
               </div>
               <div class="board-stage">
+                <div id="aiSparkline" class="ai-chart ai-sparkline" aria-label="Đồ thị ưu thế rút gọn"></div>
                 <div id="evalBar" class="eval-bar" hidden>
                   <button id="evalTrack" type="button" class="eval-track" aria-label="Mở đồ thị cục diện">
                     <span id="evalRed" class="eval-red"></span>
                   </button>
                   <span id="evalLabel" class="eval-label">0</span>
                   <button id="btnGraph" type="button" class="eval-open" aria-label="Đồ thị" aria-expanded="false">Đồ thị</button>
+                </div>
+                <div id="bookPlyProgress" class="book-ply-progress" hidden>
+                  <input id="bookPlyRange" type="range" min="0" max="0" value="0" aria-label="Tiến độ nước đi" />
+                  <span id="bookPlyLabel" class="book-ply-label">0 / 0</span>
                 </div>
                 <div id="board" class="board" aria-label="Bàn cờ tướng 9x10"></div>
                 <div id="commentPopup" class="comment-popup" hidden></div>
@@ -244,26 +261,36 @@
                   </button>
                 </div>
               </div>
+              <div id="matchMobileTools" class="match-mobile-tools" hidden></div>
             </div>
           </div>
         </section>
 
         <section class="col col-sheet">
-          <div id="aiSheet" class="ai-sheet" hidden>
-            <div class="ai-sheet-head">
-              <h3>Phân tích AI</h3>
-              <button id="aiSheetClose" type="button" aria-label="Đóng đồ thị">Đóng</button>
-            </div>
-            <div id="aiChart" class="ai-chart" aria-label="Đồ thị cục diện"></div>
-            <p id="aiHover" class="ai-hover">Chạm vào đồ thị để nhảy tới nước đi.</p>
-            <table class="ai-score" id="aiScore"></table>
+          <div class="mobile-view-tabs" role="tablist" aria-label="Nội dung ván cờ">
+            <button type="button" role="tab" data-view-tab="analysis">Phân tích</button>
+            <button type="button" role="tab" data-view-tab="comments">Bình chú</button>
+            <button type="button" role="tab" data-view-tab="moves">Kỳ phổ</button>
           </div>
-          <div class="side-panel comment-panel" id="commentPanel">
-            <h3>Chú giải</h3>
-            <div id="commentBox" class="comment-box"></div>
+          <div class="match-analysis-column">
+            <div class="match-analysis-header">
+              <h3 id="analysisTitle">Phân tích AI</h3>
+              <div id="desktopCommentSlot"></div>
+            </div>
+            <p id="analysisEmpty" class="analysis-empty" hidden>Ván này chưa có dữ liệu phân tích AI.</p>
+            <div id="aiSheet" class="ai-sheet" hidden>
+              <div id="aiChart" class="ai-chart" aria-label="Đồ thị cục diện"></div>
+              <p id="aiHover" class="ai-hover">Chạm vào đồ thị để nhảy tới nước đi.</p>
+              <table class="ai-score" id="aiScore"></table>
+            </div>
+            <div class="side-panel comment-panel" id="commentPanel">
+              <h3><span>Chú giải</span><span id="commentIndicator" class="comment-indicator" aria-hidden="true"></span></h3>
+              <div id="commentBox" class="comment-box"></div>
+            </div>
           </div>
           <div class="sheet-moves">
             <h3>Kỳ phổ</h3>
+            <div id="moveVariationBar" class="move-variation-bar" hidden></div>
             <div class="path-bar" id="pathBar"></div>
             <div id="moveList" class="move-sheet" role="list"></div>
           </div>
@@ -274,9 +301,9 @@
 
   <div id="variationPopup" class="variation-popup" hidden></div>
 
-  <script src="js/board-renderer.js?v=1"></script>
-  <script src="js/eval-analysis.js?v=2"></script>
-  <script src="js/app.js?v=7"></script>
-  <script src="js/shell.js?v=5"></script>
+  <script src="js/board-renderer.js?v=3"></script>
+  <script src="js/eval-analysis.js?v=6"></script>
+  <script src="js/app.js?v=15"></script>
+  <script src="js/shell.js?v=6"></script>
 </body>
 </html>

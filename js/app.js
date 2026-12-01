@@ -55,12 +55,31 @@
     btnNext: document.getElementById("btnNext"),
     btnEnd: document.getElementById("btnEnd"),
     matchBack: document.getElementById("matchBack"),
+    reader: document.getElementById("view-reader"),
+    libraryDrawerTrigger: document.getElementById("libraryDrawerTrigger"),
+    librarySidebarToggle: document.getElementById("librarySidebarToggle"),
+    librarySidebar: document.querySelector(".view-reader .sidebar"),
+    matchViewerHeader: document.getElementById("matchViewerHeader"),
+    matchBreadcrumb: document.getElementById("matchBreadcrumb"),
+    matchHeading: document.getElementById("matchHeading"),
+    matchSubmeta: document.getElementById("matchSubmeta"),
+    analysisTitle: document.getElementById("analysisTitle"),
+    mobileTools: document.getElementById("matchMobileTools"),
+    mobileTabs: document.querySelectorAll("[data-view-tab]"),
+    moveVariationBar: document.getElementById("moveVariationBar"),
+    desktopCommentSlot: document.getElementById("desktopCommentSlot"),
+    commentIndicator: document.getElementById("commentIndicator"),
     evalBar: document.getElementById("evalBar"),
     evalRed: document.getElementById("evalRed"),
     evalLabel: document.getElementById("evalLabel"),
     btnGraph: document.getElementById("btnGraph"),
+    bookPlyProgress: document.getElementById("bookPlyProgress"),
+    bookPlyRange: document.getElementById("bookPlyRange"),
+    bookPlyLabel: document.getElementById("bookPlyLabel"),
     aiSheet: document.getElementById("aiSheet"),
     aiChart: document.getElementById("aiChart"),
+    aiSparkline: document.getElementById("aiSparkline"),
+    analysisEmpty: document.getElementById("analysisEmpty"),
     aiHover: document.getElementById("aiHover"),
     aiScore: document.getElementById("aiScore"),
   };
@@ -83,8 +102,25 @@
   /** Practical-game metadata. Null while a ky-pho book is open. */
   let matchContext = null;
   let aiSheetOpen = false;
+  let hasGameComments = false;
+  let hasGameVariations = false;
 
-  const largeScreenQuery = window.matchMedia("(min-width: 961px)");
+  const largeScreenQuery = window.matchMedia("(min-width: 901px)");
+  const boardCluster = document.querySelector(".view-reader .board-cluster");
+  const boardMain = document.querySelector(".view-reader .main");
+  let columnResizeObserver = null;
+  function syncViewerColumnMetrics() {
+    if (!boardCluster || !boardMain || !els.reader) return;
+    const clusterRect = boardCluster.getBoundingClientRect();
+    const mainRect = boardMain.getBoundingClientRect();
+    if (!clusterRect.height || !mainRect.height) return;
+    els.reader.style.setProperty("--viewer-column-height", `${Math.round(clusterRect.height)}px`);
+    els.reader.style.setProperty("--viewer-column-offset", `${Math.max(0, Math.round(clusterRect.top - mainRect.top))}px`);
+  }
+  if (boardCluster && window.ResizeObserver) {
+    columnResizeObserver = new window.ResizeObserver(syncViewerColumnMetrics);
+    columnResizeObserver.observe(boardCluster);
+  }
 
   const FORK_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="6" cy="5" r="2.2" fill="currentColor"/><circle cx="6" cy="19" r="2.2" fill="currentColor"/><circle cx="18" cy="12" r="2.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 7.2v9.6M6 8c5.2 0 5.2 2.2 12 4"/></svg>`;
 
@@ -359,6 +395,19 @@
     return compiled.forks[`${id}:${atPly}`] || [];
   }
 
+  function hasCommentAt(id, localPly, linePly) {
+    const keys = [];
+    if (linePly === 0) keys.push("DhtmlXQ_comment0");
+    if (id === 0) keys.push(`DhtmlXQ_comment${linePly}`);
+    keys.push(
+      `DhtmlXQ_comment${id}_${localPly}`,
+      `DhtmlXQ_comment${localPly}_${id}`,
+      `DhtmlXQ_comment${id}_${linePly}`,
+      `DhtmlXQ_comment${linePly}_${id}`,
+    );
+    return keys.some((key) => Boolean(compiled.comments[key]));
+  }
+
   function goStart() {
     stack = [];
     branchId = 0;
@@ -476,6 +525,8 @@
 
   function hideVariationPopup() {
     if (els.variationPopup) els.variationPopup.hidden = true;
+    els.variationPopup?.classList.remove("is-mobile-inline");
+    els.mobileTools?.classList.remove("has-variation-menu");
     els.btnVariation?.setAttribute("aria-expanded", "false");
   }
 
@@ -488,6 +539,22 @@
     if (!popup || !forkMenu.length) return;
     const origin = anchor || els.btnVariation;
     if (!origin) return;
+    if (matchContext && !largeScreenQuery.matches && els.mobileTools) {
+      els.mobileTools.append(popup);
+      popup.classList.add("is-mobile-inline");
+      els.mobileTools.classList.add("has-variation-menu");
+      popup.style.left = "";
+      popup.style.top = "";
+      popup.hidden = false;
+      els.btnVariation?.setAttribute("aria-expanded", "true");
+      return;
+    }
+    if (popup.parentElement !== document.body) {
+      document.body.append(popup);
+      popup.classList.remove("is-mobile-inline");
+      popup.style.left = "";
+      popup.style.top = "";
+    }
     const rect = origin.getBoundingClientRect();
     popup.style.left = `${Math.round(rect.left)}px`;
     popup.style.top = `${Math.round(rect.bottom + 6)}px`;
@@ -536,9 +603,7 @@
   }
 
   function closePopups() {
-    if (els.variationPopup) {
-      els.variationPopup.hidden = true;
-    }
+    hideVariationPopup();
     if (els.commentPopup) {
       els.commentPopup.hidden = true;
     }
@@ -557,8 +622,10 @@
   /** Show the variation control only when the current ply itself has forks. */
   function renderVariations() {
     const list = forksAt(branchId, ply);
+    const variationLabel = els.btnVariation?.querySelector("span");
     if (!list.length) {
       forkMenu = [];
+      if (variationLabel) variationLabel.textContent = "Rẽ nhánh";
       if (els.variationPopup) {
         els.variationPopup.hidden = true;
         els.variationPopup.innerHTML = "";
@@ -567,6 +634,7 @@
       return;
     }
     forkMenu = list;
+    if (variationLabel) variationLabel.textContent = `Rẽ nhánh (${list.length})`;
     const defaultLabel = defaultBranchNotation(list[0]) || variationNotation(list[0]);
     els.variationPopup.innerHTML = [
       `<button type="button" data-var="default" aria-current="true">${escapeHtml(defaultLabel)}</button>`,
@@ -592,6 +660,7 @@
           local,
           stackIndex,
           hasFork: forksAt(node.branchId, local).length > 0,
+          hasComment: hasCommentAt(node.branchId, local, full.length + 1),
           notation: toXiangqiNotation(moves[i], board),
           color: board[moves[i].fromY]?.[moves[i].fromX]?.color || "red",
         });
@@ -607,6 +676,7 @@
         local,
         stackIndex: -1,
         hasFork: forksAt(branchId, local).length > 0,
+        hasComment: hasCommentAt(branchId, local, full.length + 1),
         notation: toXiangqiNotation(move, board),
         color: board[move.fromY]?.[move.fromX]?.color || "red",
       });
@@ -618,7 +688,6 @@
   function renderMoveList() {
     const full = collectFullLine();
     const rows = [];
-    rows.push(`<div class="move-head"><span>#</span><span>Đỏ</span><span>Đen</span></div>`);
 
     for (let i = 0; i < full.length; i += 2) {
       const turn = i / 2 + 1;
@@ -626,7 +695,7 @@
       const right = full[i + 1];
       const leftBtn = moveButton(left, i);
       const rightBtn = right ? moveButton(right, i + 1) : `<span class="mv"></span>`;
-      rows.push(`<div class="ply-row"><span class="n">${turn}</span>${leftBtn}${rightBtn}</div>`);
+      rows.push(`<div class="ply-row"><span class="n">${turn}.</span>${leftBtn}${rightBtn}</div>`);
     }
 
     els.moveList.innerHTML = full.length
@@ -673,11 +742,14 @@
     const plyAttr = entry.jumpable ? ` data-ply="${entry.local}"` : "";
     const locked = entry.jumpable ? "" : ` aria-disabled="true"`;
     const badge = entry.hasFork ? forkBadge(entry) : "";
+    const commentMark = entry.hasComment
+      ? `<span class="comment-mark" title="Có bình chú" aria-label="Có bình chú">•</span>`
+      : "";
     const mark = entry.bid === 0 ? moveMark(entry.local) : null;
     const markHtml = mark
       ? `<span class="mv-mark ${mark.kind}" title="${escapeHtml(mark.title)}">${mark.glyph}</span>`
       : "";
-    return `<button type="button" class="${cls}"${plyAttr}${locked}><span class="mv-text">${escapeHtml(entry.notation)}</span>${markHtml}${badge}</button>`;
+    return `<button type="button" class="${cls}"${plyAttr}${locked}><span class="mv-text">${escapeHtml(entry.notation)}</span>${markHtml}${commentMark}${badge}</button>`;
   }
 
   function activeAnalysis() {
@@ -744,10 +816,10 @@
     window.XiangqiEvalAnalysis.renderChart(els.aiChart, ai.red_scores, totalPly());
   }
 
-  function plyFromChartEvent(ev) {
+  function plyFromChartEvent(ev, container = els.aiChart) {
     const ai = activeAnalysis();
     return ai
-      ? window.XiangqiEvalAnalysis.plyFromChartEvent(els.aiChart, ev, ai.red_scores.length)
+      ? window.XiangqiEvalAnalysis.plyFromChartEvent(container, ev, ai.red_scores.length)
       : null;
   }
 
@@ -761,32 +833,71 @@
   function renderEval() {
     const ai = activeAnalysis();
     const show = Boolean(ai);
+    const mobile = !largeScreenQuery.matches;
     document.body.classList.toggle("is-match", Boolean(matchContext));
     document.body.classList.toggle("has-ai", show);
+    els.reader?.classList.toggle("has-ai", show);
     if (els.matchBack) els.matchBack.hidden = !matchContext;
     if (els.evalBar) els.evalBar.hidden = !show;
+    if (els.aiSparkline) els.aiSparkline.hidden = !show || largeScreenQuery.matches;
+    if (els.analysisTitle) els.analysisTitle.textContent = show ? "Phân tích AI" : "Chú giải";
+    if (els.analysisEmpty) {
+      els.analysisEmpty.hidden = Boolean(show) || largeScreenQuery.matches || !matchContext
+        || els.reader?.dataset.viewTab !== "analysis";
+    }
     if (!show) {
       aiSheetOpen = false;
       if (els.aiSheet) els.aiSheet.hidden = true;
+      if (els.aiSparkline) els.aiSparkline.innerHTML = "";
       els.btnGraph?.setAttribute("aria-expanded", "false");
       return;
     }
     const score = scoreAtPly(ai.red_scores, totalPly());
     if (els.evalRed) els.evalRed.style.width = `${redPercent(score)}%`;
     if (els.evalLabel) els.evalLabel.textContent = formatEval(score);
-    if (els.aiSheet) els.aiSheet.hidden = !aiSheetOpen;
-    els.btnGraph?.setAttribute("aria-expanded", aiSheetOpen ? "true" : "false");
-    if (aiSheetOpen) {
+    if (els.aiSheet) els.aiSheet.hidden = mobile && !aiSheetOpen;
+    els.btnGraph?.setAttribute("aria-expanded", mobile && aiSheetOpen ? "true" : "false");
+    if (!mobile || aiSheetOpen) {
       renderChart(ai);
       renderScoreTable(ai);
       showChartScore(totalPly());
     }
+    if (els.aiSparkline) {
+      window.XiangqiEvalAnalysis.renderChart(els.aiSparkline, ai.red_scores, totalPly());
+    }
+  }
+
+  function renderBookPlyProgress(total) {
+    if (!els.bookPlyProgress || !els.bookPlyRange || !els.bookPlyLabel) return;
+    els.bookPlyProgress.hidden = Boolean(matchContext) || !compiled;
+    els.bookPlyRange.max = String(total);
+    els.bookPlyRange.value = String(Math.min(ply, total));
+    els.bookPlyRange.disabled = total === 0;
+    els.bookPlyRange.setAttribute("aria-valuetext", `${ply} / ${total} nước`);
+    els.bookPlyRange.style.setProperty(
+      "--ply-progress",
+      `${total ? (ply / total) * 100 : 0}%`
+    );
+    els.bookPlyLabel.textContent = `${ply} / ${total}`;
   }
 
   function toggleAiSheet(force) {
     if (!activeAnalysis()) return;
     aiSheetOpen = typeof force === "boolean" ? force : !aiSheetOpen;
+    if (aiSheetOpen) setMobileTab("analysis");
     renderEval();
+  }
+
+  function setMobileTab(tab) {
+    els.reader?.setAttribute("data-view-tab", tab);
+    els.mobileTabs.forEach((button) => {
+      const selected = button.dataset.viewTab === tab;
+      button.classList.toggle("is-selected", selected);
+      button.setAttribute("aria-selected", selected ? "true" : "false");
+    });
+    aiSheetOpen = tab === "analysis" && Boolean(activeAnalysis());
+    renderEval();
+    if (tab === "moves") requestAnimationFrame(revealCurrentMove);
   }
 
   function goToMainPly(target) {
@@ -803,7 +914,78 @@
     els.commentPanel.classList.toggle("is-empty", !hasText);
     els.commentBox.textContent = text || "Không có chú giải cho nước này.";
     if (els.commentPopup) els.commentPopup.textContent = text;
-    setToolState(els.btnComment, hasText);
+    if (matchContext && els.btnComment) {
+      els.btnComment.disabled = !hasGameComments;
+      els.btnComment.setAttribute("aria-disabled", hasGameComments ? "false" : "true");
+      if (!hasGameComments) els.btnComment.setAttribute("aria-expanded", "false");
+      els.btnComment.classList.toggle("is-active", hasText);
+    } else {
+      setToolState(els.btnComment, hasText);
+    }
+    els.btnComment?.classList.toggle("has-comment", hasText);
+    if (els.commentIndicator) els.commentIndicator.hidden = !hasText;
+  }
+
+  function renderMatchHeader() {
+    if (!matchContext || !els.matchViewerHeader) return;
+    const red = matchContext.red_player || "Đỏ";
+    const black = matchContext.black_player || "Đen";
+    const resultText = { red_win: "1 - 0", black_win: "0 - 1", draw: "½ - ½" }[matchContext.result] || "*";
+    const secondLine = matchContext.event_name || compiled?.raw.DhtmlXQ_title || "Ván đấu";
+    const eventHtml = /^[a-z0-9]{8}$/.test(matchContext.event_slug || "")
+      ? `<a href="#/giai-dau/${matchContext.event_slug}">${escapeHtml(secondLine)}</a>`
+      : escapeHtml(secondLine);
+    const opening = matchContext.opening;
+    const openingName = String(opening?.name || "")
+      .replace(/\s*[（(][^）)]*[\u3400-\u9fff][^）)]*[）)]/gu, "")
+      .replace(/[\u3400-\u9fff]/gu, "")
+      .replace(/\s*(?:[|/·｜]|[-–—])\s*$/u, "")
+      .trim();
+    const roundName = String(matchContext.round_name || "").trim();
+    const roundLabel = roundName.match(/^Vòng\s*\d+/iu)?.[0] || "";
+    const roundPrefix = roundLabel || roundName
+      .replace(/\s*[-–—]\s*(?=Bàn\b|Ván\b).*$/u, "")
+      .trim();
+    const matchDate = String(matchContext.played_date_text || "").trim();
+    const eventSlug = matchContext.event_slug || "";
+    let roundHtml = roundName ? escapeHtml(roundName) : "";
+    if (/^[a-z0-9]{8}$/.test(eventSlug) && (roundPrefix || matchDate)) {
+      const filters = new URLSearchParams({ event: eventSlug });
+      if (roundPrefix) filters.set("round", roundPrefix);
+      else filters.set("date", matchDate);
+      const linkText = escapeHtml(roundLabel || roundName || matchDate);
+      const roundRemainder = roundLabel ? escapeHtml(roundName.slice(roundLabel.length)) : "";
+      roundHtml = `<a class="match-round-link" href="#/van-co?${filters.toString()}" title="${roundPrefix ? "Xem các ván cùng vòng" : "Xem các ván cùng giải và ngày thi đấu"}">${linkText}</a>${roundRemainder}`;
+    }
+    const roundAndDate = [roundHtml, matchDate ? escapeHtml(matchDate) : ""]
+      .filter(Boolean)
+      .join(" · ");
+    const metadataRows = [
+      eventHtml ? `<span class="match-meta-row">${eventHtml}</span>` : "",
+      roundAndDate ? `<span class="match-meta-row">${roundAndDate}</span>` : "",
+      openingName ? `<span class="match-meta-row">${escapeHtml(openingName)}</span>` : "",
+    ].filter(Boolean);
+    els.matchViewerHeader.hidden = false;
+    els.matchBreadcrumb.innerHTML = `<a href="#/van-co">Ván cờ</a><span aria-hidden="true">›</span><strong aria-current="page">${eventHtml}</strong>`;
+    els.matchHeading.innerHTML = `${playerHtml(red, matchContext.redNick, matchContext.red_player_pinyin, matchContext.red_player_slug)} <span class="result-badge">${escapeHtml(resultText)}</span> ${playerHtml(black, matchContext.blackNick, matchContext.black_player_pinyin, matchContext.black_player_slug)}`;
+    els.matchSubmeta.innerHTML = metadataRows.join("");
+  }
+
+  function renderVariationBar() {
+    const bar = els.moveVariationBar;
+    if (!bar) return;
+    const forks = forksAt(branchId, ply);
+    bar.hidden = !forks.length;
+    if (!forks.length) {
+      bar.innerHTML = "";
+      return;
+    }
+    bar.innerHTML = [
+      `<button type="button" data-branch-choice="default" class="${branchId === 0 ? "is-current" : ""}">Chính</button>`,
+      ...forks.map((fork, index) =>
+        `<button type="button" data-branch-choice="${index}" class="${fork.id === branchId ? "is-current" : ""}">Biến ${index + 1}</button>`
+      ),
+    ].join("");
   }
 
   function render() {
@@ -816,6 +998,7 @@
     els.gameTitle.textContent = compiled.raw.DhtmlXQ_title || `Ván ${gameIndex + 1}`;
     const n = currentMoves().length;
     els.moveCounter.textContent = `${ply} / ${n}`;
+    renderBookPlyProgress(n);
     els.gameMeta.textContent =
       branchId === 0
         ? `Nhánh chính · ${n} nước`
@@ -840,12 +1023,27 @@
       els.gameMeta.innerHTML = [eventHtml, escapeHtml(matchContext.round_name || ""), escapeHtml(matchContext.played_date_text || ""), openingHtml]
         .filter(Boolean)
         .join(" · ");
+      renderMatchHeader();
     }
     renderPath();
     renderVariations();
+    renderVariationBar();
     renderMoveList();
     renderComment();
+    els.mobileTabs.forEach((button) => {
+      const selected = button.dataset.viewTab === els.reader?.dataset.viewTab;
+      button.classList.toggle("is-selected", selected);
+      button.setAttribute("aria-selected", selected ? "true" : "false");
+    });
+    if (els.mobileTools) els.mobileTools.hidden = !(matchContext && (hasGameVariations || hasGameComments));
+    if (matchContext) {
+      els.btnVariation?.classList.toggle("has-branches", forksAt(branchId, ply).length > 0);
+      if (largeScreenQuery.matches) {
+        els.reader?.classList.toggle("show-comment-split", hasGameComments && (!activeAnalysis() || els.reader.dataset.commentsOpen === "true"));
+      }
+    }
     renderEval();
+    requestAnimationFrame(syncViewerColumnMetrics);
     if (reopen && forkMenu.length) {
       const badge = els.moveList.querySelector(
         `.fork-badge[data-branch="${branchId}"][data-ply="${ply}"]`
@@ -866,6 +1064,7 @@
     reopenVariation = false;
     closePopups();
     if (els.variationPopup) els.variationPopup.innerHTML = "";
+    if (els.variationPopup && els.variationPopup.parentElement !== document.body) document.body.append(els.variationPopup);
     if (els.commentPopup) els.commentPopup.textContent = "";
     setToolState(els.btnVariation, false);
     setToolState(els.btnComment, false);
@@ -881,6 +1080,21 @@
     if (els.moveCounter) els.moveCounter.textContent = "0 / 0";
     if (els.gameList) els.gameList.innerHTML = "";
     matchContext = null;
+    renderBookPlyProgress(0);
+    els.reader?.classList.remove("is-match-viewer");
+    els.reader?.classList.remove("has-ai");
+    setLibraryDrawerOpen(false);
+    hasGameComments = false;
+    hasGameVariations = false;
+    els.reader?.classList.remove("show-comment-split");
+    els.reader?.removeAttribute("data-view-tab");
+    els.reader?.removeAttribute("data-comments-open");
+    if (els.matchViewerHeader) els.matchViewerHeader.hidden = true;
+    if (els.mobileTools) els.mobileTools.hidden = true;
+    if (els.moveVariationBar) {
+      els.moveVariationBar.hidden = true;
+      els.moveVariationBar.innerHTML = "";
+    }
     aiSheetOpen = false;
     renderEval();
   }
@@ -958,14 +1172,29 @@
   function installMatch(payload) {
     resetViewerState();
     matchContext = payload?.match || null;
-    aiSheetOpen = largeScreenQuery.matches;
+    els.reader?.classList.add("is-match-viewer");
     if (matchContext) {
       // Chosen once per opened game so stepping through moves does not reshuffle it.
       matchContext.redNick = pickNickname(matchContext.red_player_nickname);
       matchContext.blackNick = pickNickname(matchContext.black_player_nickname);
     }
     games = [payload?.raw || {}];
+    const raw = games[0];
+    hasGameVariations = Object.keys(raw).some((key) => MOVE_KEY.test(key));
+    hasGameComments = Object.entries(raw).some(([key, value]) => COMMENT_KEY.test(key) && Boolean(String(value || "").trim()));
+    if (els.btnVariation && els.mobileTools) els.mobileTools.append(els.btnVariation);
+    if (els.btnComment && els.mobileTools && els.desktopCommentSlot) {
+      if (largeScreenQuery.matches) els.desktopCommentSlot.append(els.btnComment);
+      else els.mobileTools.append(els.btnComment);
+    }
+    if (matchContext?.game_type !== "thuc_chien" && hasGameComments) {
+      els.reader?.setAttribute("data-comments-open", "true");
+      els.reader?.setAttribute("data-view-tab", "comments");
+    } else {
+      els.reader?.setAttribute("data-view-tab", "analysis");
+    }
     loadGame(0);
+    setMobileTab(els.reader?.dataset.viewTab || (activeAnalysis() ? "analysis" : "comments"));
   }
 
   function installGame(index, raw) {
@@ -994,6 +1223,10 @@
   els.btnPrev.addEventListener("click", goPrev);
   els.btnNext.addEventListener("click", goNext);
   els.btnEnd.addEventListener("click", goEnd);
+  els.bookPlyRange?.addEventListener("input", () => {
+    if (matchContext) return;
+    jumpTo(Number(els.bookPlyRange.value));
+  });
   els.btnVariation?.addEventListener("click", () => {
     if (els.btnVariation.disabled) return;
     if (!els.variationPopup.hidden) {
@@ -1012,8 +1245,27 @@
       if (fork) enterVariation(fork);
     }
   });
+  els.moveVariationBar?.addEventListener("click", (ev) => {
+    const choice = ev.target.closest("[data-branch-choice]");
+    if (!choice) return;
+    if (choice.dataset.branchChoice === "default") restoreDefaultBranch();
+    else {
+      const fork = forkMenu[Number(choice.dataset.branchChoice)];
+      if (fork) enterVariation(fork);
+    }
+  });
   els.btnComment?.addEventListener("click", () => {
     if (els.btnComment.disabled) return;
+    if (matchContext) {
+      if (largeScreenQuery.matches) {
+        const open = els.reader.dataset.commentsOpen !== "true";
+        els.reader.dataset.commentsOpen = open ? "true" : "false";
+        els.reader.classList.toggle("show-comment-split", open && hasGameComments);
+      } else {
+        setMobileTab("comments");
+      }
+      return;
+    }
     const willOpen = els.commentPopup.hidden;
     els.commentPopup.hidden = !willOpen;
     els.btnComment.setAttribute("aria-expanded", willOpen ? "true" : "false");
@@ -1032,8 +1284,53 @@
   els.evalTrack?.addEventListener("click", openGraphFromBar);
   els.btnGraph?.addEventListener("click", openGraphFromBar);
   document.getElementById("aiSheetClose")?.addEventListener("click", () => toggleAiSheet(false));
+  els.mobileTabs.forEach((button) => button.addEventListener("click", () => {
+    const tab = button.dataset.viewTab;
+    setMobileTab(tab);
+  }));
+  function setLibraryDrawerOpen(open) {
+    els.reader?.classList.toggle("is-library-drawer-open", open);
+    els.libraryDrawerTrigger?.setAttribute("aria-expanded", open ? "true" : "false");
+    els.librarySidebarToggle?.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  els.libraryDrawerTrigger?.addEventListener("click", () => {
+    setLibraryDrawerOpen(!els.reader?.classList.contains("is-library-drawer-open"));
+  });
+  els.librarySidebarToggle?.addEventListener("click", () => setLibraryDrawerOpen(false));
+  document.addEventListener("pointerdown", (ev) => {
+    if (!els.reader?.classList.contains("is-library-drawer-open")) return;
+    if (els.librarySidebar?.contains(ev.target) || els.libraryDrawerTrigger?.contains(ev.target)) return;
+    setLibraryDrawerOpen(false);
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && els.reader?.classList.contains("is-library-drawer-open")) {
+      setLibraryDrawerOpen(false);
+    }
+  });
+  window.addEventListener("resize", () => {
+    syncViewerColumnMetrics();
+    if (!matchContext) return;
+    if (largeScreenQuery.matches) {
+      if (els.variationPopup && els.variationPopup.parentElement !== document.body) {
+        document.body.append(els.variationPopup);
+        els.variationPopup.classList.remove("is-mobile-inline");
+        els.variationPopup.style.left = "";
+        els.variationPopup.style.top = "";
+      }
+      els.desktopCommentSlot?.append(els.btnComment);
+    } else {
+      els.mobileTools?.append(els.btnVariation, els.btnComment);
+    }
+    render();
+  });
   els.aiChart?.addEventListener("pointerdown", (ev) => {
     const target = plyFromChartEvent(ev);
+    if (target == null) return;
+    ev.preventDefault();
+    goToMainPly(target);
+  });
+  els.aiSparkline?.addEventListener("pointerdown", (ev) => {
+    const target = plyFromChartEvent(ev, els.aiSparkline);
     if (target == null) return;
     ev.preventDefault();
     goToMainPly(target);
@@ -1058,6 +1355,10 @@
     const btn = ev.target.closest("button[data-ply]");
     if (!btn || btn.getAttribute("aria-disabled") === "true") return;
     jumpTo(Number(btn.dataset.ply));
+  });
+  els.aiSparkline?.addEventListener("pointermove", (ev) => {
+    const target = plyFromChartEvent(ev, els.aiSparkline);
+    if (target != null) showChartScore(target);
   });
   document.addEventListener("pointerdown", (ev) => {
     if (!els.variationPopup || els.variationPopup.hidden) return;

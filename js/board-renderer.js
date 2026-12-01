@@ -136,11 +136,24 @@
       if (y < 9) parts.push(`<path d="M${x - 0.08} ${y + 0.2}h0.16v-0.12h-0.16"/>`);
       return parts.join("");
     }).join("");
-    return `<svg viewBox="0 0 8 9" preserveAspectRatio="none" aria-hidden="true">
+    return `<svg class="board-lines" viewBox="0 0 8 9" preserveAspectRatio="none" aria-hidden="true">
       <g fill="none" stroke="#6b3e1f" stroke-width="0.045" stroke-linecap="square">${lines.join("")}</g>
       <g fill="none" stroke="#6b3e1f" stroke-width="0.035">${markLines}</g>
-      <text x="2" y="4.62" text-anchor="middle" font-size="0.42" fill="#7a1f1a" font-family="serif">楚 河</text>
-      <text x="6" y="4.62" text-anchor="middle" font-size="0.42" fill="#7a1f1a" font-family="serif">漢 界</text>
+      <g class="river-watermark" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic">
+        <path class="cup-ring" d="M2.42 4.56a1.58 .2 0 1 0 3.16 0M2.62 4.58a1.38 .14 0 1 0 2.76 0"/>
+        <path class="coffee-drop" d="M1.52 4.43c-.05.08-.1.13-.1.19a.1.1 0 0 0 .2 0c0-.06-.05-.11-.1-.19z"/>
+        <path class="coffee-drop" d="M1.77 4.46c-.03.05-.06.08-.06.11a.06.06 0 0 0 .12 0c0-.03-.03-.06-.06-.11z"/>
+        <path class="coffee-drop" d="M1.91 4.51c-.035.05-.065.085-.065.125a.065.065 0 0 0 .13 0c0-.04-.03-.075-.065-.125z"/>
+        <path class="coffee-drop" d="M6.13 4.42c-.05.08-.1.13-.1.19a.1.1 0 0 0 .2 0c0-.06-.05-.11-.1-.19z"/>
+        <path class="coffee-drop" d="M6.36 4.47c-.03.05-.06.08-.06.11a.06.06 0 0 0 .12 0c0-.03-.03-.06-.06-.11z"/>
+        <path class="coffee-drop" d="M6.52 4.52c-.035.05-.065.085-.065.125a.065.065 0 0 0 .13 0c0-.04-.03-.075-.065-.125z"/>
+        <text class="watermark-highlight" x="3.4" y="4.63">cafecotuong</text>
+        <text class="watermark-word" x="3.4" y="4.6">cafecotuong</text>
+        <path class="coffee-drop main-drop" d="M4.34 4.38c-.04.06-.08.105-.08.15a.08.08 0 0 0 .16 0c0-.045-.04-.09-.08-.15z"/>
+        <circle class="drop-glint" cx="4.325" cy="4.49" r=".018"/>
+        <text class="watermark-highlight" x="4.77" y="4.63">com</text>
+        <text class="watermark-word" x="4.77" y="4.6">com</text>
+      </g>
     </svg>`;
   }
 
