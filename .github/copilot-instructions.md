@@ -1,8 +1,57 @@
-# Copilot instructions
+# BẮT BUỘC — GATE TRƯỚC KHI LÀM VIỆC
 
-- **Project shape:** FastAPI/Python backend (`backend/`), PostgreSQL via `docker-compose.yml`, and a vanilla HTML/CSS/JS mobile-first frontend (`index.html`, `js/app.js`, `js/shell.js`, `css/`). The API applies `backend/schema.sql` at startup.
-- **Database and ingestion:** Treat PostgreSQL as the source of truth. Core tables are `games`, `players`, `events`, `openings`, `categories`, `books`, `chapters`, and `chapter_games`; `games.moves_data` and `games.ai_analysis` are JSONB. `raw_01xq_games` and `crawler_state` support staging and crawler progress. The 01xq crawler stages source data; `backend/importers/xq01_converter.py` normalizes it. Opening taxonomy is defined in `backend/importers/opening_translator.py`; run `python -m backend.importers.opening_translator` after taxonomy changes. `/api/openings/tree` and opening filters on `/api/matches` power its menu and results.
-- **Public identifiers:** Never expose auto-increment IDs in public URLs or UI; use validated 8-character `[a-z0-9]` slugs. Known inconsistency: ky-pho game listing/loading currently returns and routes by `games.id`; do not extend this pattern, and migrate it to slugs when changing that flow.
-- **Localization:** Preserve original Chinese alongside Vietnamese names and Pinyin wherever available (`events.name_cn`, `openings.name_cn`/`name_vi`, and player `name`/`pinyin`). Player nicknames are comma-separated; choose one randomly per rendered card or opened match, then keep it stable while navigating moves.
-- **Viewer behavior:** Use Vietnamese Xiangqi notation: `.` advance, `/` retreat, `-` sideways. Preserve DhtmlXQ move branches and comments; do not flatten variations or discard annotations.
-- **Code and scope:** Write all code comments in English. Keep changes focused and consistent with existing patterns; do not read, edit, or use the root legacy `data/` and `Datas/` directories as sources.
+- Mỗi AI Agent khi bắt đầu phiên mới phải đọc **toàn bộ** `docs/chesspress_technical_spec.md` và đối chiếu nhanh với code/config liên quan trước khi đề xuất hoặc chỉnh sửa code.
+- Trước khi thực hiện thay đổi, xác nhận với người dùng bằng tiếng Việt rằng đã đọc đặc tả; liệt kê các file/module bị ảnh hưởng và ràng buộc kỹ thuật liên quan.
+- `docs/chesspress_technical_spec.md` là Single Source of Truth kỹ thuật. `docs/chesspress_system_overview.md` chỉ là tài liệu tổng quan/tham khảo lịch sử, không dùng làm căn cứ kỹ thuật.
+- Trước `git commit` hoặc `git push` có thay đổi kiến trúc, schema DB, API, crawler, cấu hình Docker hoặc cấu trúc module UI, bắt buộc cập nhật `docs/chesspress_technical_spec.md` theo code/config đã kiểm chứng.
+- Mọi comment trong mã nguồn phải viết bằng tiếng Anh; phản hồi người dùng bằng tiếng Việt.
+
+# Hướng dẫn cho AI coding agent — ChessPress (`chessweb`)
+
+## Quy tắc ngôn ngữ
+
+- Trao đổi và phản hồi cho người dùng bằng tiếng Việt.
+- Mọi comment mới hoặc được chỉnh sửa trong code Python, JavaScript, CSS, SQL và các ngôn ngữ khác phải viết bằng tiếng Anh.
+- Giữ thay đổi tập trung, theo cấu trúc và quy ước hiện có; không đọc, dùng hoặc chỉnh sửa thư mục legacy gốc `data/` và `Datas/`.
+
+## Quy tắc bắt buộc khi commit/push và cập nhật tài liệu
+
+- Với mọi yêu cầu `commit`/`push` hoặc thay đổi tính năng/kiến trúc đáng kể, kiểm tra diff và trạng thái repository; chỉ sửa `docs/chesspress_system_overview.md` khi người dùng yêu cầu.
+- Chỉ ghi những gì xác minh được từ code và cấu hình hiện tại. Không suy diễn, bịa số liệu hoặc mô tả tính năng chưa tồn tại.
+- Khi cập nhật overview, giữ lại kiến trúc cốt lõi và các luồng nghiệp vụ hiện hành. Không xóa hay thay thế mô tả cốt lõi chỉ vì đang sửa một phân hệ.
+- Đối chiếu các phần liên quan khi cần: Docker Compose, backend và schema, engine/chấm điểm, crawler và bộ lọc, Admin/Quick Preview, Editor và public Viewer. Cập nhật các mô tả lỗi thời; không coi nội dung tài liệu cũ là bằng chứng thay cho code/cấu hình.
+- `docs/chesspress_system_overview.md` là tư liệu tổng quan/tham khảo lịch sử, không phải nguồn sự thật kỹ thuật; không ghi suy đoán hoặc xóa nhầm kiến trúc cốt lõi.
+- Khi có thay đổi kiến trúc, schema, API, crawler, Docker hoặc cấu trúc module UI được commit/push, bắt buộc đồng bộ `docs/chesspress_technical_spec.md` trước thao tác Git đó.
+- Không tự commit hoặc push nếu người dùng không yêu cầu.
+
+## Chạy và kiểm thử
+
+- Chạy ứng dụng qua Docker Compose. Không khởi chạy tiến trình Python backend trực tiếp trên host để chiếm hoặc thay thế cổng `8787`; backend chạy trong container Compose.
+- Cấu hình hiện tại trong `docker-compose.yml` gồm service `backend` và `postgres`, ánh xạ HTTP backend ra cổng `8787`, và mount `./engines/pikafish` vào `/opt/pikafish` chỉ đọc. Hãy kiểm tra Compose thực tế trước khi sửa hoặc mô tả lại các chi tiết triển khai này.
+- Dùng lệnh Docker Compose của repository cho vận hành và xác minh tích hợp; dùng các kiểm tra nhỏ nhất phù hợp với thay đổi. Không khởi tạo dịch vụ phụ hoặc làm thay đổi dữ liệu production khi chưa được yêu cầu.
+
+## Dữ liệu và nghiệp vụ
+
+- PostgreSQL là nguồn dữ liệu chuẩn; schema được khai báo trong `backend/schema.sql`.
+- Giữ rạch ròi hai nghiệp vụ:
+  - **Kho Ván Đấu:** `games`, dữ liệu nguồn `01xq`, crawler, chuyển đổi/nạp dữ liệu và kiểm tra vệ sinh ván.
+  - **Thư viện Sách:** `categories -> books -> chapters -> chapter_games`; không nhập nhằng luồng quản trị sách với crawler hoặc kho ván đấu.
+- Các bảng staging và trạng thái crawler như `raw_01xq_games`, `ignored_01xq_games`, `crawler_state` phục vụ ingestion/vận hành crawler; xác minh schema trước khi dựa vào tên hoặc cấu trúc cụ thể.
+- Không đưa ID tự tăng vào URL hoặc giao diện công khai; dùng slug đã được kiểm tra theo quy ước của dự án. Không mở rộng các luồng cũ còn dùng ID công khai.
+- Giữ nguyên tên tiếng Trung, tên tiếng Việt và Pinyin khi có dữ liệu tương ứng. Nickname kỳ thủ được phân tách bằng dấu phẩy; nếu chọn ngẫu nhiên khi hiển thị, giữ nickname ổn định trong suốt thao tác xem ván.
+
+## Kỳ phổ, engine và giao diện
+
+- Dùng ký hiệu SGK tiếng Việt: `.` tiến, `/` thoái, `-` bình. Giữ cách đánh số hiệp Tiên/Hậu chuẩn và nhất quán trong Viewer, Editor và các giao diện xem trước.
+- Bảo toàn nhánh phụ DhtmlXQ, lời bình và chú giải; không làm phẳng biến hoặc loại bỏ annotation.
+- Quy điểm engine về góc nhìn bên Đỏ ở mọi API, dữ liệu lưu và giao diện; điểm dương có lợi cho Đỏ, điểm âm có lợi cho Đen.
+- Khi thay đổi chấm điểm ván, kiểm tra cách tính và hiển thị sáu giá trị điểm theo ba giai đoạn (khai cuộc, trung cuộc, tàn cuộc) cho hai bên; phân biệt chúng với điểm tổng hợp mỗi bên và các chỉ số riêng như độ kịch tính/biến động. Không khẳng định engine trực tiếp tính các chỉ số tổng hợp nếu code chỉ suy ra chúng từ chuỗi điểm.
+- Các bề mặt chính gồm Admin (`admin/`), khung QUICK PREVIEW, Editor (`admin/editor/`) và public Viewer (`js/`, `css/`). Khi thêm hoặc sửa hành vi xem ván, dùng renderer/helper dùng chung phù hợp thay vì nhân bản logic giữa Quick Preview và trang xem ván; giữ trải nghiệm và dữ liệu nhất quán.
+- Theo cấu trúc frontend vanilla HTML/CSS/JavaScript và backend FastAPI/Python hiện có; không thêm framework hoặc dependency nếu không cần thiết.
+
+## Nguyên tắc thay đổi
+
+- Trước khi sửa, kiểm tra trạng thái Git và đọc đủ code liên quan; giữ nguyên thay đổi sẵn có của người dùng.
+- Ưu tiên helper, module và pattern hiện có; tránh refactor ngoài phạm vi.
+- Xử lý lỗi rõ ràng theo quy ước repository; không nuốt lỗi hoặc trả kết quả thành công giả.
+- Sau khi sửa, chạy build/test/lint phù hợp với phần thay đổi và báo rõ nếu có kiểm tra nào không chạy được.
