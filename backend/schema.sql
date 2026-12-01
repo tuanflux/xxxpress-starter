@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS games (
     source_ref TEXT,
     is_published BOOLEAN NOT NULL DEFAULT TRUE,
     content_hash TEXT NOT NULL UNIQUE,
+    editor_tree JSONB,
+    editor_meta JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT games_type_chk CHECK (game_type IN ('ky_pho', 'thuc_chien', 'bai_tap')),
@@ -146,6 +148,8 @@ ALTER TABLE games ADD COLUMN IF NOT EXISTS deleted_from_chapter_id BIGINT;
 ALTER TABLE games ADD COLUMN IF NOT EXISTS deleted_from_path TEXT NOT NULL DEFAULT '';
 ALTER TABLE games ADD COLUMN IF NOT EXISTS hygiene_status TEXT NOT NULL DEFAULT 'unchecked';
 ALTER TABLE games ADD COLUMN IF NOT EXISTS hygiene_issues JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE games ADD COLUMN IF NOT EXISTS editor_tree JSONB;
+ALTER TABLE games ADD COLUMN IF NOT EXISTS editor_meta JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE INDEX IF NOT EXISTS games_excitement_idx ON games (excitement);
 CREATE INDEX IF NOT EXISTS games_deleted_at_idx ON games (deleted_at) WHERE deleted_at IS NOT NULL;

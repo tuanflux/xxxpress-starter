@@ -182,6 +182,10 @@ def export_game_pgn(moves_data: dict[str, Any], title: str, result: str = "*") -
         initial_comment = comments.get((branch_id, 0))
         if initial_comment:
             tokens.append(_format_comment(initial_comment))
+        for child_id in children.get((branch_id, 0), []):
+            variation = render_branch(child_id, [row[:] for row in board], start_ply, ancestors + (branch_id,))
+            if variation:
+                tokens.append(f"({variation})")
         for offset in range(0, len(line), 4):
             local_ply = offset // 4 + 1
             absolute_ply = start_ply + local_ply - 1
