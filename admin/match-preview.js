@@ -44,9 +44,6 @@ import "../js/eval-analysis.js?v=2";
     const position = renderer.positionAt(current.DhtmlXQ_binit, current.DhtmlXQ_movelist, ply);
     renderer.render($("#match-preview-board"), position.board, position.last);
     $("#match-preview-ply").textContent = `${position.ply} / ${position.moves.length}`;
-    $("#match-preview-notation").textContent = position.ply
-      ? `Nước ${position.ply}: ${position.lastNotation || "—"}`
-      : "Vị trí ban đầu";
     renderAnalysisAt(position.ply);
   }
 
@@ -64,8 +61,11 @@ import "../js/eval-analysis.js?v=2";
     $("#match-preview-chart-panel").hidden = true;
     $("#match-preview-unscored").hidden = false;
     $("#match-preview-unscored").textContent = "Đang tải dữ liệu…";
-    $("#match-preview-title").textContent = game.title || "Xem nhanh";
-    $("#match-preview-meta").textContent = `${game.red_name || "Chưa rõ"} vs ${game.black_name || "Chưa rõ"} · ${game.event_name || "Chưa rõ giải"} · ${game.played_year || "Chưa rõ năm"} · ${game.opening_name || "Chưa rõ khai cuộc"} · 01xq ${game.source_game_id || "—"}`;
+    $("#match-preview-players").textContent = `${game.red_name || "Chưa rõ"} vs ${game.black_name || "Chưa rõ"}`;
+    $("#match-preview-event").textContent = game.event_name || "Chưa rõ";
+    $("#match-preview-year").textContent = game.played_year || "Chưa rõ";
+    $("#match-preview-opening").textContent = game.opening_name || "Chưa rõ";
+    $("#match-preview-source").textContent = `01xq ${game.source_game_id || "—"}`;
     const issues = Array.isArray(game.hygiene_issues) ? game.hygiene_issues : [];
     $("#match-preview-issues").textContent = issues.map((issue) =>
       `${issue.code}${issue.ply ? ` · ply ${issue.ply}` : ""}: ${issue.detail || ""}`

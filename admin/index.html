@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Chessweb · Data & Crawler Studio</title>
   <link rel="stylesheet" href="/admin-assets/admin.css?v=2">
-  <link rel="stylesheet" href="/admin-assets/admin-wide.css?v=2">
+  <link rel="stylesheet" href="/admin-assets/admin-wide.css?v=4">
   <link rel="stylesheet" href="/css/eval-analysis.css?v=2">
   <link rel="stylesheet" href="/css/board-renderer.css?v=1">
 </head>
@@ -150,16 +150,20 @@
   </main>
   <div id="match-preview-backdrop" class="match-preview-backdrop" aria-hidden="true"></div>
   <aside id="match-preview-drawer" class="match-preview-drawer" aria-label="Xem nhanh ván đấu" aria-hidden="true">
-    <div class="match-drawer-heading"><div><p class="eyebrow">QUICK PREVIEW</p><h2 id="match-preview-title">Xem nhanh</h2></div><button id="match-drawer-close" class="button quiet" aria-label="Đóng">✕</button></div>
-    <div id="match-preview-meta" class="match-preview-meta"></div>
+    <div class="match-drawer-heading"><p class="eyebrow">QUICK PREVIEW</p><button id="match-drawer-close" class="button quiet" aria-label="Đóng">✕</button></div>
+    <dl id="match-preview-meta" class="match-preview-meta">
+      <div><dt>Kỳ thủ</dt><dd id="match-preview-players"></dd></div>
+      <div><dt>Giải</dt><dd id="match-preview-event"></dd></div>
+      <div><dt>Năm</dt><dd id="match-preview-year"></dd></div>
+      <div><dt>Khai cuộc</dt><dd id="match-preview-opening"></dd></div>
+      <div><dt>Nguồn</dt><dd id="match-preview-source"></dd></div>
+    </dl>
     <div id="match-preview-issues" class="match-preview-issues"></div>
     <button id="match-preview-error-jump" class="button quiet" hidden>Nhảy đến nước lỗi</button>
     <div class="match-preview-layout">
       <section class="match-preview-play">
         <div id="match-preview-board" class="match-preview-board board" aria-live="polite"></div>
         <div class="match-preview-controls"><button data-preview-step="-999" aria-label="Về đầu">|&lt;</button><button data-preview-step="-1" aria-label="Lùi một nước">&lt;</button><span id="match-preview-ply">0 / 0</span><button data-preview-step="1" aria-label="Tiến một nước">&gt;</button><button data-preview-step="999" aria-label="Tới cuối">&gt;|</button></div>
-        <p id="match-preview-notation" class="match-preview-notation">Vị trí ban đầu</p>
-        <div class="match-drawer-actions"><button id="match-preview-trash" class="button danger">🗑 Xóa &amp; Chặn 01xq</button><button id="match-preview-promote" class="button secondary">📚 Đưa vào Sách</button></div>
       </section>
       <section class="match-preview-score-card">
         <h3>Thông số điểm</h3>
@@ -171,6 +175,10 @@
         <div id="match-preview-chart" class="ai-chart" aria-label="Đồ thị cục diện"></div>
         <p id="match-preview-hover" class="ai-hover"></p>
       </section>
+      <div class="match-drawer-actions">
+        <button id="match-preview-trash" class="button danger">🗑 Xóa &amp; Chặn 01xq</button>
+        <button id="match-preview-promote" class="button secondary">📚 Đưa vào Sách</button>
+      </div>
     </div>
   </aside>
   <dialog class="studio-modal" id="match-edit-dialog">
@@ -232,6 +240,6 @@
     <div class="modal-actions"><span id="log-status"></span><button class="button secondary" id="copy-import-log">Copy toàn bộ log</button></div>
     <div id="log-content" class="pipeline-steps"></div>
   </dialog>
-  <script type="module" src="/admin-assets/admin.js"></script>
+  <script type="module" src="/admin-assets/admin.js?v=4"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 import "../js/board-renderer.js";
-import "./match-preview.js";
+import "./match-preview.js?v=4";
 import { initializeAdminTabs } from "./admin-core.js";
 import { initImportTab } from "./tabs/tab-import.js";
 import { initCrawlerTab } from "./tabs/tab-crawler.js";
