@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Xiangqi Viewer — DhtmlXQ</title>
-  <link rel="stylesheet" href="css/style.css?v=4" />
+  <link rel="stylesheet" href="css/style.css?v=5" />
 </head>
 <body>
   <header class="site-nav">
@@ -178,16 +178,18 @@
           </div>
         </header>
 
+        <button id="librarySidebarToggle" class="library-sidebar-toggle" type="button" aria-expanded="true">Đóng cây thư viện</button>
         <a class="back-shelf" href="#/ky-pho">← Tủ sách</a>
-        <div id="chapterList" class="chapter-list" role="list"></div>
-
-        <input id="gameSearch" class="search" type="search" placeholder="Tìm ván cờ…" />
-        <div id="gameList" class="game-list" role="list"></div>
+        <input id="gameSearch" class="search" type="search" placeholder="Tìm ván cờ…" aria-label="Tìm trong cây thư viện" />
+        <div id="libraryTree" class="library-tree" role="tree" aria-label="Cây thư viện kỳ phổ"></div>
+        <div id="gameList" class="game-list" hidden></div>
       </aside>
 
       <div class="main">
         <section class="col col-board">
           <a id="matchBack" class="back-shelf match-back" href="#/van-co" hidden>← Ván cờ</a>
+          <div id="readerError" class="reader-error" role="alert" hidden></div>
+          <nav id="readerBreadcrumb" class="reader-breadcrumb" aria-label="Vị trí trong kỳ phổ"></nav>
           <h2 id="gameTitle">Chưa chọn ván</h2>
           <p id="gameMeta" class="meta"></p>
 
@@ -270,7 +272,7 @@
 
   <div id="variationPopup" class="variation-popup" hidden></div>
 
-  <script src="js/app.js?v=4"></script>
-  <script src="js/shell.js?v=4"></script>
+  <script src="js/app.js?v=5"></script>
+  <script src="js/shell.js?v=5"></script>
 </body>
 </html>

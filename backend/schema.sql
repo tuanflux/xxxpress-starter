@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS categories (
     slug TEXT NOT NULL UNIQUE,
     description TEXT NOT NULL DEFAULT '',
     sort_order INTEGER NOT NULL DEFAULT 0,
-    is_active BOOLEAN NOT NULL DEFAULT TRUE
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    is_published BOOLEAN NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE IF NOT EXISTS books (
@@ -20,7 +21,8 @@ CREATE TABLE IF NOT EXISTS books (
     description TEXT NOT NULL DEFAULT '',
     cover_url TEXT,
     sort_order INTEGER NOT NULL DEFAULT 0,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    is_published BOOLEAN NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE IF NOT EXISTS chapters (
@@ -30,6 +32,7 @@ CREATE TABLE IF NOT EXISTS chapters (
     slug TEXT NOT NULL,
     sort_order INTEGER NOT NULL DEFAULT 0,
     source_filename TEXT,
+    is_published BOOLEAN NOT NULL DEFAULT TRUE,
     UNIQUE (book_id, slug)
 );
 
@@ -82,6 +85,7 @@ CREATE TABLE IF NOT EXISTS games (
     has_comments BOOLEAN NOT NULL DEFAULT FALSE,
     source_type TEXT NOT NULL DEFAULT 'dhtmlxq_json',
     source_ref TEXT,
+    is_published BOOLEAN NOT NULL DEFAULT TRUE,
     content_hash TEXT NOT NULL UNIQUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -96,6 +100,29 @@ CREATE TABLE IF NOT EXISTS chapter_games (
     PRIMARY KEY (chapter_id, game_id)
 );
 
+CREATE TABLE IF NOT EXISTS pgn_import_logs (
+    id BIGSERIAL PRIMARY KEY,
+    game_id BIGINT REFERENCES games (id) ON DELETE SET NULL,
+    chapter_id BIGINT REFERENCES chapters (id) ON DELETE SET NULL,
+    category_name TEXT NOT NULL DEFAULT '',
+    book_name TEXT NOT NULL DEFAULT '',
+    chapter_name TEXT NOT NULL DEFAULT '',
+    filename TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL CHECK (status IN ('success', 'error')),
+    main_moves_count INTEGER NOT NULL DEFAULT 0,
+    variations_count INTEGER NOT NULL DEFAULT 0,
+    viewer_url TEXT NOT NULL DEFAULT '',
+    pipeline_log JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE pgn_import_logs ADD COLUMN IF NOT EXISTS chapter_id BIGINT REFERENCES chapters (id) ON DELETE SET NULL;
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS is_published BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE books ADD COLUMN IF NOT EXISTS is_published BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE chapters ADD COLUMN IF NOT EXISTS is_published BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE games ADD COLUMN IF NOT EXISTS is_published BOOLEAN NOT NULL DEFAULT TRUE;
+
 CREATE INDEX IF NOT EXISTS categories_parent_idx ON categories (parent_id);
 CREATE INDEX IF NOT EXISTS categories_menu_group_idx ON categories (menu_group, sort_order);
 CREATE INDEX IF NOT EXISTS books_category_idx ON books (category_id, sort_order);
@@ -107,12 +134,19 @@ CREATE INDEX IF NOT EXISTS games_event_idx ON games (event_id);
 CREATE INDEX IF NOT EXISTS games_red_player_idx ON games (red_player_id);
 CREATE INDEX IF NOT EXISTS games_black_player_idx ON games (black_player_id);
 CREATE INDEX IF NOT EXISTS chapter_games_game_idx ON chapter_games (game_id);
+CREATE INDEX IF NOT EXISTS pgn_import_logs_game_idx ON pgn_import_logs (game_id);
+CREATE INDEX IF NOT EXISTS pgn_import_logs_chapter_idx ON pgn_import_logs (chapter_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS pgn_import_logs_created_idx ON pgn_import_logs (created_at DESC);
 
 ALTER TABLE games ADD COLUMN IF NOT EXISTS ai_analysis JSONB;
 ALTER TABLE games ADD COLUMN IF NOT EXISTS excitement DOUBLE PRECISION;
 ALTER TABLE games ADD COLUMN IF NOT EXISTS volatility DOUBLE PRECISION;
+ALTER TABLE games ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+ALTER TABLE games ADD COLUMN IF NOT EXISTS deleted_from_chapter_id BIGINT;
+ALTER TABLE games ADD COLUMN IF NOT EXISTS deleted_from_path TEXT NOT NULL DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS games_excitement_idx ON games (excitement);
+CREATE INDEX IF NOT EXISTS games_deleted_at_idx ON games (deleted_at) WHERE deleted_at IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS raw_01xq_games (
     source_id BIGINT PRIMARY KEY,

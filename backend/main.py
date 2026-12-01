@@ -24,6 +24,7 @@ from sqlalchemy.engine import Connection
 from backend.db import ROOT, apply_schema, get_engine
 from backend.importers.event_translator import translate_round
 from backend.importers.opening_translator import OPENING_GROUPS
+from backend.admin import page_router as admin_page_router, router as admin_router
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -48,7 +49,7 @@ async def disable_static_cache(request, call_next):
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["GET", "POST"],
+    allow_methods=["*"],
     allow_headers=["*"],
 )
 
@@ -57,18 +58,29 @@ def _books(conn: Connection) -> list[dict[str, Any]]:
     book_rows = conn.execute(
         text(
             """
-            SELECT id, slug, title, description, sort_order
-            FROM books
-            ORDER BY sort_order, title
+            SELECT b.id,b.slug,b.title,b.description,b.sort_order
+            FROM books b JOIN categories cat ON cat.id=b.category_id
+            WHERE b.is_published AND cat.menu_group='ky_pho' AND cat.is_active
+              AND NOT EXISTS (
+                  WITH RECURSIVE ancestors AS (
+                      SELECT id,parent_id,is_published FROM categories WHERE id=cat.id
+                      UNION ALL
+                      SELECT parent.id,parent.parent_id,parent.is_published
+                      FROM categories parent JOIN ancestors child ON parent.id=child.parent_id
+                  )
+                  SELECT 1 FROM ancestors WHERE NOT is_published
+              )
+            ORDER BY b.sort_order,b.title
             """
         )
     ).mappings().all()
     chapter_rows = conn.execute(
         text(
             """
-            SELECT book_id, slug, title, sort_order
-            FROM chapters
-            ORDER BY book_id, sort_order, id
+            SELECT c.book_id,c.slug,c.title,c.sort_order
+            FROM chapters c JOIN books b ON b.id=c.book_id
+            WHERE c.is_published AND b.is_published
+            ORDER BY c.book_id,c.sort_order,c.id
             """
         )
     ).mappings().all()
@@ -94,9 +106,17 @@ def _menu_tree(conn: Connection) -> list[dict[str, Any]]:
     categories = conn.execute(
         text(
             """
-            SELECT id, parent_id, name, slug, sort_order
-            FROM categories
-            WHERE menu_group = 'ky_pho' AND is_active
+            WITH RECURSIVE visible_categories AS (
+                SELECT id,parent_id,name,slug,sort_order
+                FROM categories
+                WHERE menu_group='ky_pho' AND is_active AND is_published AND parent_id IS NULL
+                UNION ALL
+                SELECT child.id,child.parent_id,child.name,child.slug,child.sort_order
+                FROM categories child JOIN visible_categories parent ON child.parent_id=parent.id
+                WHERE child.menu_group='ky_pho' AND child.is_active AND child.is_published
+            )
+            SELECT id,parent_id,name,slug,sort_order
+            FROM visible_categories
             ORDER BY sort_order, id
             """
         )
@@ -104,19 +124,27 @@ def _menu_tree(conn: Connection) -> list[dict[str, Any]]:
     books = conn.execute(
         text(
             """
-            SELECT b.category_id, b.slug, b.title, b.sort_order,
+            SELECT b.id, b.category_id, b.slug, b.title, b.sort_order,
                    (
                        SELECT c.slug
                        FROM chapters c
-                       WHERE c.book_id = b.id
+                       WHERE c.book_id = b.id AND c.is_published
                        ORDER BY c.sort_order, c.id
                        LIMIT 1
                    ) AS first_chapter
-            FROM books b
+            FROM books b JOIN categories cat ON cat.id=b.category_id
+            WHERE b.is_published AND cat.menu_group='ky_pho' AND cat.is_active
             ORDER BY b.sort_order, b.title
             """
         )
     ).mappings().all()
+    chapters_by_book: dict[int, list[dict[str, Any]]] = {}
+    for row in conn.execute(
+        text("""SELECT c.book_id,c.slug,c.title,c.sort_order FROM chapters c
+                JOIN books b ON b.id=c.book_id
+                WHERE c.is_published AND b.is_published ORDER BY c.book_id,c.sort_order,c.id""")
+    ).mappings():
+        chapters_by_book.setdefault(int(row["book_id"]), []).append(dict(row))
     nodes: dict[int, dict[str, Any]] = {}
     for row in categories:
         nodes[int(row["id"])] = {
@@ -148,7 +176,17 @@ def _menu_tree(conn: Connection) -> list[dict[str, Any]]:
                 "name": row["title"],
                 "slug": row["slug"],
                 "href": href,
-                "children": [],
+                "children": [
+                    {
+                        "type": "chapter",
+                        "name": chapter["title"],
+                        "slug": chapter["slug"],
+                        "href": f"#/ky-pho/{row['slug']}/{chapter['slug']}",
+                        "children": [],
+                        "_sort": chapter["sort_order"],
+                    }
+                    for chapter in chapters_by_book.get(int(row["id"]), [])
+                ],
                 "_sort": 1000 + int(row["sort_order"] or 0),
             }
         )
@@ -172,6 +210,112 @@ def menu_ky_pho() -> dict[str, Any]:
         return {"items": _menu_tree(conn)}
 
 
+@app.get("/api/ky-pho/tree")
+def ky_pho_library_tree() -> dict[str, Any]:
+    with get_engine().connect() as conn:
+        category_rows = conn.execute(
+            text("""WITH RECURSIVE visible_categories AS (
+                    SELECT id,parent_id,name,slug,sort_order FROM categories
+                    WHERE menu_group='ky_pho' AND is_active AND is_published AND parent_id IS NULL
+                    UNION ALL
+                    SELECT child.id,child.parent_id,child.name,child.slug,child.sort_order
+                    FROM categories child JOIN visible_categories parent ON child.parent_id=parent.id
+                    WHERE child.menu_group='ky_pho' AND child.is_active AND child.is_published
+                )
+                SELECT id,parent_id,name,slug,sort_order FROM visible_categories ORDER BY sort_order,id""")
+        ).mappings().all()
+        book_rows = conn.execute(
+            text("""SELECT b.id,b.category_id,b.title,b.slug,b.sort_order FROM books b
+                JOIN categories cat ON cat.id=b.category_id
+                WHERE b.is_published AND cat.menu_group='ky_pho' AND cat.is_active
+                  AND NOT EXISTS (WITH RECURSIVE ancestors AS (
+                      SELECT id,parent_id,is_published FROM categories WHERE id=cat.id
+                      UNION ALL SELECT parent.id,parent.parent_id,parent.is_published
+                      FROM categories parent JOIN ancestors child ON parent.id=child.parent_id
+                  ) SELECT 1 FROM ancestors WHERE NOT is_published)
+                ORDER BY b.sort_order,b.id""")
+        ).mappings().all()
+        chapter_rows = conn.execute(
+            text("""SELECT c.id,c.book_id,c.title,c.slug,c.sort_order,g.slug AS game_slug,
+                           g.title AS game_title,g.total_main_moves,cg.sort_order AS game_sort_order
+                    FROM chapters c LEFT JOIN chapter_games cg ON cg.chapter_id=c.id
+                    JOIN books b ON b.id=c.book_id JOIN categories cat ON cat.id=b.category_id
+                    LEFT JOIN games g ON g.id=cg.game_id AND g.deleted_at IS NULL AND g.is_published
+                    WHERE c.is_published AND b.is_published AND cat.menu_group='ky_pho' AND cat.is_active
+                      AND NOT EXISTS (WITH RECURSIVE ancestors AS (
+                          SELECT id,parent_id,is_published FROM categories WHERE id=cat.id
+                          UNION ALL SELECT parent.id,parent.parent_id,parent.is_published
+                          FROM categories parent JOIN ancestors child ON parent.id=child.parent_id
+                      ) SELECT 1 FROM ancestors WHERE NOT is_published)
+                    ORDER BY c.sort_order,c.id,cg.sort_order,g.id""")
+        ).mappings().all()
+
+    chapters_by_book: dict[int, list[dict[str, Any]]] = {}
+    chapter_lookup: dict[int, dict[str, Any]] = {}
+    for row in chapter_rows:
+        book_id, chapter_id = int(row["book_id"]), int(row["id"])
+        chapter = chapter_lookup.get(chapter_id)
+        if chapter is None:
+            chapter = {
+                "id": chapter_id, "type": "chapter", "title": row["title"], "slug": row["slug"],
+                "sort_order": int(row["sort_order"]), "games": [],
+            }
+            chapter_lookup[chapter_id] = chapter
+            chapters_by_book.setdefault(book_id, []).append(chapter)
+        if row["game_slug"]:
+            chapter["games"].append({
+                "slug": row["game_slug"], "title": row["game_title"],
+                "total_main_moves": int(row["total_main_moves"] or 0),
+                "sort_order": int(row["game_sort_order"] or 0),
+            })
+
+    books_by_category: dict[int, list[dict[str, Any]]] = {}
+    for row in book_rows:
+        book = {
+            "id": int(row["id"]), "type": "book", "title": row["title"], "slug": row["slug"],
+            "sort_order": int(row["sort_order"]), "chapters": chapters_by_book.get(int(row["id"]), []),
+        }
+        books_by_category.setdefault(int(row["category_id"]), []).append(book)
+
+    categories: dict[int, dict[str, Any]] = {}
+    for row in category_rows:
+        categories[int(row["id"])] = {
+            "id": int(row["id"]), "type": "category", "title": row["name"], "slug": row["slug"],
+            "sort_order": int(row["sort_order"]), "children": [],
+        }
+    roots: list[dict[str, Any]] = []
+    for row in category_rows:
+        node = categories[int(row["id"])]
+        parent_id = row["parent_id"]
+        if parent_id is not None and int(parent_id) in categories:
+            categories[int(parent_id)]["children"].append(node)
+        else:
+            roots.append(node)
+    for category_id, books in books_by_category.items():
+        if category_id in categories:
+            categories[category_id]["books"] = books
+
+    def add_counts(node: dict[str, Any]) -> int:
+        count = sum(len(chapter["games"]) for book in node.get("books", []) for chapter in book["chapters"])
+        for child in node["children"]:
+            count += add_counts(child)
+        node["game_count"] = count
+        node["children"].sort(key=lambda item: (item["sort_order"], item["title"].casefold(), item["id"]))
+        for book in node.get("books", []):
+            book["game_count"] = sum(len(chapter["games"]) for chapter in book["chapters"])
+            book["chapters"].sort(key=lambda item: (item["sort_order"], item["title"].casefold(), item["id"]))
+            for chapter in book["chapters"]:
+                chapter["book_slug"] = book["slug"]
+                chapter["games"].sort(key=lambda item: (item["sort_order"], item["title"].casefold()))
+        node.setdefault("books", []).sort(key=lambda item: (item["sort_order"], item["title"].casefold(), item["id"]))
+        return count
+
+    for root in roots:
+        add_counts(root)
+    roots.sort(key=lambda item: (item["sort_order"], item["title"].casefold(), item["id"]))
+    return {"categories": roots}
+
+
 @app.get("/api/ky-pho")
 def list_books() -> dict[str, Any]:
     with get_engine().connect() as conn:
@@ -185,9 +329,14 @@ def category_books(slug: str) -> dict[str, Any]:
         category = conn.execute(
             text(
                 """
-                SELECT id, name, slug, description
-                FROM categories
-                WHERE slug = :slug AND menu_group = 'ky_pho' AND is_active
+                SELECT cat.id,cat.name,cat.slug,cat.description
+                    FROM categories cat
+                    WHERE cat.slug = :slug AND cat.menu_group = 'ky_pho' AND cat.is_active AND cat.is_published
+                      AND NOT EXISTS (WITH RECURSIVE ancestors AS (
+                          SELECT id,parent_id,is_published FROM categories WHERE id=cat.id
+                          UNION ALL SELECT parent.id,parent.parent_id,parent.is_published
+                          FROM categories parent JOIN ancestors child ON parent.id=child.parent_id
+                      ) SELECT 1 FROM ancestors WHERE NOT is_published)
                 """
             ),
             {"slug": slug},
@@ -197,7 +346,15 @@ def category_books(slug: str) -> dict[str, Any]:
         owned = {
             row["slug"]
             for row in conn.execute(
-                text("SELECT slug FROM books WHERE category_id = :category_id"),
+                text("""WITH RECURSIVE category_tree AS (
+                           SELECT id FROM categories WHERE id=:category_id AND is_published
+                           UNION ALL
+                           SELECT child.id FROM categories child
+                           JOIN category_tree parent ON child.parent_id=parent.id
+                           WHERE child.is_published AND child.is_active
+                       )
+                       SELECT b.slug FROM books b
+                       JOIN category_tree ct ON ct.id=b.category_id"""),
                 {"category_id": category["id"]},
             ).mappings()
         }
@@ -220,7 +377,14 @@ def chapter_games(book_slug: str, chapter_slug: str) -> dict[str, Any]:
                 SELECT c.title AS chapter_title, b.title AS book_title
                 FROM chapters c
                 JOIN books b ON b.id = c.book_id
-                WHERE b.slug = :book_slug AND c.slug = :chapter_slug
+                JOIN categories cat ON cat.id=b.category_id
+                WHERE b.slug=:book_slug AND c.slug=:chapter_slug AND b.is_published
+                  AND c.is_published AND cat.is_active AND cat.menu_group='ky_pho'
+                  AND NOT EXISTS (WITH RECURSIVE ancestors AS (
+                      SELECT id,parent_id,is_published FROM categories WHERE id=cat.id
+                      UNION ALL SELECT parent.id,parent.parent_id,parent.is_published
+                      FROM categories parent JOIN ancestors child ON parent.id=child.parent_id
+                  ) SELECT 1 FROM ancestors WHERE NOT is_published)
                 """
             ),
             {"book_slug": book_slug, "chapter_slug": chapter_slug},
@@ -230,12 +394,20 @@ def chapter_games(book_slug: str, chapter_slug: str) -> dict[str, Any]:
         rows = conn.execute(
             text(
                 """
-                SELECT g.id, g.title, g.total_main_moves, g.has_variations, g.has_comments
+                SELECT g.slug, g.title, g.total_main_moves, g.has_variations, g.has_comments
                 FROM chapters c
                 JOIN books b ON b.id = c.book_id
                 JOIN chapter_games cg ON cg.chapter_id = c.id
                 JOIN games g ON g.id = cg.game_id
-                WHERE b.slug = :book_slug AND c.slug = :chapter_slug
+                JOIN categories cat ON cat.id=b.category_id
+                WHERE b.slug=:book_slug AND c.slug=:chapter_slug AND b.is_published
+                  AND c.is_published AND g.is_published AND g.deleted_at IS NULL
+                  AND cat.is_active AND cat.menu_group='ky_pho'
+                  AND NOT EXISTS (WITH RECURSIVE ancestors AS (
+                      SELECT id,parent_id,is_published FROM categories WHERE id=cat.id
+                      UNION ALL SELECT parent.id,parent.parent_id,parent.is_published
+                      FROM categories parent JOIN ancestors child ON parent.id=child.parent_id
+                  ) SELECT 1 FROM ancestors WHERE NOT is_published)
                 ORDER BY cg.sort_order, g.id
                 """
             ),
@@ -246,7 +418,7 @@ def chapter_games(book_slug: str, chapter_slug: str) -> dict[str, Any]:
         "bookTitle": chapter["book_title"],
         "games": [
             {
-                "id": int(row["id"]),
+                "slug": row["slug"],
                 "title": row["title"],
                 "totalMainMoves": int(row["total_main_moves"]),
                 "hasVariations": bool(row["has_variations"]),
@@ -257,8 +429,8 @@ def chapter_games(book_slug: str, chapter_slug: str) -> dict[str, Any]:
     }
 
 
-@app.get("/api/ky-pho/{book_slug}/{chapter_slug}/games/{game_id}")
-def chapter_game(book_slug: str, chapter_slug: str, game_id: int) -> JSONResponse:
+@app.get("/api/ky-pho/{book_slug}/{chapter_slug}/games/{game_slug}")
+def chapter_game(book_slug: str, chapter_slug: str, game_slug: str) -> JSONResponse:
     """One stored DhtmlXQ object, wrapped the same way the JSON files were."""
     with get_engine().connect() as conn:
         row = conn.execute(
@@ -269,10 +441,18 @@ def chapter_game(book_slug: str, chapter_slug: str, game_id: int) -> JSONRespons
                 JOIN chapter_games cg ON cg.game_id = g.id
                 JOIN chapters c ON c.id = cg.chapter_id
                 JOIN books b ON b.id = c.book_id
-                WHERE g.id = :game_id AND b.slug = :book_slug AND c.slug = :chapter_slug
+                WHERE g.slug = :game_slug AND b.slug = :book_slug AND c.slug = :chapter_slug
+                  AND g.deleted_at IS NULL AND g.is_published AND c.is_published AND b.is_published
+                  AND EXISTS (SELECT 1 FROM categories cat WHERE cat.id=b.category_id
+                      AND cat.menu_group='ky_pho' AND cat.is_active
+                      AND NOT EXISTS (WITH RECURSIVE ancestors AS (
+                          SELECT id,parent_id,is_published FROM categories WHERE id=cat.id
+                          UNION ALL SELECT parent.id,parent.parent_id,parent.is_published
+                          FROM categories parent JOIN ancestors child ON parent.id=child.parent_id
+                      ) SELECT 1 FROM ancestors WHERE NOT is_published))
                 """
             ),
-            {"game_id": game_id, "book_slug": book_slug, "chapter_slug": chapter_slug},
+            {"game_slug": game_slug, "book_slug": book_slug, "chapter_slug": chapter_slug},
         ).mappings().first()
     if not row:
         raise HTTPException(status_code=404, detail="Game not found")
@@ -796,8 +976,16 @@ def index() -> FileResponse:
     return FileResponse(ROOT / "index.html")
 
 
+@app.get("/admin", include_in_schema=False)
+def admin_studio() -> FileResponse:
+    return FileResponse(ROOT / "admin" / "index.html")
+
+
+app.include_router(admin_router)
+app.include_router(admin_page_router)
 app.mount("/css", StaticFiles(directory=ROOT / "css"), name="css")
 app.mount("/js", StaticFiles(directory=ROOT / "js"), name="js")
+app.mount("/admin-assets", StaticFiles(directory=ROOT / "admin"), name="admin-assets")
 
 
 if __name__ == "__main__":

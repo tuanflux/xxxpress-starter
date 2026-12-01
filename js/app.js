@@ -1030,6 +1030,7 @@
     resetViewerState();
     games = (payload?.games || []).map((game) => ({
       id: game.id,
+      slug: game.slug,
       DhtmlXQ_title: game.title,
       _mainMoves: game.totalMainMoves,
     }));

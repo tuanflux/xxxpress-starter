@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chessweb · Data & Crawler Studio</title>
+  <link rel="stylesheet" href="/admin-assets/admin.css">
+  <link rel="stylesheet" href="/admin-assets/admin-wide.css">
+</head>
+<body>
+  <main class="studio-shell">
+    <header class="topbar">
+      <a class="brand" href="/">♟ <span>CHESSWEB</span></a>
+      <div><p class="eyebrow">INTERNAL TOOLS</p><h1>Data &amp; Crawler Studio</h1></div>
+      <span class="security-note">Chưa bật xác thực</span>
+    </header>
+
+    <nav class="tabs" aria-label="Studio sections">
+      <button class="tab active" data-tab="pgn">01 · Nạp Sách / Kỳ Phổ</button>
+      <button class="tab" data-tab="crawler">02 · Cập nhật Ván Đấu</button>
+      <button class="tab" data-tab="library">03 · Quản lý Menu &amp; Ván cờ</button>
+    </nav>
+
+    <section class="panel active" id="pgn-panel">
+      <div class="section-heading"><div><p class="eyebrow">PGN IMPORTER</p><h2>Nạp bài học từ PGN</h2></div><div class="heading-actions"><button class="button quiet" id="open-import-history">📜 Lịch sử Import</button><button class="button quiet" id="reload-taxonomy">Tải lại danh mục</button></div></div>
+      <div class="taxonomy-grid">
+        <label>Danh mục<select id="category-select"></select><span class="inline-create"><input id="category-name" placeholder="Tên danh mục"><select id="category-parent" aria-label="Danh mục cha"><option value="">Danh mục gốc</option></select><button class="button small" data-create="category">+ Tạo mới</button></span></label>
+        <label>Sách<select id="book-select" disabled></select><span class="inline-create"><input id="book-name" placeholder="Tên sách"><button class="button small" data-create="book">+ Tạo mới</button></span></label>
+        <label>Chương<select id="chapter-select" disabled></select><span class="inline-create"><input id="chapter-name" placeholder="Tên chương"><button class="button small" data-create="chapter">+ Tạo mới</button></span></label>
+      </div>
+      <label class="drop-zone" id="drop-zone"><input id="pgn-files" type="file" accept=".pgn,text/plain" multiple><span class="drop-icon">⇧</span><strong>Kéo thả hoặc chọn file .pgn</strong><small>Hỗ trợ nhiều file và nhiều ván trong mỗi file · tối đa 20 MiB/file</small><span id="file-list" class="file-list">Chưa chọn file</span></label>
+      <div class="action-row"><button class="button secondary" id="preview-pgn">Phân tích xem trước</button><button class="button primary" id="save-pgn" disabled>Nạp vào chương</button><span id="pgn-message" class="message"></span></div>
+      <div class="preview-wrap" id="pgn-preview"><div class="empty-state">Bản xem trước sẽ hiển thị số nước, biến nhánh, chú giải và vị trí khởi đầu.</div></div>
+      <section class="import-session">
+        <div class="section-heading"><div><p class="eyebrow">CURRENT SESSION</p><h2>Bài vừa nạp trong phiên này</h2></div><span id="session-import-count">0 bài</span></div>
+        <div class="preview-wrap" id="session-imports"><div class="empty-state">Các bài vừa nạp sẽ xuất hiện tại đây. Lịch sử cũ chỉ tải khi mở “Lịch sử Import”.</div></div>
+      </section>
+      <details class="taxonomy-inspector"><summary>Xem cấu trúc taxonomy</summary><pre id="taxonomy-json">Đang tải…</pre></details>
+    </section>
+
+    <section class="panel" id="crawler-panel">
+      <div class="section-heading"><div><p class="eyebrow">01XQ.COM</p><h2>Bảng điều khiển crawler</h2></div><span class="status-pill" id="crawler-status">Đang kết nối…</span></div>
+      <div class="crawler-layout">
+        <div class="crawler-controls">
+          <article class="card"><h3>Cập nhật ván mới nhất</h3><div class="form-grid">
+            <label>Giới hạn ván mới<input id="sync-limit" type="number" min="1" value="100"></label><label>Lookback<input id="sync-lookback" type="number" min="1" value="50"></label>
+          </div><label class="check"><input id="filter-whitelist" type="checkbox" checked> Chỉ lưu ván có kỳ thủ trong whitelist</label><label class="check"><input id="both-players" type="checkbox"> Bắt buộc cả hai kỳ thủ nằm trong whitelist</label><button class="button primary full" id="start-sync">Chạy sync-new</button></article>
+          <article class="card"><div class="card-heading"><h3>Cào theo kỳ thủ</h3><span id="roster-count">—</span></div>
+            <div class="filter-buttons"><button class="button small quiet" data-filter="zero">Chưa có ván (0)</button><button class="button small quiet" data-filter="incomplete">Chưa cào hết</button><button class="button small quiet" data-filter="all">Tất cả</button></div>
+            <input id="player-search" class="search" type="search" placeholder="Tìm tên Việt, chữ Hán hoặc Pinyin">
+            <div id="players-list" class="players-list"><div class="empty-state">Đang tải danh sách kỳ thủ…</div></div>
+            <label>Tên kỳ thủ mới<input id="manual-player" placeholder="Tên chữ Hán hoặc tên trên 01xq.com"></label><label class="check"><input id="save-manual" type="checkbox"> Lưu kỳ thủ mới vào kythu.json</label>
+            <div class="form-grid"><label>Giới hạn ván hợp lệ<input id="player-limit" type="number" min="1" value="100"></label><label>Số trang mỗi kỳ thủ<input id="max-pages" type="number" min="1" value="10"></label></div>
+            <button class="button primary full" id="start-players">Cào kỳ thủ đã chọn</button>
+          </article>
+          <button class="button danger full" id="stop-crawler" disabled>Dừng an toàn</button>
+        </div>
+        <article class="card console-card"><div class="card-heading"><div><h3>Console</h3><small id="crawler-summary">Chưa có tác vụ</small></div><button class="button small quiet" id="clear-log">Xóa log</button></div><div id="crawler-console" class="console" aria-live="polite"><div class="console-line muted">Nhật ký crawl sẽ xuất hiện tại đây.</div></div></article>
+      </div>
+    </section>
+    <section class="panel" id="library-panel">
+      <div class="section-heading">
+        <div><p class="eyebrow">LIBRARY MANAGEMENT</p><h2>Quản lý Menu &amp; Ván cờ</h2></div>
+        <div class="heading-actions"><button class="button secondary" id="library-add-root">+ Thêm danh mục gốc</button><button class="button quiet" id="library-trash-open">🗑 Thùng rác (0)</button><button class="button quiet" id="library-refresh">Làm mới</button></div>
+      </div>
+      <div class="library-admin-layout">
+        <section class="library-admin-tree-pane card">
+          <div class="card-heading"><h3>Cây thư viện</h3><span id="library-tree-status"></span></div>
+          <div id="library-admin-tree" class="library-admin-tree"><div class="empty-state">Đang tải cây menu…</div></div>
+        </section>
+        <section class="library-admin-games-pane card">
+          <div class="library-admin-toolbar">
+            <div id="library-breadcrumb" class="library-admin-breadcrumb">Toàn bộ thư viện</div>
+            <input id="library-game-search" class="search" type="search" placeholder="Tìm tên bài hoặc file…">
+            <div class="library-game-filters" role="group" aria-label="Lọc trạng thái bình chú">
+              <button type="button" class="button small quiet active" data-library-filter="all">Tất cả</button>
+              <button type="button" class="button small quiet" data-library-filter="no-comments">Chưa có bình chú</button>
+              <button type="button" class="button small quiet" data-library-filter="comments">Đã có bình chú</button>
+              <button type="button" class="button small quiet" data-library-filter="draft">Đang ẩn (Nháp)</button>
+            </div>
+            <div id="library-bulk-actions" class="library-bulk-actions" hidden>
+              <span id="library-selected-count">Đã chọn 0 ván</span>
+              <button id="library-select-all" class="button quiet">Chọn toàn bộ ván trong mục này</button>
+              <button id="library-bulk-move" class="button secondary">⇄ Di chuyển đã chọn</button>
+              <button id="library-bulk-delete" class="button danger">🗑 Bỏ vào thùng rác</button>
+              <button id="library-bulk-publish" class="button secondary" hidden>Công khai đã chọn</button>
+              <button id="library-bulk-unpublish" class="button quiet" hidden>Ẩn đã chọn</button>
+              <button id="library-bulk-restore" class="button secondary" hidden>↩ Khôi phục</button>
+              <button id="library-bulk-permanent" class="button danger" hidden>✕ Xóa vĩnh viễn</button>
+              <button id="library-clear-selection" class="button quiet">Bỏ chọn</button>
+            </div>
+          </div>
+          <div id="library-trash-actions" class="library-trash-actions" hidden><button id="library-trash-purge" class="button danger">Dọn sạch thùng rác</button></div>
+          <div id="library-game-table" class="preview-wrap"><div class="empty-state">Chọn danh mục, sách hoặc chương để xem bài.</div></div>
+        </section>
+      </div>
+      <p id="library-message" class="message" role="status"></p>
+    </section>
+    <footer>Chessweb · Xiangqi study and professional game archive</footer>
+  </main>
+  <dialog class="studio-modal" id="library-node-dialog">
+    <form id="library-node-form">
+      <div class="modal-heading"><div><p class="eyebrow">LIBRARY NODE</p><h2 id="library-node-dialog-title">Sửa mục</h2></div><button class="button quiet modal-close" type="button" data-close="library-node-dialog" aria-label="Đóng">✕</button></div>
+      <input id="library-node-mode" type="hidden"><input id="library-node-type" type="hidden"><input id="library-node-id" type="hidden">
+      <label>Tên mục<input id="library-node-name" required maxlength="200"></label>
+      <label id="library-node-parent-label">Vị trí cha<select id="library-node-parent"></select></label>
+      <div class="modal-actions"><button class="button quiet" type="button" data-close="library-node-dialog">Hủy</button><button class="button primary" type="submit">Lưu</button></div>
+    </form>
+  </dialog>
+  <dialog class="studio-modal" id="library-game-move-dialog">
+    <form id="library-game-move-form">
+      <div class="modal-heading"><div><p class="eyebrow">MOVE GAMES</p><h2>Chuyển bài vào chương</h2></div><button class="button quiet modal-close" type="button" data-close="library-game-move-dialog" aria-label="Đóng">✕</button></div>
+      <label>Danh mục<select id="library-move-category" required></select></label>
+      <label>Sách<select id="library-move-book" required disabled></select></label>
+      <label>Chương<select id="library-move-chapter" required disabled></select></label>
+      <div class="modal-actions"><button class="button quiet" type="button" data-close="library-game-move-dialog">Hủy</button><button class="button primary" type="submit">Di chuyển</button></div>
+    </form>
+  </dialog>
+  <dialog class="studio-modal" id="library-merge-dialog">
+    <form id="library-merge-form">
+      <div class="modal-heading"><div><p class="eyebrow">MERGE CHAPTERS</p><h2>Gộp chương</h2></div><button class="button quiet modal-close" type="button" data-close="library-merge-dialog" aria-label="Đóng">✕</button></div>
+      <p id="library-merge-summary"></p>
+      <label>Danh mục<select id="library-merge-category" required></select></label>
+      <label>Sách<select id="library-merge-book" required disabled></select></label>
+      <label>Chương đích<select id="library-merge-target" required disabled></select></label>
+      <label class="checkbox-label"><input id="library-merge-delete-source" type="checkbox"> Xóa luôn chương nguồn sau khi gộp xong</label>
+      <div class="modal-actions"><button class="button quiet" type="button" data-close="library-merge-dialog">Hủy</button><button class="button primary" type="submit">Gộp chương</button></div>
+    </form>
+  </dialog>
+  <dialog class="studio-modal" id="history-dialog">
+    <div class="modal-heading"><div><p class="eyebrow">PGN ARCHIVE</p><h2>Lịch sử Import</h2></div><button class="button quiet modal-close" data-close="history-dialog" aria-label="Đóng">✕</button></div>
+    <div class="history-filters"><input id="history-search" type="search" placeholder="Tìm tên bài hoặc tên file"><select id="history-filter"><option value="all">Tất cả</option><option value="chapter">Theo chương đang chọn</option><option value="success">Thành công</option><option value="error">Lỗi</option></select><button class="button secondary" id="search-history">Tìm kiếm</button></div>
+    <div id="history-table" class="preview-wrap"><div class="empty-state">Đang tải lịch sử…</div></div>
+    <div class="modal-pagination"><button class="button quiet" id="history-prev">← Trước</button><span id="history-page-label">Trang 1</span><button class="button quiet" id="history-next">Sau →</button></div>
+  </dialog>
+  <dialog class="studio-modal log-modal" id="log-dialog">
+    <div class="modal-heading"><div><p class="eyebrow">IMPORT PIPELINE</p><h2>Chi tiết log</h2></div><button class="button quiet modal-close" data-close="log-dialog" aria-label="Đóng">✕</button></div>
+    <div class="modal-actions"><span id="log-status"></span><button class="button secondary" id="copy-import-log">Copy toàn bộ log</button></div>
+    <div id="log-content" class="pipeline-steps"></div>
+  </dialog>
+  <script src="/admin-assets/admin.js" defer></script>
+</body>
+</html>
