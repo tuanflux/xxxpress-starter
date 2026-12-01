@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Chessweb · Data & Crawler Studio</title>
   <link rel="stylesheet" href="/admin-assets/admin.css?v=2">
-  <link rel="stylesheet" href="/admin-assets/admin-wide.css?v=4">
+  <link rel="stylesheet" href="/admin-assets/admin-wide.css?v=8">
   <link rel="stylesheet" href="/css/eval-analysis.css?v=2">
   <link rel="stylesheet" href="/css/board-renderer.css?v=1">
 </head>
@@ -151,12 +151,13 @@
   <div id="match-preview-backdrop" class="match-preview-backdrop" aria-hidden="true"></div>
   <aside id="match-preview-drawer" class="match-preview-drawer" aria-label="Xem nhanh ván đấu" aria-hidden="true">
     <div class="match-drawer-heading"><p class="eyebrow">QUICK PREVIEW</p><button id="match-drawer-close" class="button quiet" aria-label="Đóng">✕</button></div>
+    <h2 id="match-preview-title" class="match-preview-title"></h2>
     <dl id="match-preview-meta" class="match-preview-meta">
       <div><dt>Kỳ thủ</dt><dd id="match-preview-players"></dd></div>
-      <div><dt>Giải</dt><dd id="match-preview-event"></dd></div>
-      <div><dt>Năm</dt><dd id="match-preview-year"></dd></div>
+      <div><dt>Giải / Vòng</dt><dd id="match-preview-event"></dd></div>
+      <div><dt>Ngày / Năm</dt><dd id="match-preview-date"></dd></div>
       <div><dt>Khai cuộc</dt><dd id="match-preview-opening"></dd></div>
-      <div><dt>Nguồn</dt><dd id="match-preview-source"></dd></div>
+      <div><dt>KQ / Bán nước</dt><dd id="match-preview-result"></dd></div>
     </dl>
     <div id="match-preview-issues" class="match-preview-issues"></div>
     <button id="match-preview-error-jump" class="button quiet" hidden>Nhảy đến nước lỗi</button>
@@ -240,6 +241,6 @@
     <div class="modal-actions"><span id="log-status"></span><button class="button secondary" id="copy-import-log">Copy toàn bộ log</button></div>
     <div id="log-content" class="pipeline-steps"></div>
   </dialog>
-  <script type="module" src="/admin-assets/admin.js?v=4"></script>
+  <script type="module" src="/admin-assets/admin.js?v=8"></script>
 </body>
 </html>

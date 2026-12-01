@@ -47,6 +47,53 @@ import "../js/eval-analysis.js?v=2";
     renderAnalysisAt(position.ply);
   }
 
+  function displayValue(value, fallback = "—") {
+    if (value === null || value === undefined) return fallback;
+    const text = String(value).trim();
+    return text || fallback;
+  }
+
+  function displayName(value) {
+    return displayValue(value, "")
+      .replace(/\(\s*[\u3400-\u9fff][^)]*\)/gu, "")
+      .replace(/\(\s*\)/g, "")
+      .replace(/([\u3400-\u9fff]{2,})(?:\s*\1)+/gu, "$1")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function displayOpeningName(value) {
+    return displayValue(value, "")
+      .replace(/\s*[（(][^）)]*[\u3400-\u9fff][^）)]*[）)]/gu, "")
+      .replace(/\s*(?:[|/·｜]|[-–—])\s*[\u3400-\u9fff].*$/u, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function renderMetadata(selectedGame) {
+    const red = displayName(selectedGame.red_player || selectedGame.red_name);
+    const black = displayName(selectedGame.black_player || selectedGame.black_name);
+    const titleParts = [red, black].filter(Boolean);
+    $("#match-preview-title").textContent = titleParts.length ? titleParts.join(" vs ") : "Ván đấu";
+    $("#match-preview-players").textContent = [red, black].filter(Boolean).join(" vs ") || "—";
+
+    const event = displayValue(selectedGame.event_name, "");
+    const round = displayValue(selectedGame.round_name, "");
+    $("#match-preview-event").textContent = [event, round].filter(Boolean).join(" · ") || "—";
+    const date = displayValue(selectedGame.played_date_text, "");
+    const year = displayValue(selectedGame.played_year, "");
+    $("#match-preview-date").textContent = [date, year && year !== date.slice(0, 4) ? year : ""].filter(Boolean).join(" · ") || "—";
+    const opening = selectedGame.opening && typeof selectedGame.opening === "object" ? selectedGame.opening : {};
+    const openingParts = [opening.name, selectedGame.opening_name]
+      .map(displayOpeningName).filter(Boolean);
+    $("#match-preview-opening").textContent = [...new Set(openingParts)].join(" · ") || "—";
+
+    const resultLabels = { red_win: "Đỏ thắng", black_win: "Đen thắng", draw: "Hòa", unknown: "Chưa rõ" };
+    const result = resultLabels[selectedGame.result] || displayValue(selectedGame.result, "Chưa rõ");
+    $("#match-preview-result").textContent = `${result} · ${Number(selectedGame.moves_count) || 0} bán nước`;
+    $("#match-preview-meta").scrollTop = 0;
+  }
+
   async function open(selectedGame, api) {
     const currentRequestId = ++requestId;
     game = selectedGame;
@@ -61,16 +108,14 @@ import "../js/eval-analysis.js?v=2";
     $("#match-preview-chart-panel").hidden = true;
     $("#match-preview-unscored").hidden = false;
     $("#match-preview-unscored").textContent = "Đang tải dữ liệu…";
-    $("#match-preview-players").textContent = `${game.red_name || "Chưa rõ"} vs ${game.black_name || "Chưa rõ"}`;
-    $("#match-preview-event").textContent = game.event_name || "Chưa rõ";
-    $("#match-preview-year").textContent = game.played_year || "Chưa rõ";
-    $("#match-preview-opening").textContent = game.opening_name || "Chưa rõ";
-    $("#match-preview-source").textContent = `01xq ${game.source_game_id || "—"}`;
+    renderMetadata(game);
     const issues = Array.isArray(game.hygiene_issues) ? game.hygiene_issues : [];
-    $("#match-preview-issues").textContent = issues.map((issue) =>
+    const issueBanner = $("#match-preview-issues");
+    issueBanner.textContent = issues.map((issue) =>
       `${issue.code}${issue.ply ? ` · ply ${issue.ply}` : ""}: ${issue.detail || ""}`
-    ).join("\n") || "Chưa ghi nhận lỗi vệ sinh.";
-    $("#match-preview-issues").classList.toggle("has-errors", issues.length > 0);
+    ).join("\n");
+    issueBanner.hidden = issues.length === 0;
+    issueBanner.classList.toggle("has-errors", issues.length > 0);
     const invalid = issues.find((issue) => issue.code === "invalid_moves" && Number(issue.ply) > 0);
     brokenPly = Number(invalid?.ply) || 0;
     const jump = $("#match-preview-error-jump");
@@ -83,6 +128,7 @@ import "../js/eval-analysis.js?v=2";
       current = detail.data?.DhtmlXQ?.[0] || null;
       if (!current) throw new Error("Không tìm thấy dữ liệu bàn cờ cho ván này.");
       game = { ...game, ...(detail.game || {}) };
+      renderMetadata(game);
       analysis = game.ai_analysis || null;
       renderAt(0);
       $("#match-preview-trash").dataset.gameId = String(game.game_id);

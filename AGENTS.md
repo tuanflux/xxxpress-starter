@@ -3,7 +3,7 @@
 - Mỗi AI Agent khi bắt đầu phiên mới phải đọc **toàn bộ** `docs/chesspress_technical_spec.md` và đối chiếu nhanh với code/config liên quan trước khi đề xuất hoặc chỉnh sửa code.
 - Trước khi thực hiện thay đổi, xác nhận với người dùng bằng tiếng Việt rằng đã đọc đặc tả; liệt kê các file/module bị ảnh hưởng và ràng buộc kỹ thuật liên quan.
 - `docs/chesspress_technical_spec.md` là Single Source of Truth kỹ thuật. `docs/chesspress_system_overview.md` chỉ là tài liệu tổng quan/tham khảo lịch sử, không dùng làm căn cứ kỹ thuật.
-- Trước `git commit` hoặc `git push` có thay đổi kiến trúc, schema DB, API, crawler, cấu hình Docker hoặc cấu trúc module UI, bắt buộc cập nhật `docs/chesspress_technical_spec.md` theo code/config đã kiểm chứng.
+- Chỉ cập nhật `docs/chesspress_technical_spec.md` khi người dùng yêu cầu push; nếu lần push được yêu cầu có thay đổi kiến trúc, schema DB, API, crawler, cấu hình Docker hoặc cấu trúc module UI, phải đồng bộ đặc tả theo code/config đã kiểm chứng trước khi push. Không tự cập nhật đặc tả cho thay đổi không được yêu cầu push.
 - Mọi comment trong mã nguồn phải viết bằng tiếng Anh; phản hồi người dùng bằng tiếng Việt.
 
 # Hướng dẫn cho AI coding agent — ChessPress (`chessweb`)
@@ -21,7 +21,7 @@
 - Khi cập nhật overview, giữ lại kiến trúc cốt lõi và các luồng nghiệp vụ hiện hành. Không xóa hay thay thế mô tả cốt lõi chỉ vì đang sửa một phân hệ.
 - Đối chiếu các phần liên quan khi cần: Docker Compose, backend và schema, engine/chấm điểm, crawler và bộ lọc, Admin/Quick Preview, Editor và public Viewer. Cập nhật các mô tả lỗi thời; không coi nội dung tài liệu cũ là bằng chứng thay cho code/cấu hình.
 - `docs/chesspress_system_overview.md` là tư liệu tổng quan/tham khảo lịch sử, không phải nguồn sự thật kỹ thuật; không ghi suy đoán hoặc xóa nhầm kiến trúc cốt lõi.
-- Khi có thay đổi kiến trúc, schema, API, crawler, Docker hoặc cấu trúc module UI được commit/push, bắt buộc đồng bộ `docs/chesspress_technical_spec.md` trước thao tác Git đó.
+- Chỉ cập nhật `docs/chesspress_technical_spec.md` khi người dùng yêu cầu push; trước lần push đó, đồng bộ đặc tả theo code/config đã kiểm chứng nếu có thay đổi kiến trúc, schema, API, crawler, Docker hoặc cấu trúc module UI. Không cập nhật đặc tả chỉ vì có thay đổi cục bộ hoặc commit mà chưa được yêu cầu push.
 - Không tự commit hoặc push nếu người dùng không yêu cầu.
 
 ## Chạy và kiểm thử

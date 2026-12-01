@@ -9,7 +9,7 @@
 1. Đọc toàn bộ `docs/chesspress_technical_spec.md` khi bắt đầu phiên làm việc mới; không chỉ đọc phần có vẻ liên quan.
 2. Trước khi đề xuất hoặc thực thi thay đổi, đối chiếu các file code/config liên quan. Trước khi sửa, xác nhận bằng tiếng Việt rằng đã đọc đặc tả, liệt kê file/module bị ảnh hưởng và các ràng buộc kỹ thuật liên quan.
 3. Nếu code/config hiện tại mâu thuẫn với đặc tả, code/config là bằng chứng thực tế: không áp dụng máy móc một mô tả đã lỗi thời; nêu mâu thuẫn và cập nhật đặc tả khi yêu cầu cho phép.
-4. Trước `git commit` hoặc `git push` có thay đổi kiến trúc, schema DB, API, crawler, cấu hình Docker hoặc cấu trúc module UI, đồng bộ tài liệu này với thay đổi đã kiểm chứng. Không sửa `docs/chesspress_system_overview.md` nếu không được yêu cầu.
+4. Chỉ cập nhật đặc tả này khi người dùng yêu cầu push. Trước lần push được yêu cầu đó, nếu thay đổi ảnh hưởng kiến trúc, schema DB, API, crawler, cấu hình Docker hoặc cấu trúc module UI, đồng bộ tài liệu theo code/config đã kiểm chứng. Không tự cập nhật đặc tả cho thay đổi cục bộ hoặc commit chưa được yêu cầu push. Không sửa `docs/chesspress_system_overview.md` nếu không được yêu cầu.
 5. Không xem `docs/chesspress_system_overview.md`, các ảnh sơ đồ, hay tài liệu lịch sử khác là căn cứ để xác nhận hành vi hiện tại.
 6. Giao tiếp với người dùng bằng tiếng Việt; mọi comment trong mã nguồn viết bằng tiếng Anh.
 
@@ -454,9 +454,9 @@ Asset versioning observed in `index.html` and `admin/index.html` uses `?v=...`; 
 - `tab-matches.js` owns filters, page/group list state, selection, evaluation/scans and row actions.
 - List query includes text, event, player/side, opponent, year/missing year, opening, result, score state, hygiene, paging/sort and optional game IDs; exact query construction is in `tab-matches.js`.
 - Selection supports checkboxes, page selection, and shift-range selection. During scoring, the UI polls `completed_game_ids`; `updateScoredRows()` requests those IDs with `game_ids`, `page=1`, a matching `page_size`, and current hygiene only (no `score_status` or other active filters). It then updates score fields and `justScored` on matching rows already in `matchState.items` and rerenders them in place. This temporary behavior preserves the current row position; it does not add rows absent from the current page or establish persistent pinning/order. Normal list reloads apply the active `score_status` (`scored`/`unscored`) and server sort/page, so the row is not guaranteed to remain visible or at that position. When a batch finishes, the UI reports status but does not reload the whole list.
-- `MatchPreview.open(game, api)` requests detail by public `game.slug`, sets a request-generation ID to reject stale responses, renders metadata/hygiene, then invokes shared board position/render functions. Trash/promote actions use admin `game_id`. Close/Escape clears preview-local game/analysis state.
+- `MatchPreview.open(game, api)` requests detail by public `game.slug`, sets a request-generation ID to reject stale responses, renders a concise player-name title and five core metadata rows (players, event/round, date/year, opening, result/moves), then invokes shared board position/render functions. Event and round are joined only when present. Opening display keeps its Vietnamese name and strips appended Chinese text/parentheses without changing stored data. The metadata viewport is sized to show the five rows without scrolling for ordinary content, scrolls for long/wrapped values, and resets to the top for each opened game. The title filters repeated Chinese text and empty parentheses without changing stored title data. Hygiene alerts are shown only when actual issues exist. Trash/promote actions use admin `game_id`. Close/Escape clears preview-local game/analysis state.
 - Navigation controls and keyboard left/right/home/end update ply; invalid-move jump seeks before reported broken ply. Chart pointer interaction maps back to ply and board position.
-- Preview layout and list behavior are styled in `admin/admin-wide.css`; details/table widths and responsive drawer breakpoints are CSS, not part of API state.
+- Preview layout and list behavior are styled in `admin/admin-wide.css`; the board scales to the available first-column width up to 410px without a viewport-height cap, and the score card stretches to the exact same grid-row height as the board/controls. The score column can narrow on smaller screens while preserving readable table layout. Consecutive rows use an even, compact gap rather than distributing unused space between board, chart and footer. The taller chart remains interactive and displays its +400/0/-400 axis labels. Trash/promote actions form a padded, right-aligned final row below the chart, not an overlay; the drawer scrolls on short viewports instead of clipping content. Details/table widths and responsive drawer breakpoints are CSS, not part of API state.
 - Quick Preview imports shared `board-renderer.js` and `eval-analysis.js`; public Viewer and Editor also use shared board helpers. Reuse shared behavior rather than implement a second move parser/board renderer.
 
 ### 8.3 Move representation and display rules
@@ -466,6 +466,7 @@ Asset versioning observed in `index.html` and `admin/index.html` uses `?v=...`; 
 - Editor move tree preserves branches and annotations; branch variations/comments must not be flattened during import/export or edits.
 - Early draw filter labels short draws and can exclude draw games below 40; boundary is 39 excluded vs 40 retained in tests. Crawler minimum draw ply is a separate opt-in setting.
 - The last match-preview redesign removed the displayed current-move notation line; current Quick Preview is board + ply controls + score/chart + metadata/issues, not a move-notation list.
+- Quick Preview keeps the shared evaluation chart's red-perspective values and ±400 display clamp; its taller chart axis and padded action footer remain visible without covering plotted points.
 
 Minimal `games.moves_data` example from the DhtmlXQ converters (additional metadata may exist):
 
@@ -528,7 +529,7 @@ The audit ran `git log -n 40 --oneline`; current branch `admin/pikafish` points 
 | `c8f0302` — Add hierarchical opening navigation and match filters | Adds opening hierarchy and cross-filter behavior. |
 | `72de1af` — Add Vietnamese names for players, events, and openings | Adds localized-name support alongside source names. |
 
-Current code is the authority for details after merges/fixes. In particular, history does not establish a separate crawler Compose worker, row pinning, or CBL/CCW import support; those are not present in the audited runtime/UI/import code.
+Current code is the authority for details after merges/fixes. In particular, history does not establish a separate crawler Compose worker, persistent row pinning, or CBL/CCW import support; those are not present in the audited runtime/UI/import code.
 
 ## 10. Fragile Areas, Constraints & Technical Debt
 
