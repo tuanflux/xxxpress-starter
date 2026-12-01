@@ -105,6 +105,7 @@ class GameSearchParser(html.parser.HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.games: list[dict[str, str]] = []
+        self.invalid_ids: list[str] = []
         self._href: str | None = None
         self._text: list[str] = []
 
@@ -127,11 +128,14 @@ class GameSearchParser(html.parser.HTMLParser):
         did = next(iter(query.get("id", [])), "").strip()
         names = re.split(r"\s+vs\.?\s+", " ".join(self._text).strip(), maxsplit=1, flags=re.IGNORECASE)
         if did:
-            self.games.append({
-                "did": did,
-                "red_name": names[0].strip() if len(names) == 2 else "",
-                "black_name": names[1].strip() if len(names) == 2 else "",
-            })
+            if not re.fullmatch(r"[0-9]+", did):
+                self.invalid_ids.append(did)
+            else:
+                self.games.append({
+                    "did": did,
+                    "red_name": names[0].strip() if len(names) == 2 else "",
+                    "black_name": names[1].strip() if len(names) == 2 else "",
+                })
         self._href = None
         self._text = []
 
@@ -352,6 +356,10 @@ class Xq01Crawler:
         """Fetch one id. Returns 'saved', 'missing', 'exists', or 'stopped'."""
         if self.stop:
             return "stopped"
+        if not re.fullmatch(r"[0-9]+", str(source_id).strip()):
+            print(f"skip invalid 01xq game id: {terminal_text(source_id)}", flush=True)
+            self.skipped_missing += 1
+            return "missing"
         self.scanned += 1
         if self.is_ignored(source_id):
             self.skipped_existing += 1
@@ -365,7 +373,12 @@ class Xq01Crawler:
         if not game:
             self.skipped_missing += 1
             return "missing"
-        actual_id = int(game["nId"])
+        actual_source_id = str(game.get("nId") or "").strip()
+        if not re.fullmatch(r"[0-9]+", actual_source_id):
+            print(f"skip invalid game response id for {source_id}: {terminal_text(actual_source_id)}", flush=True)
+            self.skipped_missing += 1
+            return "missing"
+        actual_id = int(actual_source_id)
         if actual_id != int(source_id) and self.is_ignored(actual_id):
             self.skipped_existing += 1
             return "ignored"
@@ -436,6 +449,8 @@ class Xq01Crawler:
                 return None
             parser = GameSearchParser()
             parser.feed(response.text)
+            for invalid_id in parser.invalid_ids:
+                print(f"skip search result with invalid 01xq game id: {terminal_text(invalid_id)}", flush=True)
             unique: dict[str, dict[str, str]] = {}
             for game in parser.games:
                 unique.setdefault(game["did"], game)

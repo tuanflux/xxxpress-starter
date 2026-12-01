@@ -4,7 +4,7 @@ from unittest.mock import patch
 from sqlalchemy import create_engine, text
 
 from backend.importers.game_hygiene import is_ignored_source, scan_move_data
-from backend.crawlers.xq01_crawler import Xq01Crawler
+from backend.crawlers.xq01_crawler import GameSearchParser, Xq01Crawler
 
 STANDARD_BINIT = "8979695949392919097717866646260600102030405060708012720323436383"
 
@@ -39,6 +39,26 @@ class GameHygieneTests(unittest.TestCase):
             self.assertEqual(crawler.ingest(812345), "ignored")
         self.assertEqual(crawler.scanned, 1)
         self.assertEqual(crawler.skipped_existing, 1)
+
+    def test_search_parser_discards_non_numeric_game_ids(self):
+        parser = GameSearchParser()
+        parser.feed(
+            '<a href="gview.asp?id=04411906712D26">Bad result</a>'
+            '<a href="gview.asp?id=123456">Red vs Black</a>'
+        )
+
+        self.assertEqual([game["did"] for game in parser.games], ["123456"])
+        self.assertEqual(parser.invalid_ids, ["04411906712D26"])
+
+    def test_ingest_skips_non_numeric_id_without_aborting_crawl(self):
+        engine = create_engine("sqlite://")
+        with engine.begin() as conn:
+            conn.execute(text("CREATE TABLE ignored_01xq_games (source_game_id INTEGER PRIMARY KEY)"))
+        crawler = Xq01Crawler(engine, 0, 0, force=True)
+        with patch.object(crawler, "fetch_game", side_effect=AssertionError("invalid id must not be fetched")):
+            self.assertEqual(crawler.ingest("04411906712D26"), "missing")
+        self.assertEqual(crawler.scanned, 0)
+        self.assertEqual(crawler.skipped_missing, 1)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CCBridge Board Editor · Chessweb</title>
+  <link rel="stylesheet" href="/css/board-renderer.css">
+  <link rel="stylesheet" href="/admin/editor-assets/editor.css">
+</head>
+<body>
+  <main class="editor-shell">
+    <header class="editor-topbar">
+      <a class="editor-button quiet" href="/admin">← Quản trị</a>
+      <label class="editor-title-label"><span id="editor-record-label">Tạo ván cờ mới</span>
+        <input id="editor-title" value="Ván cờ mới" aria-label="Tên ván cờ">
+      </label>
+      <button id="editor-new" class="editor-button secondary">＋ Tạo ván mới</button>
+      <button id="editor-info-open" class="editor-button secondary">Thông tin ván</button>
+      <div class="editor-mode-switch">
+        <button class="editor-button active" data-editor-mode="play">Đi quân &amp; Rẽ nhánh</button>
+        <button class="editor-button" data-editor-mode="setup">Xếp cờ / Thế trận</button>
+      </div>
+      <button id="editor-save" class="editor-button primary">Lưu ván cờ</button>
+      <button id="editor-duplicate" class="editor-button secondary">Tạo bản sao mới</button>
+      <a id="editor-preview" class="editor-button quiet" target="_blank" rel="noopener noreferrer" href="/">Xem thử</a>
+    </header>
+
+    <section class="editor-workspace">
+      <section class="editor-panel editor-board-panel">
+        <div class="editor-panel-heading"><div><p class="eyebrow">BOARD</p><h1>Bàn cờ</h1></div><span id="editor-turn" class="editor-turn">Lượt Đỏ</span></div>
+        <div id="editor-board" class="board editor-board" aria-label="Bàn cờ tương tác"></div>
+        <div class="editor-board-controls">
+          <button data-editor-nav="start" aria-label="Về đầu nhánh">|&lt;</button>
+          <button data-editor-nav="back" aria-label="Lùi một nước">&lt;</button>
+          <span id="editor-ply">Vị trí ban đầu</span>
+          <button data-editor-nav="forward" aria-label="Tiến một nước">&gt;</button>
+          <button data-editor-nav="end" aria-label="Tới cuối nhánh">&gt;|</button>
+        </div>
+        <div id="editor-setup-tools" class="editor-setup-tools" hidden>
+          <label>Quân cần đặt<select id="editor-piece">
+            <option value="red:帥">帥 · Đỏ</option><option value="red:車">車 · Đỏ</option><option value="red:馬">馬 · Đỏ</option><option value="red:相">相 · Đỏ</option><option value="red:仕">仕 · Đỏ</option><option value="red:炮">炮 · Đỏ</option><option value="red:兵">兵 · Đỏ</option>
+            <option value="black:將">將 · Đen</option><option value="black:車">車 · Đen</option><option value="black:馬">馬 · Đen</option><option value="black:象">象 · Đen</option><option value="black:士">士 · Đen</option><option value="black:炮">炮 · Đen</option><option value="black:卒">卒 · Đen</option>
+            <option value="erase">Xóa quân</option>
+          </select></label>
+          <button id="editor-turn-toggle" class="editor-button quiet">Đổi lượt đi</button>
+          <button id="editor-board-reset" class="editor-button quiet">Bàn cờ chuẩn</button>
+          <label>FEN<input id="editor-fen" autocomplete="off"></label>
+          <button id="editor-fen-load" class="editor-button quiet">Áp dụng FEN</button>
+          <button id="editor-fen-copy" class="editor-button quiet">Sao chép FEN hiện tại</button>
+        </div>
+        <p id="editor-message" class="editor-message" role="status"></p>
+      </section>
+
+      <section class="editor-panel editor-tree-panel">
+        <div class="editor-panel-heading"><div><p class="eyebrow">MOVE TREE</p><h2>Cây biến hóa</h2></div><span id="editor-branch-state" class="editor-muted">Nhánh chính</span></div>
+        <div id="editor-tree" class="editor-tree"></div>
+        <section class="editor-comment-panel">
+          <div class="editor-panel-heading"><h3>Bình chú &amp; đánh giá</h3></div>
+          <textarea id="editor-comment" rows="4" placeholder="Bình chú cho nước đang chọn"></textarea>
+          <div id="editor-nags" class="editor-nags"></div>
+        </section>
+      </section>
+
+      <aside class="editor-panel editor-engine-panel">
+        <div class="editor-panel-heading"><div><p class="eyebrow">ENGINE</p><h2>Thẩm định</h2></div><span id="engine-status" class="engine-status">Chưa cấu hình</span></div>
+        <div class="evaluation-meter"><span>Đỏ</span><div><i id="evaluation-bar"></i></div><span>Đen</span></div>
+        <div id="engine-score" class="engine-score">—</div>
+        <button id="engine-analyze" class="editor-button primary">Phân tích thế cờ (Pikafish)</button>
+        <h3>Biến gợi ý</h3>
+        <ol id="engine-lines" class="engine-lines"><li>Chưa có engine được kết nối.</li></ol>
+        <p class="editor-muted">Khe cắm Pikafish sẵn sàng. Cấu hình binary hoặc API để bật phân tích.</p>
+      </aside>
+    </section>
+
+    <dialog id="editor-info-dialog" class="editor-dialog">
+      <form method="dialog" id="editor-info-form">
+        <div class="editor-panel-heading"><div><p class="eyebrow">GAME INFO</p><h2>Thông tin ván cờ</h2></div><button class="editor-button quiet" value="cancel">✕</button></div>
+        <div class="editor-metadata-grid">
+          <label>Đỏ<input id="editor-red" autocomplete="off"></label><label>Đen<input id="editor-black" autocomplete="off"></label>
+          <label>Giải đấu<input id="editor-event" autocomplete="off"></label><label>Năm<input id="editor-year" type="number" min="1800" max="2200"></label>
+          <label>Kết quả<select id="editor-result"><option value="unknown">*</option><option value="red_win">1-0 · Đỏ thắng</option><option value="black_win">0-1 · Đen thắng</option><option value="draw">½-½ · Hòa</option></select></label>
+          <label>Khai cuộc<input id="editor-opening" autocomplete="off"></label>
+          <label class="editor-chapter-label">Sách / Chương<select id="editor-chapter"><option value="">Không gắn vào sách</option></select></label>
+        </div>
+        <div class="editor-dialog-actions"><button class="editor-button secondary" value="cancel">Đóng</button><button id="editor-info-apply" class="editor-button primary" type="button">Áp dụng</button></div>
+      </form>
+    </dialog>
+    <dialog id="editor-save-dialog" class="editor-dialog">
+      <form method="dialog" id="editor-save-form">
+        <div class="editor-panel-heading"><div><p class="eyebrow">SAVE LOCATION</p><h2 id="editor-save-heading">Lưu ván vào thư viện</h2></div><button class="editor-button quiet" type="button" data-close-editor-dialog="editor-save-dialog" aria-label="Đóng hộp thoại">✕</button></div>
+        <label>Tên ván<input id="editor-save-title" required></label>
+        <div class="editor-metadata-grid">
+          <label>Danh mục<select id="editor-save-category" required></select></label>
+          <label>Sách<select id="editor-save-book" required disabled></select></label>
+          <label class="editor-chapter-label">Chương<select id="editor-save-chapter" required disabled></select></label>
+        </div>
+        <div class="editor-quick-create">
+          <label>Sách mới<input id="editor-new-book-name" autocomplete="off"></label>
+          <button id="editor-create-book" class="editor-button secondary" type="button">＋ Tạo sách</button>
+          <label>Chương mới<input id="editor-new-chapter-name" autocomplete="off"></label>
+          <button id="editor-create-chapter" class="editor-button secondary" type="button">＋ Tạo chương</button>
+        </div>
+        <p id="editor-save-message" class="editor-message" role="status"></p>
+        <div class="editor-dialog-actions"><button class="editor-button quiet" type="button" data-close-editor-dialog="editor-save-dialog">Hủy</button><button id="editor-save-confirm" class="editor-button primary" type="submit">Lưu ván cờ</button></div>
+      </form>
+    </dialog>
+  </main>
+  <script type="module" src="/admin/editor-assets/editor.js"></script>
+</body>
+</html>

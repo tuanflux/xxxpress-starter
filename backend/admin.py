@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
@@ -1470,28 +1470,6 @@ def delete_import_history(history_id: str) -> dict[str, Any]:
                 {"id": game_id},
             )
     return {"deleted": True}
-
-
-@page_router.get("/admin/editor/{game_id}", response_class=HTMLResponse)
-def editor_stub(game_id: int) -> str:
-    from html import escape
-
-    with get_engine().connect() as conn:
-        game = conn.execute(
-            text("SELECT id,title,slug FROM games WHERE id=:id"),
-            {"id": game_id},
-        ).mappings().first()
-    if not game:
-        raise HTTPException(status_code=404, detail="Game not found")
-    title = escape(str(game["title"]))
-    slug = escape(str(game["slug"]))
-    return f"""<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>CCBridge Editor · {title}</title><style>
-    body{{margin:0;background:#111720;color:#e8eef5;font:16px system-ui,sans-serif}}main{{max-width:900px;margin:12vh auto;padding:32px;background:#1b2633;border:1px solid #354354;border-radius:16px}}
-    h1{{font-size:28px}}code{{color:#84d6bc}}p{{line-height:1.6;color:#c2ceda}}a{{color:#84d6bc}}
-    </style><main><h1>{title}</h1><p>CCBridge Editor integration is ready for a future phase.</p>
-    <p>Game ID: <code>{game['id']}</code></p><p>Public slug: <code>{slug}</code></p>
-    <a href="/admin">Back to Data &amp; Crawler Studio</a></main></html>"""
 
 
 @router.get("/crawler/status")

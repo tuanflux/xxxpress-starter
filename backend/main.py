@@ -25,6 +25,7 @@ from backend.db import ROOT, apply_schema, get_engine
 from backend.importers.event_translator import translate_round
 from backend.importers.opening_translator import OPENING_GROUPS
 from backend.admin import page_router as admin_page_router, router as admin_router
+from backend.api.admin_editor import page_router as editor_page_router, router as editor_router
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -983,6 +984,8 @@ def admin_studio() -> FileResponse:
 
 app.include_router(admin_router)
 app.include_router(admin_page_router)
+app.include_router(editor_router)
+app.include_router(editor_page_router)
 app.mount("/css", StaticFiles(directory=ROOT / "css"), name="css")
 app.mount("/js", StaticFiles(directory=ROOT / "js"), name="js")
 app.mount("/admin-assets", StaticFiles(directory=ROOT / "admin"), name="admin-assets")
