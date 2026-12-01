@@ -26,12 +26,18 @@ from backend.importers.event_translator import translate_round
 from backend.importers.opening_translator import OPENING_GROUPS
 from backend.admin import page_router as admin_page_router, router as admin_router
 from backend.api.admin_editor import page_router as editor_page_router, router as editor_router
+from backend.services.game_evaluator import selected_game_evaluator
+from backend.services.pikafish_engine import engine as pikafish_engine
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     apply_schema(get_engine())
-    yield
-    get_engine().dispose()
+    try:
+        yield
+    finally:
+        await selected_game_evaluator.stop()
+        await pikafish_engine.close()
+        get_engine().dispose()
 
 
 app = FastAPI(title="Xiangqi Ky Pho API", lifespan=lifespan)

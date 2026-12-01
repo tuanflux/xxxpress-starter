@@ -19,7 +19,7 @@ export function initCrawlerTab() {
   $("#player-search").addEventListener("input", renderPlayers);
   document.querySelectorAll("[data-filter]").forEach((button) => button.addEventListener("click", () => { state.selectedFilter = button.dataset.filter; renderPlayers(); }));
   $("#start-sync").addEventListener("click", async () => {
-    try { await api("/api/admin/crawler/sync-new", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ limit: Number($("#sync-limit").value), lookback: Number($("#sync-lookback").value), filter_whitelist: $("#filter-whitelist").checked, both_players: $("#both-players").checked }) }); pollStatus(); }
+    try { await api("/api/admin/crawler/sync-new", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ limit: Number($("#sync-limit").value), lookback: Number($("#sync-lookback").value), filter_whitelist: $("#filter-whitelist").checked, both_players: $("#both-players").checked, min_draw_ply: Number($("#crawler-min-draw-ply").value) || 0 }) }); pollStatus(); }
     catch (error) { appendLog(`ERROR: ${error.message}`); }
   });
   $("#start-players").addEventListener("click", async () => {
@@ -27,7 +27,7 @@ export function initCrawlerTab() {
     const manual = $("#manual-player").value.split(/[，,]/).map((name) => name.trim()).filter(Boolean);
     const players = [...new Set([...selected, ...manual])];
     if (!players.length) return appendLog("Select at least one player or enter a new name.");
-    try { await api("/api/admin/crawler/by-players", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ players, max_pages: Number($("#max-pages").value), limit: Number($("#player-limit").value), save_manual_players: $("#save-manual").checked }) }); pollStatus(); }
+    try { await api("/api/admin/crawler/by-players", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ players, max_pages: Number($("#max-pages").value), limit: Number($("#player-limit").value), save_manual_players: $("#save-manual").checked, min_draw_ply: Number($("#crawler-min-draw-ply").value) || 0 }) }); pollStatus(); }
     catch (error) { appendLog(`ERROR: ${error.message}`); }
   });
   $("#stop-crawler").addEventListener("click", async () => { try { await api("/api/admin/crawler/stop", { method: "POST" }); } catch (error) { appendLog(`ERROR: ${error.message}`); } });
@@ -45,7 +45,7 @@ export function initCrawlerTab() {
       pill.className = `status-pill${status.running ? " running" : status.error ? " error" : status.finished_at ? " done" : ""}`;
       $("#stop-crawler").disabled = !status.running;
       if (status.running) $("#crawler-summary").textContent = `Bắt đầu ${new Date(status.started_at * 1000).toLocaleTimeString()}`;
-      else if (status.stats && Object.keys(status.stats).length) $("#crawler-summary").textContent = `Đã tải ${status.stats.saved || 0} · skip trùng ${status.stats.skipped_existing || 0} · ngoài lọc ${status.stats.skipped_filter || 0}`;
+      else if (status.stats && Object.keys(status.stats).length) $("#crawler-summary").textContent = `Đã tải ${status.stats.saved || 0} · skip trùng ${status.stats.skipped_existing || 0} · ngoài lọc ${status.stats.skipped_filter || 0} · hòa sớm ${status.stats.skipped_short_draws || 0}`;
       if (status.error) $("#crawler-summary").textContent = status.error;
     } catch (error) { $("#crawler-status").textContent = `Lỗi kết nối: ${error.message}`; }
     clearTimeout(state.pollTimer); state.pollTimer = setTimeout(pollStatus, 1800);

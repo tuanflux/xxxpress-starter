@@ -144,12 +144,17 @@ export function createBoardEditor(host, options) {
   let selected = null;
   let legal = [];
   let last = {};
+  let analysisMove = null;
   let setupMode = false;
   let dragging = null;
   const renderer = window.XiangqiBoardRenderer;
 
   function draw() {
     renderer.render(host, board, last);
+    if (analysisMove) {
+      host.querySelector(`[data-x="${analysisMove.from.x}"][data-y="${analysisMove.from.y}"]`)?.classList.add("engine-best-from");
+      host.querySelector(`[data-x="${analysisMove.to.x}"][data-y="${analysisMove.to.y}"]`)?.classList.add("engine-best-to");
+    }
     host.querySelectorAll(".point").forEach((point) => {
       const x = Number(point.dataset.x), y = Number(point.dataset.y);
       if (legal.includes(`${selected?.x}${selected?.y}${x}${y}`)) point.classList.add("editor-legal-target");
@@ -180,6 +185,7 @@ export function createBoardEditor(host, options) {
     selected = null;
     legal = [];
     last = move || {};
+    analysisMove = null;
     draw();
   }
 
@@ -248,6 +254,15 @@ export function createBoardEditor(host, options) {
     set setupMode(value) { setupMode = Boolean(value); selected = null; legal = []; draw(); },
     setFen,
     setPosition,
+    markAnalysisMove(coord) {
+      if (!coord || !/^[0-8][0-9][0-8][0-9]$/.test(coord)) {
+        analysisMove = null;
+      } else {
+        const [fx, fy, tx, ty] = [...coord].map(Number);
+        analysisMove = { from: { x: fx, y: fy }, to: { x: tx, y: ty } };
+      }
+      draw();
+    },
     setSide(value) { side = value; draw(); },
     reset() { setFen(""); },
     redraw: draw,

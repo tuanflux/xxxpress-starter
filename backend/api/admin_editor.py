@@ -14,7 +14,9 @@ from sqlalchemy import text
 from backend.db import ROOT, get_engine
 from backend.importers.dhtmlxq_pgn_exporter import _binit_to_fen
 from backend.importers.pgn_book_importer import _apply_coords, _board_from_binit, parse_fen
+from backend.importers.sgk_notation import move_notation as _move_notation
 from backend.importers.xq01_converter import allocate_public_slug
+from backend.services.pikafish_engine import engine
 
 router = APIRouter(prefix="/api/admin/editor", tags=["admin-editor"])
 page_router = APIRouter(tags=["admin-editor-pages"])
@@ -53,6 +55,13 @@ class EditorSaveRequest(BaseModel):
     setup_fen: str | None = None
     tree: dict[str, Any]
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class EngineAnalyzeRequest(BaseModel):
+    fen: str = Field(min_length=1, max_length=256)
+    movetime_ms: int | None = Field(default=None, ge=100, le=300000)
+    depth: int | None = Field(default=None, ge=1, le=100)
+    multipv: int | None = Field(default=None, ge=1, le=3)
 
 
 def _clean_tree(tree: dict[str, Any]) -> dict[str, Any]:
@@ -356,20 +365,6 @@ def _legal_moves(board: list[list[dict[str, str] | None]], x: int, y: int) -> li
     return moves
 
 
-def _move_notation(board: list[list[dict[str, str] | None]], coord: str) -> str:
-    fx, fy, tx, ty = map(int, coord)
-    piece = board[fy][fx]
-    if not piece:
-        return coord
-    color = piece["color"]
-    number = lambda x: (9 - x if color == "red" else x + 1)
-    direction = "." if (ty < fy if color == "red" else ty > fy) else "/" if ty != fy else "-"
-    destination = number(tx) if fy == ty or fx != tx else abs(ty - fy)
-    initials = {"車": "X", "馬": "M", "相": "T", "象": "T", "仕": "S", "士": "S",
-                "帥": "Tg", "將": "Tg", "炮": "P", "兵": "B", "卒": "B"}
-    return f"{initials[piece['name']]}{number(fx)}{direction}{destination}"
-
-
 def _build_metadata(row: Any, chapter_id: int | None) -> dict[str, Any]:
     return {
         "title": row["title"] or "",
@@ -389,6 +384,24 @@ def editor_page(game_id: str | None = None) -> FileResponse:
     if game_id is not None and not re.fullmatch(r"\d+", game_id):
         raise HTTPException(status_code=404, detail="Editor game not found")
     return FileResponse(ROOT / "admin" / "editor" / "index.html")
+
+
+@router.get("/engine/status")
+async def editor_engine_status() -> dict[str, Any]:
+    return await engine.status()
+
+
+@router.post("/engine/analyze")
+async def analyze_editor_position(payload: EngineAnalyzeRequest) -> dict[str, Any]:
+    try:
+        return await engine.analyze_fen(
+            payload.fen,
+            movetime_ms=payload.movetime_ms,
+            depth=payload.depth,
+            multipv=payload.multipv,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
 
 
 @router.get("/game/{game_id}")

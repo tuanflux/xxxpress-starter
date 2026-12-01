@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Chessweb · Data & Crawler Studio</title>
-  <link rel="stylesheet" href="/admin-assets/admin.css">
-  <link rel="stylesheet" href="/admin-assets/admin-wide.css">
+  <link rel="stylesheet" href="/admin-assets/admin.css?v=2">
+  <link rel="stylesheet" href="/admin-assets/admin-wide.css?v=2">
+  <link rel="stylesheet" href="/css/eval-analysis.css?v=2">
   <link rel="stylesheet" href="/css/board-renderer.css?v=1">
 </head>
 <body>
@@ -55,6 +56,7 @@
             <div class="form-grid"><label>Giới hạn ván hợp lệ<input id="player-limit" type="number" min="1" value="100"></label><label>Số trang mỗi kỳ thủ<input id="max-pages" type="number" min="1" value="10"></label></div>
             <button class="button primary full" id="start-players">Cào kỳ thủ đã chọn</button>
           </article>
+          <article class="card"><label>Bỏ qua hòa &lt; (bán nước)<input id="crawler-min-draw-ply" type="number" min="0" max="2000" step="1" value="0"></label><small class="muted">0 = tắt; nhập 40 để bỏ qua hòa dưới 20 hiệp.</small></article>
           <button class="button danger full" id="stop-crawler" disabled>Dừng an toàn</button>
         </div>
         <article class="card console-card"><div class="card-heading"><div><h3>Console</h3><small id="crawler-summary">Chưa có tác vụ</small></div><button class="button small quiet" id="clear-log">Xóa log</button></div><div id="crawler-console" class="console" aria-live="polite"><div class="console-line muted">Nhật ký crawl sẽ xuất hiện tại đây.</div></div></article>
@@ -101,7 +103,7 @@
     <section class="panel" id="matches-panel">
       <div class="section-heading">
         <div><p class="eyebrow">01XQ MATCH ARCHIVE</p><h2>Kho Ván Đấu · Vệ sinh dữ liệu</h2></div>
-        <div class="heading-actions"><span id="matches-scan-time" class="muted">Chưa quét</span><button id="matches-scan" class="button primary">🔍 Quét toàn bộ vệ sinh</button></div>
+        <div class="heading-actions"><button id="matches-refresh" class="button quiet">Làm mới</button><span id="matches-scan-time" class="muted">Chưa quét</span><button id="matches-scan" class="button primary">🔍 Quét toàn bộ vệ sinh</button></div>
       </div>
       <div class="match-hygiene-strip" id="match-hygiene-strip"></div>
       <div class="match-filter-grid">
@@ -114,6 +116,8 @@
         <select id="match-year-to"><option value="">Năm đến</option><option value="missing">Chưa có năm</option></select>
         <select id="match-opening"><option value="">Tất cả khai cuộc</option></select>
         <select id="match-result"><option value="">Mọi kết quả</option><option value="1-0">Đỏ thắng</option><option value="0-1">Đen thắng</option><option value="1/2-1/2">Hòa</option><option value="*">Chưa rõ</option></select>
+        <select id="match-score-status"><option value="">Mọi trạng thái điểm</option><option value="unscored">Chưa có điểm</option><option value="scored">Đã chấm</option></select>
+        <label class="match-early-draw-filter"><input id="match-exclude-short-draws" type="checkbox">Ẩn hòa sớm (&lt; 20 hiệp)</label>
         <button id="match-reset" class="button quiet">Đặt lại lọc</button>
       </div>
       <div class="match-view-switch" role="group" aria-label="Góc nhìn kho ván đấu">
@@ -126,10 +130,17 @@
       <div id="match-bulk-actions" class="library-bulk-actions" hidden>
         <span id="match-selected-count">Đã chọn 0 ván</span>
         <button id="match-select-visible" class="button quiet">Chọn tất cả đang hiển thị</button>
+        <label class="match-eval-speed">Thời gian / nước<select id="match-eval-movetime" aria-label="Thời gian phân tích mỗi nước"><option value="150">150 ms</option><option value="400" selected>400 ms</option><option value="800">800 ms</option><option value="1000">1000 ms</option><option value="1500">1500 ms</option></select></label>
+        <button id="match-score-selected" class="button primary">Chấm điểm</button>
         <button id="match-bulk-trash" class="button danger">🗑 Bỏ thùng rác &amp; Chặn 01xq</button>
         <button id="match-bulk-restore" class="button secondary" hidden>↩ Khôi phục</button>
         <button id="match-bulk-purge" class="button danger" hidden>✕ Xóa vĩnh viễn</button>
         <button id="match-clear-selection" class="button quiet">Bỏ chọn</button>
+      </div>
+      <div id="match-eval-progress" class="match-eval-progress" hidden>
+        <span id="match-eval-progress-label">Đang chờ…</span>
+        <progress id="match-eval-progress-bar" max="1" value="0"></progress>
+        <button id="match-eval-stop" class="button danger small">Dừng</button>
       </div>
       <div id="match-content" class="preview-wrap"><div class="empty-state">Đang tải kho ván đấu…</div></div>
       <div class="match-pagination"><button id="match-prev" class="button quiet">← Trước</button><span id="match-page-label">Trang 1</span><button id="match-next" class="button quiet">Sau →</button></div>
@@ -137,15 +148,30 @@
     </section>
     <footer>Chessweb · Xiangqi study and professional game archive</footer>
   </main>
+  <div id="match-preview-backdrop" class="match-preview-backdrop" aria-hidden="true"></div>
   <aside id="match-preview-drawer" class="match-preview-drawer" aria-label="Xem nhanh ván đấu" aria-hidden="true">
     <div class="match-drawer-heading"><div><p class="eyebrow">QUICK PREVIEW</p><h2 id="match-preview-title">Xem nhanh</h2></div><button id="match-drawer-close" class="button quiet" aria-label="Đóng">✕</button></div>
     <div id="match-preview-meta" class="match-preview-meta"></div>
     <div id="match-preview-issues" class="match-preview-issues"></div>
     <button id="match-preview-error-jump" class="button quiet" hidden>Nhảy đến nước lỗi</button>
-    <div id="match-preview-board" class="match-preview-board board" aria-live="polite"></div>
-    <div class="match-preview-controls"><button data-preview-step="-999" aria-label="Về đầu">|&lt;</button><button data-preview-step="-1" aria-label="Lùi một nước">&lt;</button><span id="match-preview-ply">0 / 0</span><button data-preview-step="1" aria-label="Tiến một nước">&gt;</button><button data-preview-step="999" aria-label="Tới cuối">&gt;|</button></div>
-    <p id="match-preview-notation" class="match-preview-notation">Vị trí ban đầu</p>
-    <div class="match-drawer-actions"><button id="match-preview-trash" class="button danger">🗑 Xóa &amp; Chặn 01xq</button><button id="match-preview-promote" class="button secondary">📚 Đưa vào Sách</button></div>
+    <div class="match-preview-layout">
+      <section class="match-preview-play">
+        <div id="match-preview-board" class="match-preview-board board" aria-live="polite"></div>
+        <div class="match-preview-controls"><button data-preview-step="-999" aria-label="Về đầu">|&lt;</button><button data-preview-step="-1" aria-label="Lùi một nước">&lt;</button><span id="match-preview-ply">0 / 0</span><button data-preview-step="1" aria-label="Tiến một nước">&gt;</button><button data-preview-step="999" aria-label="Tới cuối">&gt;|</button></div>
+        <p id="match-preview-notation" class="match-preview-notation">Vị trí ban đầu</p>
+        <div class="match-drawer-actions"><button id="match-preview-trash" class="button danger">🗑 Xóa &amp; Chặn 01xq</button><button id="match-preview-promote" class="button secondary">📚 Đưa vào Sách</button></div>
+      </section>
+      <section class="match-preview-score-card">
+        <h3>Thông số điểm</h3>
+        <div id="match-preview-unscored" class="match-preview-unscored" hidden>Chưa có điểm</div>
+        <div id="match-preview-scored" hidden><table id="match-preview-score" class="ai-score"></table></div>
+      </section>
+      <section id="match-preview-chart-panel" class="match-preview-chart-panel" hidden>
+        <h3>Đồ thị ưu thế</h3>
+        <div id="match-preview-chart" class="ai-chart" aria-label="Đồ thị cục diện"></div>
+        <p id="match-preview-hover" class="ai-hover"></p>
+      </section>
+    </div>
   </aside>
   <dialog class="studio-modal" id="match-edit-dialog">
     <form id="match-edit-form">

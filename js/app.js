@@ -84,10 +84,7 @@
   let matchContext = null;
   let aiSheetOpen = false;
 
-  const CHART_W = 360;
-  const CHART_H = 168;
-  const CHART_PAD_X = 28;
-  const CHART_PAD_Y = 16;
+  const largeScreenQuery = window.matchMedia("(min-width: 961px)");
 
   const FORK_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="6" cy="5" r="2.2" fill="currentColor"/><circle cx="6" cy="19" r="2.2" fill="currentColor"/><circle cx="18" cy="12" r="2.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 7.2v9.6M6 8c5.2 0 5.2 2.2 12 4"/></svg>`;
 
@@ -697,8 +694,7 @@
   }
 
   function formatEval(score) {
-    const n = Math.round(Number(score) || 0);
-    return n > 0 ? `+${n}` : String(n);
+    return window.XiangqiEvalAnalysis.formatEval(score);
   }
 
   function redPercent(score) {
@@ -738,71 +734,21 @@
     return best;
   }
 
-  function phaseCell(value) {
-    if (value === null || value === undefined || value === "" || Number(value) === 0) return "—";
-    return escapeHtml(String(value));
-  }
-
   function renderScoreTable(ai) {
-    if (!els.aiScore) return;
-    const score = ai.score && typeof ai.score === "object" ? ai.score : {};
-    const rows = [
-      ["Khai cuộc", score.r_o, score.b_o],
-      ["Trung cuộc", score.r_m, score.b_m],
-      ["Tàn cuộc", score.r_e, score.b_e],
-      ["Tổng", score.r_t, score.b_t],
-    ];
-    const excite = matchContext?.excitement;
-    const volatility = matchContext?.volatility;
-    els.aiScore.innerHTML = `
-      <thead><tr><th></th><th class="red">Đỏ</th><th class="black">Đen</th></tr></thead>
-      <tbody>
-        ${rows.map(([label, red, black]) => `<tr><td>${label}</td><td class="red">${phaseCell(red)}</td><td class="black">${phaseCell(black)}</td></tr>`).join("")}
-        <tr><td>Độ kịch tính</td><td colspan="2">${excite == null ? "—" : Number(excite).toFixed(2)}</td></tr>
-        <tr><td>Biến động</td><td colspan="2">${volatility == null ? "—" : Number(volatility).toFixed(0)}</td></tr>
-      </tbody>`;
-  }
-
-  function chartPoint(index, total, score) {
-    const clamped = Math.max(-400, Math.min(400, score));
-    const x = CHART_PAD_X + (index / Math.max(total, 1)) * (CHART_W - CHART_PAD_X * 2);
-    const y = CHART_PAD_Y + (1 - (clamped + 400) / 800) * (CHART_H - CHART_PAD_Y * 2);
-    return { x, y };
+    window.XiangqiEvalAnalysis.renderScoreTable(
+      els.aiScore, ai, matchContext?.excitement, matchContext?.volatility,
+    );
   }
 
   function renderChart(ai) {
-    if (!els.aiChart) return;
-    const scores = ai.red_scores.map((value) => Number(value) || 0);
-    const series = [0, ...scores];
-    const last = series.length - 1;
-    const cursor = Math.max(0, Math.min(last, totalPly()));
-    const points = series.map((score, index) => chartPoint(index, last, score));
-    const line = points.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ");
-    const zero = chartPoint(0, last, 0).y;
-    const mark = chartPoint(cursor, last, series[cursor] || 0);
-    els.aiChart.innerHTML = `
-      <svg viewBox="0 0 ${CHART_W} ${CHART_H}" role="img">
-        <line x1="${CHART_PAD_X}" y1="${zero}" x2="${CHART_W - CHART_PAD_X}" y2="${zero}" stroke="#5a4634" stroke-width="1"/>
-        <polyline fill="none" stroke="#e2b15a" stroke-width="2" points="${line}"/>
-        <line x1="${mark.x}" y1="${CHART_PAD_Y}" x2="${mark.x}" y2="${CHART_H - CHART_PAD_Y}" stroke="#ffe7a8" stroke-width="1.5" stroke-dasharray="4 3"/>
-        <circle cx="${mark.x}" cy="${mark.y}" r="3.5" fill="#ffe7a8"/>
-        <text x="4" y="${CHART_PAD_Y + 4}" fill="#b9a48a" font-size="10">+400</text>
-        <text x="8" y="${zero + 3}" fill="#b9a48a" font-size="10">0</text>
-        <text x="4" y="${CHART_H - 4}" fill="#b9a48a" font-size="10">-400</text>
-      </svg>`;
+    window.XiangqiEvalAnalysis.renderChart(els.aiChart, ai.red_scores, totalPly());
   }
 
   function plyFromChartEvent(ev) {
-    const svg = els.aiChart?.querySelector("svg");
     const ai = activeAnalysis();
-    if (!svg || !ai) return null;
-    const rect = svg.getBoundingClientRect();
-    if (!rect.width) return null;
-    const x = ((ev.clientX - rect.left) / rect.width) * CHART_W;
-    const span = CHART_W - CHART_PAD_X * 2;
-    const ratio = (x - CHART_PAD_X) / span;
-    const last = ai.red_scores.length;
-    return Math.max(0, Math.min(last, Math.round(ratio * last)));
+    return ai
+      ? window.XiangqiEvalAnalysis.plyFromChartEvent(els.aiChart, ev, ai.red_scores.length)
+      : null;
   }
 
   function showChartScore(movePly) {
@@ -1012,6 +958,7 @@
   function installMatch(payload) {
     resetViewerState();
     matchContext = payload?.match || null;
+    aiSheetOpen = largeScreenQuery.matches;
     if (matchContext) {
       // Chosen once per opened game so stepping through moves does not reshuffle it.
       matchContext.redNick = pickNickname(matchContext.red_player_nickname);

@@ -1,4 +1,29 @@
 services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: chessweb-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8787
+      PIKAFISH_PATH: ${PIKAFISH_PATH:-/opt/pikafish/pikafish}
+      PIKAFISH_NNUE_PATH: ${PIKAFISH_NNUE_PATH:-/opt/pikafish/pikafish.nnue}
+      PIKAFISH_THREADS: ${PIKAFISH_THREADS:-2}
+      PIKAFISH_HASH_MB: ${PIKAFISH_HASH_MB:-128}
+      PIKAFISH_DEFAULT_MOVETIME_MS: ${PIKAFISH_DEFAULT_MOVETIME_MS:-1500}
+      PIKAFISH_MULTIPV: ${PIKAFISH_MULTIPV:-3}
+    ports:
+      - "${APP_PORT:-8787}:8787"
+    volumes:
+      - ./engines/pikafish:/opt/pikafish:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
   postgres:
     image: postgres:16-alpine
     container_name: chessweb-postgres

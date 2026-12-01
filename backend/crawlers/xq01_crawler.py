@@ -23,7 +23,12 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from backend.db import apply_schema, get_engine
-from backend.importers.xq01_converter import convert_pending, sample_converted, usable_analysis
+from backend.importers.xq01_converter import (
+    convert_pending,
+    parse_result,
+    sample_converted,
+    usable_analysis,
+)
 from backend.importers.game_hygiene import is_ignored_source
 
 API_URL = "https://www.01xq.com/asp/api.asp"
@@ -40,6 +45,15 @@ HEADERS = {
     "Accept": "application/json, text/javascript, */*; q=0.01",
     "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
 }
+
+
+def is_short_draw(game: dict[str, Any], min_draw_ply: int) -> bool:
+    if min_draw_ply <= 0 or parse_result(game.get("nResult"), str(game.get("title") or "")) != "draw":
+        return False
+    contents = re.sub(r"\s+", "", str(game.get("Contents") or ""))
+    if not contents.isdigit() or len(contents) % 4:
+        return False
+    return len(contents) // 4 < min_draw_ply
 
 
 def normalize_player_name(name: Any) -> str:
@@ -154,7 +168,10 @@ class Xq01Crawler:
         skip_delay: float = 0.7,
         whitelist: set[str] | None = None,
         both_players: bool = False,
+        min_draw_ply: int = 0,
     ) -> None:
+        if min_draw_ply < 0:
+            raise ValueError("min_draw_ply must be non-negative")
         self.engine = engine
         self.min_delay = min_delay
         self.max_delay = max_delay
@@ -162,6 +179,7 @@ class Xq01Crawler:
         self.skip_delay = skip_delay
         self.whitelist = whitelist or set()
         self.both_players = both_players
+        self.min_draw_ply = min_draw_ply
         self.stop = False
         self.session = requests.Session()
         self.session.headers.update(HEADERS)
@@ -173,6 +191,7 @@ class Xq01Crawler:
         self.skipped_existing = 0
         self.skipped_missing = 0
         self.skipped_filter = 0
+        self.skipped_short_draws = 0
         self.valid_ids: list[int] = []
 
     def request_stop(self, *_args: Any) -> None:
@@ -403,6 +422,15 @@ class Xq01Crawler:
         ):
             self.skip_filtered(actual_id, red_name, black_name)
             return "filtered"
+        if is_short_draw(game, self.min_draw_ply):
+            self.skipped_short_draws += 1
+            short_draw_ply = len(re.sub(r"\s+", "", str(game.get("Contents") or ""))) // 4
+            print(
+                f"skip {actual_id}: short draw "
+                f"({short_draw_ply} ply < {self.min_draw_ply})",
+                flush=True,
+            )
+            return "short_draw"
         comm_id = str(game.get("cCommId") or "").strip()
         analysis = self.fetch_analysis(comm_id) if comm_id and not self.stop else None
         self.store(game, analysis)
@@ -858,6 +886,7 @@ def print_acceptance(engine: Engine, crawler: Xq01Crawler, start_id: int | None,
     print(f"skipped_existing={crawler.skipped_existing}", flush=True)
     print(f"skipped_missing={crawler.skipped_missing}", flush=True)
     print(f"fast_skipped_outside_filter={crawler.skipped_filter}", flush=True)
+    print(f"skipped_short_draws={crawler.skipped_short_draws}", flush=True)
     print(f"games_01xq={game_count}", flush=True)
     print(f"games_with_ai={analysis_count}", flush=True)
     print(f"oldest_id={state['oldest_id']}", flush=True)
@@ -881,6 +910,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--min-delay", type=float, default=1.2)
     parser.add_argument("--max-delay", type=float, default=2.5)
     parser.add_argument("--skip-delay", type=float, default=0.7)
+    parser.add_argument(
+        "--min-draw-ply",
+        type=int,
+        default=0,
+        help="Skip drawn games shorter than this many mainline half-moves; 0 disables the filter.",
+    )
     parser.add_argument("--filter-whitelist", action="store_true")
     parser.add_argument("--both-players", action="store_true")
     parser.add_argument("--max-pages", type=int)
@@ -895,6 +930,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--max-delay must be greater than or equal to --min-delay")
     if args.skip_delay < 0:
         parser.error("--skip-delay must be non-negative")
+    if args.min_draw_ply < 0:
+        parser.error("--min-draw-ply must be non-negative")
     if args.limit < 1:
         parser.error("--limit must be positive")
     if args.mode == "range" and (args.start_id is None or args.end_id is None):
@@ -947,6 +984,7 @@ def main(argv: list[str] | None = None) -> int:
         skip_delay=args.skip_delay,
         whitelist=whitelist if args.filter_whitelist or args.mode == "by-players" else None,
         both_players=args.both_players,
+        min_draw_ply=args.min_draw_ply,
     )
     if args.mode == "by-players":
         print(
@@ -957,7 +995,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(
             f"mode={args.mode} whitelist_filter={args.filter_whitelist} "
-            f"both_players={args.both_players} limit={args.limit}",
+            f"both_players={args.both_players} min_draw_ply={args.min_draw_ply} limit={args.limit}",
             flush=True,
         )
     signal.signal(signal.SIGINT, crawler.request_stop)

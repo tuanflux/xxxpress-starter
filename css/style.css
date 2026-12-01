@@ -1002,12 +1002,9 @@ body.has-ai .board-cluster {
   padding: 4px 8px;
   cursor: pointer;
 }
-.ai-chart { width: 100%; height: 168px; touch-action: none; }
-.ai-chart svg { width: 100%; height: 100%; display: block; }
 .ai-hover { margin: 4px 0 8px; color: var(--muted); font-size: 12px; min-height: 1.2em; }
-.ai-score { width: 100%; border-collapse: collapse; font-size: 13px; }
-.ai-score th, .ai-score td { padding: 4px 6px; text-align: right; border-bottom: 1px solid #3d2f25; }
-.ai-score th:first-child, .ai-score td:first-child { text-align: left; color: var(--muted); }
+.ai-score { font-size: 13px; }
+.ai-score th:first-child, .ai-score td:first-child { color: var(--muted); }
 .ai-score .red { color: #f0b4ac; }
 .ai-score .black { color: #efe7d6; }
 .mv-mark { flex: 0 0 auto; font-size: 12px; font-weight: 800; }

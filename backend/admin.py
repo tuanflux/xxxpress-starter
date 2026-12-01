@@ -31,6 +31,12 @@ from backend.importers.dhtmlxq_pgn_exporter import export_chapter_pgn
 from backend.importers.game_hygiene import scan_move_data
 from backend.importers.pgn_book_importer import decode_pgn_with_encoding, import_games, parse_pgn
 from backend.importers.xq01_converter import allocate_public_slug, convert_pending
+from backend.services.game_evaluator import (
+    ScoredGameConflict,
+    has_saved_score,
+    recompute_missing_pikafish_summaries,
+    selected_game_evaluator,
+)
 from backend.textutil import slugify
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -57,6 +63,7 @@ class SyncRequest(BaseModel):
     lookback: int = Field(default=50, ge=1, le=10000)
     filter_whitelist: bool = True
     both_players: bool = False
+    min_draw_ply: int = Field(default=0, ge=0, le=2000)
 
 
 class ByPlayersRequest(BaseModel):
@@ -64,6 +71,7 @@ class ByPlayersRequest(BaseModel):
     max_pages: int = Field(default=10, ge=1, le=500)
     limit: int = Field(default=100, ge=1, le=5000)
     save_manual_players: bool = False
+    min_draw_ply: int = Field(default=0, ge=0, le=2000)
 
 
 class LibraryNodeUpdate(BaseModel):
@@ -122,6 +130,11 @@ class ChapterMerge(BaseModel):
 
 class MatchIds(BaseModel):
     game_ids: list[int] = Field(min_length=1, max_length=500)
+
+
+class ScoreSelectedGames(BaseModel):
+    game_ids: list[int] = Field(min_length=1, max_length=500)
+    movetime_ms: int = Field(default=400, ge=150, le=1500)
 
 
 class MatchMetadataUpdate(BaseModel):
@@ -208,7 +221,8 @@ class CrawlerManager:
                 roster = load_whitelist() if config["filter_whitelist"] else []
                 whitelist = whitelist_names(roster) if roster else None
                 crawler = Xq01Crawler(engine, 1.2, 2.5, False, whitelist=whitelist,
-                                      both_players=config["both_players"])
+                                      both_players=config["both_players"],
+                                      min_draw_ply=config["min_draw_ply"])
             else:
                 roster = load_whitelist()
                 known = {str(item.get("zh", "")): item for item in roster}
@@ -231,7 +245,10 @@ class CrawlerManager:
                 if config["save_manual_players"]:
                     _save_roster(roster)
                 selected_whitelist = {re.sub(r"\s+", "", str(p.get("zh", ""))).casefold() for p in requested}
-                crawler = Xq01Crawler(engine, 1.2, 2.5, False, whitelist=selected_whitelist)
+                crawler = Xq01Crawler(
+                    engine, 1.2, 2.5, False, whitelist=selected_whitelist,
+                    min_draw_ply=config["min_draw_ply"],
+                )
             self.crawler = crawler
             if self.stop_requested:
                 crawler.stop = True
@@ -250,9 +267,12 @@ class CrawlerManager:
                     self.log("Converting pending games...")
                     report = convert_pending(engine, reconvert=False)
                     self.log(f"convert: converted={report['converted']} failed={report['failed']} with_analysis={report['with_analysis']}")
-            self.state["stats"] = {"scanned": crawler.scanned, "saved": crawler.saved,
-                                    "skipped_existing": crawler.skipped_existing,
-                                    "skipped_filter": crawler.skipped_filter}
+            self.state["stats"] = {
+                "scanned": crawler.scanned, "saved": crawler.saved,
+                "skipped_existing": crawler.skipped_existing,
+                "skipped_filter": crawler.skipped_filter,
+                "skipped_short_draws": crawler.skipped_short_draws,
+            }
         except Exception as exc:
             self.state["error"] = str(exc)
             self.log(f"ERROR: {exc}")
@@ -263,6 +283,7 @@ class CrawlerManager:
                     "saved": crawler.saved,
                     "skipped_existing": crawler.skipped_existing,
                     "skipped_filter": crawler.skipped_filter,
+                    "skipped_short_draws": crawler.skipped_short_draws,
                 }
             self.crawler = None
             self.state["running"] = False
@@ -1536,9 +1557,14 @@ def _match_where(
     player_side: str = "any", opponent_id: int | None = None,
     year_from: int | None = None, year_to: int | None = None, missing_year: bool = False,
     opening_id: int | None = None, result: str | None = None, hygiene: str = "all",
+    score_status: str = "", game_ids: list[int] | None = None,
+    exclude_short_draws: bool = False,
 ) -> tuple[str, dict[str, Any]]:
     clauses = ["g.source_type='01xq'"]
     params: dict[str, Any] = {}
+    if game_ids is not None:
+        clauses.append("g.id=ANY(:game_ids)")
+        params["game_ids"] = list(dict.fromkeys(game_ids))
     if hygiene == "trash":
         clauses.append("g.deleted_at IS NOT NULL")
     else:
@@ -1581,6 +1607,8 @@ def _match_where(
     if result in result_map:
         clauses.append("g.result=:result")
         params["result"] = result_map[result]
+    if exclude_short_draws:
+        clauses.append("NOT (g.result='draw' AND COALESCE(g.total_main_moves,0)<40)")
     if hygiene == "invalid_moves":
         clauses.append("g.hygiene_issues @> '[{\"code\":\"invalid_moves\"}]'::jsonb")
     elif hygiene == "empty_or_short":
@@ -1591,8 +1619,82 @@ def _match_where(
         clauses.append("g.hygiene_issues @> '[{\"code\":\"missing_meta\"}]'::jsonb")
     elif hygiene != "all" and hygiene != "trash":
         raise HTTPException(status_code=422, detail="Unknown hygiene filter")
+    if score_status not in {"", "scored", "unscored"}:
+        raise HTTPException(status_code=422, detail="Unknown score status filter")
+    has_score = """(
+        CASE WHEN jsonb_typeof(g.ai_analysis->'red_scores')='array'
+             THEN jsonb_array_length(g.ai_analysis->'red_scores') > 0 ELSE FALSE END
+        OR NULLIF(g.ai_analysis->>'evaluated_at','') IS NOT NULL
+        OR CASE WHEN jsonb_typeof(g.ai_analysis->'eval_curve') IN ('array','object')
+                THEN g.ai_analysis->'eval_curve' NOT IN ('[]'::jsonb,'{}'::jsonb) ELSE FALSE END
+        OR CASE WHEN jsonb_typeof(g.ai_analysis->'eval_data') IN ('array','object')
+                THEN g.ai_analysis->'eval_data' NOT IN ('[]'::jsonb,'{}'::jsonb) ELSE FALSE END
+        OR CASE WHEN jsonb_typeof(g.ai_analysis->'evaluations') IN ('array','object')
+                THEN g.ai_analysis->'evaluations' NOT IN ('[]'::jsonb,'{}'::jsonb) ELSE FALSE END
+        OR CASE WHEN jsonb_typeof(g.ai_analysis->'score')='object'
+                THEN g.ai_analysis->'score' <> '{}'::jsonb ELSE FALSE END
+        OR CASE WHEN jsonb_typeof(g.ai_analysis->'pikafish'->'red_scores')='array'
+                THEN jsonb_array_length(g.ai_analysis->'pikafish'->'red_scores') > 0 ELSE FALSE END
+        OR NULLIF(g.ai_analysis->'pikafish'->>'evaluated_at','') IS NOT NULL
+        OR CASE WHEN jsonb_typeof(g.ai_analysis->'pikafish'->'eval_curve') IN ('array','object')
+                THEN g.ai_analysis->'pikafish'->'eval_curve' NOT IN ('[]'::jsonb,'{}'::jsonb) ELSE FALSE END
+    )"""
+    if score_status == "scored":
+        clauses.append(has_score)
+    elif score_status == "unscored":
+        clauses.append(f"NOT {has_score}")
     return " AND ".join(clauses), params
 
+
+def _is_early_draw(result: str | None, ply_count: int | None) -> bool:
+    return result == "draw" and ply_count is not None and int(ply_count) < 40
+
+
+def _has_saved_game_score(analysis: Any) -> bool:
+    return has_saved_score(analysis)
+
+
+def _game_evaluated_at(analysis: Any) -> str | None:
+    if not isinstance(analysis, dict):
+        return None
+    pikafish = analysis.get("pikafish")
+    return analysis.get("evaluated_at") or (pikafish.get("evaluated_at") if isinstance(pikafish, dict) else None)
+
+
+def _game_score_summary(analysis: Any) -> int | float | None:
+    if not isinstance(analysis, dict):
+        return None
+    pikafish = analysis.get("pikafish")
+    curve = pikafish.get("eval_curve") if isinstance(pikafish, dict) else analysis.get("eval_curve")
+    if isinstance(curve, list) and curve:
+        last = curve[-1]
+        if isinstance(last, dict):
+            if last.get("mate") is not None:
+                return int(last["mate"]) * 10000
+            if last.get("score_cp") is not None:
+                return int(last["score_cp"])
+    scores = analysis.get("red_scores")
+    return scores[-1] if isinstance(scores, list) and scores else None
+
+
+def _game_score_label(analysis: Any) -> str:
+    if not isinstance(analysis, dict):
+        return ""
+    pikafish = analysis.get("pikafish")
+    curve = pikafish.get("eval_curve") if isinstance(pikafish, dict) else analysis.get("eval_curve")
+    if isinstance(curve, list) and curve and isinstance(curve[-1], dict):
+        last = curve[-1]
+        if last.get("mate") is not None:
+            mate = int(last["mate"])
+            return f"{'Đỏ' if mate > 0 else 'Đen'} sát M{abs(mate)}"
+        if last.get("score_cp") is not None:
+            pawns = int(last["score_cp"]) / 100
+            return f"{pawns:+.2f}"
+    score = _game_score_summary(analysis)
+    if score is None:
+        return ""
+    value = float(score)
+    return f"{value:+g}"
 
 _ADMIN_MATCH_FROM = """FROM games g
     LEFT JOIN players rp ON rp.id=g.red_player_id
@@ -1649,6 +1751,8 @@ def admin_matches(
     player_side: str = "any", opponent_id: int | None = None,
     year_from: int | None = None, year_to: int | None = None, missing_year: bool = False,
     opening_id: int | None = None, result: str | None = None, hygiene: str = "all",
+    score_status: str = "", game_ids: list[int] | None = Query(default=None),
+    exclude_short_draws: bool = False,
     page: int = Query(default=1, ge=1), page_size: int = Query(default=50, ge=1, le=200),
     sort: str = "created_at",
 ) -> dict[str, Any]:
@@ -1658,6 +1762,7 @@ def admin_matches(
         q=q, event_id=event_id, player_id=player_id, player_side=player_side,
         opponent_id=opponent_id, year_from=year_from, year_to=year_to,
         missing_year=missing_year, opening_id=opening_id, result=result, hygiene=hygiene,
+        score_status=score_status, game_ids=game_ids, exclude_short_draws=exclude_short_draws,
     )
     order = {"year": "g.played_year DESC NULLS LAST,g.id DESC",
              "moves_count": "g.total_main_moves DESC,g.id DESC",
@@ -1672,12 +1777,58 @@ def admin_matches(
                 g.black_player_id,COALESCE(bp.name,g.black_player_raw,'') AS black_name,
                 g.event_id,e.name AS event_name,g.played_year,g.played_date_text,
                 g.opening_id,o.name_vi AS opening_name,g.result,g.total_main_moves AS moves_count,
-                g.hygiene_status,g.hygiene_issues,g.deleted_at,g.created_at,
-                '/#/matches/' || g.slug AS viewer_url
+                g.hygiene_status,g.hygiene_issues,g.deleted_at,g.created_at,g.ai_analysis,
+                '/#/van-co/' || g.slug AS viewer_url
             {_ADMIN_MATCH_FROM} WHERE {where} ORDER BY {order} LIMIT :limit OFFSET :offset"""),
             page_params).mappings().all()
-    return {"items": [dict(row) for row in rows], "page": page, "page_size": page_size, "total": total,
+    items = [dict(row) for row in rows]
+    for item in items:
+        analysis = item.pop("ai_analysis")
+        item["is_early_draw"] = _is_early_draw(item["result"], item["moves_count"])
+        item["has_score"] = _has_saved_game_score(analysis)
+        item["evaluated_at"] = _game_evaluated_at(analysis)
+        item["score_summary"] = _game_score_summary(analysis)
+        item["score_label"] = _game_score_label(analysis)
+    return {"items": items, "page": page, "page_size": page_size, "total": total,
             "pages": max(1, (total + page_size - 1) // page_size)}
+
+
+@router.post("/evaluator/score-selected")
+async def score_selected_games(payload: ScoreSelectedGames) -> dict[str, Any]:
+    try:
+        return await selected_game_evaluator.start(payload.game_ids, payload.movetime_ms)
+    except ScoredGameConflict as error:
+        games = error.games
+        names = [
+            f"{game['title']} ({game['red_name'] or 'Chưa rõ'} vs {game['black_name'] or 'Chưa rõ'})"
+            for game in games
+        ]
+        raise HTTPException(status_code=409, detail={
+            "message": f"Từ chối toàn bộ lô: {len(games)} ván đã có điểm. Bỏ chọn các ván này rồi thử lại.",
+            "has_score_count": len(games),
+            "games": games,
+            "game_names": names,
+        }) from error
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except RuntimeError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+
+@router.get("/evaluator/score-selected/status")
+def score_selected_status() -> dict[str, Any]:
+    return selected_game_evaluator.status()
+
+
+@router.post("/evaluator/score-selected/stop")
+async def stop_score_selected() -> dict[str, Any]:
+    return await selected_game_evaluator.stop()
+
+
+@router.post("/evaluator/recompute-summary")
+def recompute_evaluator_summaries(limit: int = Query(default=5000, ge=1, le=10000)) -> dict[str, Any]:
+    updated = recompute_missing_pikafish_summaries(limit)
+    return {"updated": updated}
 
 
 @router.get("/matches/facets")

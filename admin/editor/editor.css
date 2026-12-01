@@ -74,6 +74,17 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .evaluation-meter { display: flex; gap: 10px; align-items: center; color: var(--editor-muted); font-size: 13px; }
 .evaluation-meter div { flex: 1; height: 18px; overflow: hidden; border: 1px solid var(--editor-border); border-radius: 10px; background: #111827; }
 .evaluation-meter i { display: block; width: 50%; height: 100%; background: linear-gradient(90deg, #f8fafc, #94a3b8); transition: width .2s ease; }
+.editor-board .point.engine-best-from::before { content: ""; position: absolute; inset: 8%; border: 2px solid #22d3ee; border-radius: 50%; z-index: 3; pointer-events: none; }
+.editor-board .point.engine-best-to::after { content: ""; position: absolute; inset: 4%; border: 2px dashed #22d3ee; border-radius: 50%; z-index: 3; pointer-events: none; }
+.engine-status.ready { color: #86efac; background: #14532d66; }
+.engine-status.error { color: #fca5a5; background: #7f1d1d66; }
+.engine-controls { display: grid; gap: 8px; }
+.engine-controls select { min-height: 42px; padding: 8px 10px; border: 1px solid var(--editor-border); border-radius: 8px; color: var(--editor-text); background: #121b29; }
+.engine-lines { display: grid; gap: 8px; padding-left: 24px; }
+.engine-line { padding-left: 4px; }
+.engine-line button { display: block; width: 100%; margin-top: 5px; padding: 7px 9px; border: 1px solid var(--editor-border); border-radius: 7px; color: var(--editor-text); background: #263449; cursor: pointer; text-align: left; }
+.engine-line button:hover { border-color: var(--editor-accent); }
+.engine-line-score { color: var(--editor-text); font-weight: 700; }
 .engine-score { margin: 14px 0; font-size: 28px; font-weight: 800; text-align: center; }
 .engine-lines { min-height: 90px; padding-left: 24px; color: var(--editor-muted); }
 .editor-dialog { width: min(720px, calc(100% - 28px)); padding: 20px; border: 1px solid var(--editor-border); border-radius: 14px; color: var(--editor-text); background: var(--editor-panel); }

@@ -65,10 +65,17 @@
         <div class="editor-panel-heading"><div><p class="eyebrow">ENGINE</p><h2>Thẩm định</h2></div><span id="engine-status" class="engine-status">Chưa cấu hình</span></div>
         <div class="evaluation-meter"><span>Đỏ</span><div><i id="evaluation-bar"></i></div><span>Đen</span></div>
         <div id="engine-score" class="engine-score">—</div>
-        <button id="engine-analyze" class="editor-button primary">Phân tích thế cờ (Pikafish)</button>
+        <div class="engine-controls">
+          <select id="engine-limit" aria-label="Thời gian phân tích">
+            <option value="1000">Nhanh (1s)</option>
+            <option value="2000" selected>Chuẩn (2s)</option>
+            <option value="5000">Sâu (5s)</option>
+          </select>
+          <button id="engine-analyze" class="editor-button primary">Phân tích thế cờ (Pikafish)</button>
+        </div>
         <h3>Biến gợi ý</h3>
-        <ol id="engine-lines" class="engine-lines"><li>Chưa có engine được kết nối.</li></ol>
-        <p class="editor-muted">Khe cắm Pikafish sẵn sàng. Cấu hình binary hoặc API để bật phân tích.</p>
+        <ol id="engine-lines" class="engine-lines"><li>Đang kiểm tra Pikafish...</li></ol>
+        <p id="engine-message" class="editor-muted">Cấu hình PIKAFISH_PATH trên máy chủ để bật phân tích.</p>
       </aside>
     </section>
 

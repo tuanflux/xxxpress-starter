@@ -4,9 +4,11 @@ import {
   promoteMove, renderTree,
 } from "./editor-tree.js";
 import { createBoardEditor, notation, parseFen } from "./editor-board.js";
+import { createEnginePanel } from "./editor-engine.js";
 
 const $ = (selector) => document.querySelector(selector);
 const gameIdMatch = window.location.pathname.match(/^\/admin\/editor\/(\d+)\/?$/);
+let enginePanel = null;
 const state = {
   gameId: gameIdMatch ? Number(gameIdMatch[1]) : null,
   slug: null,
@@ -67,6 +69,7 @@ function syncTreeNotations() {
 }
 
 function positionAtSelected() {
+  enginePanel?.cancelAnalysis();
   syncTreeNotations();
   const position = parseFen(state.setupFen);
   let currentBoard = position.board.map((row) => row.slice());
@@ -354,21 +357,6 @@ function navigate(step) {
   renderMoveTree();
 }
 
-function installEngineAdapter() {
-  return {
-    async analyzePosition() {
-      return {
-        score_cp: null,
-        mate: null,
-        best_move: null,
-        pv_lines: [],
-        engine_status: "unconfigured",
-        message: "Chưa cấu hình binary hoặc API Pikafish.",
-      };
-    },
-  };
-}
-
 $("#editor-tree").addEventListener("click", (event) => {
   const action = event.target.closest("[data-tree-action]");
   if (!action) return;
@@ -582,13 +570,6 @@ $("#editor-preview").addEventListener("click", (event) => {
     showMessage("Hãy lưu ván trước khi mở trang xem thử.", true);
   }
 });
-$("#engine-analyze").addEventListener("click", async () => {
-  const result = await installEngineAdapter().analyzePosition(board.fen);
-  $("#engine-status").textContent = result.engine_status === "unconfigured" ? "Chưa cấu hình" : result.engine_status;
-  $("#engine-score").textContent = result.message;
-  $("#engine-lines").innerHTML = result.pv_lines.length ? result.pv_lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("") : "<li>Chưa có biến gợi ý.</li>";
-});
-
 document.addEventListener("keydown", (event) => {
   if ($("#editor-info-dialog").open || $("#editor-save-dialog").open) return;
   if (event.target.matches("input, textarea, select, [contenteditable='true']")) return;
@@ -596,6 +577,15 @@ document.addEventListener("keydown", (event) => {
   else if (event.key === "ArrowRight") { event.preventDefault(); navigate("forward"); }
   else if (event.key === "Home") { event.preventDefault(); navigate("start"); }
   else if (event.key === "End") { event.preventDefault(); navigate("end"); }
+});
+
+enginePanel = createEnginePanel({
+  getFen: () => board.fen,
+  board,
+  onTryMove: (coord) => {
+    const moveNotation = notation(board.board, coord);
+    acceptMove({ move_coord: coord, move_notation: moveNotation });
+  },
 });
 
 loadChapters().then(() => {
