@@ -134,7 +134,7 @@ export function notation(board, coord) {
   const file = (x) => piece.color === "red" ? 9 - x : x + 1;
   const direction = fy === ty ? "-" : ((piece.color === "red" ? ty < fy : ty > fy) ? "." : "/");
   const destination = fy === ty || fx !== tx ? file(tx) : Math.abs(ty - fy);
-  const symbol = { "車": "X", "馬": "M", "相": "T", "象": "T", "仕": "S", "士": "S", "帥": "Tg", "將": "Tg", "炮": "P", "兵": "C", "卒": "C" }[piece.name];
+  const symbol = { "車": "X", "馬": "M", "相": "T", "象": "T", "仕": "S", "士": "S", "帥": "Tg", "將": "Tg", "炮": "P", "兵": "B", "卒": "B" }[piece.name];
   return `${symbol}${file(fx)}${direction}${destination}`;
 }
 

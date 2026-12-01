@@ -1,9 +1,9 @@
 import "/js/board-renderer.js";
 import {
-  addMove, createTree, deleteBranch, indexTree, listNags, pathToNode,
+  addMove, createTree, deleteBranch, indexTree, listNags, moveNumberLabel, pathToNode,
   promoteMove, renderTree,
 } from "./editor-tree.js";
-import { createBoardEditor, parseFen } from "./editor-board.js";
+import { createBoardEditor, notation, parseFen } from "./editor-board.js";
 
 const $ = (selector) => document.querySelector(selector);
 const gameIdMatch = window.location.pathname.match(/^\/admin\/editor\/(\d+)\/?$/);
@@ -45,7 +45,29 @@ function currentPath() {
   return pathToNode(state.tree, state.selectedId);
 }
 
+function syncTreeNotations() {
+  const initial = parseFen(state.setupFen);
+  const visit = (parent, position, side) => {
+    for (const node of parent.children || []) {
+      const nextBoard = position.map((row) => row.slice());
+      const coord = node.move_coord || node.move_uci || "";
+      if (/^[0-8][0-9][0-8][0-9]$/.test(coord)) {
+        const [fx, fy, tx, ty] = [...coord].map(Number);
+        const piece = nextBoard[fy]?.[fx];
+        if (piece) {
+          node.move_notation = notation(nextBoard, coord);
+          nextBoard[ty][tx] = piece;
+          nextBoard[fy][fx] = null;
+        }
+      }
+      visit(node, nextBoard, side === "red" ? "black" : "red");
+    }
+  };
+  visit(state.tree, initial.board, initial.side);
+}
+
 function positionAtSelected() {
+  syncTreeNotations();
   const position = parseFen(state.setupFen);
   let currentBoard = position.board.map((row) => row.slice());
   let side = position.side;
@@ -75,11 +97,14 @@ function positionAtSelected() {
 }
 
 function renderMoveTree() {
+  syncTreeNotations();
+  const initial = parseFen(state.setupFen);
+  const fullMove = Number(state.setupFen.trim().split(/\s+/)[5]) || 1;
   renderTree($("#editor-tree"), state.tree, state.selectedId, (nodeId) => {
     state.selectedId = nodeId;
     positionAtSelected();
     renderMoveTree();
-  });
+  }, initial.side, fullMove);
 }
 
 function syncCommentEditor() {

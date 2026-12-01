@@ -72,32 +72,55 @@ export function deleteBranch(tree, nodeId) {
   return true;
 }
 
-export function renderTree(host, tree, selectedId, onSelect) {
+export function moveNumberLabel(side, moveNumber) {
+  return side === "black" ? `${moveNumber}...` : `${moveNumber}.`;
+}
+
+export function renderTree(host, tree, selectedId, onSelect, initialSide = "red", initialMoveNumber = 1) {
   const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
   }[char]));
-  const renderNode = (node, branch = false) => {
-    const children = node.children || [];
-    const variationMarkup = children.slice(1).map((child) =>
-      `<li class="variation-branch"><span class="variation-label">Biến phụ</span>${renderNode(child, true)}</li>`
-    ).join("");
-    const mainMarkup = children[0] ? renderNode(children[0]) : "";
-    return `<div class="editor-move-line">
-      <button type="button" class="editor-move ${node.id === selectedId ? "selected" : ""} ${branch ? "variation" : ""}" data-editor-node="${escape(node.id)}">
-        <span>${Number(node.ply) || 1}${Number(node.ply) % 2 ? "." : "..."}</span>
-        <strong>${escape(node.move_notation || node.move_coord)}</strong>
-        ${node.nag ? `<b class="move-nag">${escape(node.nag)}</b>` : ""}
-        ${node.comment ? '<span class="comment-mark" title="Có bình chú">✎</span>' : ""}
-      </button>
-      <span class="editor-move-actions">
-        ${branch ? `<button type="button" data-tree-action="promote" data-node-id="${escape(node.id)}" title="Đôn làm nhánh chính">⇧</button>` : ""}
-        <button type="button" data-tree-action="delete" data-node-id="${escape(node.id)}" title="Xóa nhánh từ đây">×</button>
-      </span>
-    </div>
-    ${mainMarkup || variationMarkup ? `<ul class="editor-move-children">${mainMarkup}${variationMarkup}</ul>` : ""}`;
+  const afterMove = (side, moveNumber) => side === "black"
+    ? { side: "red", moveNumber: moveNumber + 1 }
+    : { side: "black", moveNumber };
+  const renderSequence = (firstNode, side, moveNumber, variation = false) => {
+    let node = firstNode;
+    let currentSide = side;
+    let currentNumber = moveNumber;
+    let first = true;
+    let markup = "";
+    while (node) {
+      const children = node.children || [];
+      const isBranchRoot = variation && first;
+      markup += `<div class="editor-move-line ${currentSide === "black" ? "black-move" : "red-move"}">
+        <button type="button" class="editor-move ${node.id === selectedId ? "selected" : ""} ${variation ? "variation" : ""}" data-editor-node="${escape(node.id)}">
+          <span class="move-number">${moveNumberLabel(currentSide, currentNumber)}</span>
+          <strong>${escape(node.move_notation || node.move_coord)}</strong>
+          ${node.nag ? `<b class="move-nag">${escape(node.nag)}</b>` : ""}
+          ${node.comment ? '<span class="comment-mark" title="Có bình chú">✎</span>' : ""}
+        </button>
+        <span class="editor-move-actions">
+          ${isBranchRoot ? `<button type="button" data-tree-action="promote" data-node-id="${escape(node.id)}" title="Đôn làm nhánh chính">⇧</button>` : ""}
+          <button type="button" data-tree-action="delete" data-node-id="${escape(node.id)}" title="Xóa nhánh từ đây">×</button>
+        </span>
+      </div>`;
+      const nextPosition = afterMove(currentSide, currentNumber);
+      if (children.length > 1) {
+        markup += `<div class="editor-variation-group"><span class="variation-label">Biến phụ</span>${children.slice(1)
+          .map((child) => renderSequence(child, nextPosition.side, nextPosition.moveNumber, true)).join("")}</div>`;
+      }
+      node = children[0] || null;
+      currentSide = nextPosition.side;
+      currentNumber = nextPosition.moveNumber;
+      first = false;
+    }
+    return `<div class="editor-line-sequence ${variation ? "variation-sequence" : ""}">${markup}</div>`;
   };
   host.innerHTML = tree.children.length
-    ? `<ol class="editor-move-tree">${tree.children.map((node, index) => `<li>${renderNode(node, index > 0)}</li>`).join("")}</ol>`
+    ? `${renderSequence(tree.children[0], initialSide, initialMoveNumber)}${tree.children.length > 1
+      ? `<div class="editor-variation-group root-variation-group"><span class="variation-label">Biến khai cuộc</span>${tree.children.slice(1)
+        .map((node) => renderSequence(node, initialSide, initialMoveNumber, true)).join("")}</div>`
+      : ""}`
     : '<p class="editor-empty">Chưa có nước đi. Chọn quân trên bàn để bắt đầu.</p>';
   host.onclick = (event) => {
     const button = event.target.closest("[data-editor-node]");
