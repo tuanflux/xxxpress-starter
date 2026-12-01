@@ -510,6 +510,12 @@ $("#editor-new").addEventListener("click", () => {
 });
 $("#editor-save-category").addEventListener("change", () => updateSaveBooks());
 $("#editor-save-book").addEventListener("change", () => updateSaveChapters());
+document.querySelectorAll("[data-close-editor-dialog]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const dialog = $(`#${button.dataset.closeEditorDialog}`);
+    if (dialog?.open) dialog.close();
+  });
+});
 $("#editor-save-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const chapterId = Number($("#editor-save-chapter").value);

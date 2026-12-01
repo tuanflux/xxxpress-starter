@@ -87,7 +87,7 @@
     </dialog>
     <dialog id="editor-save-dialog" class="editor-dialog">
       <form method="dialog" id="editor-save-form">
-        <div class="editor-panel-heading"><div><p class="eyebrow">SAVE LOCATION</p><h2 id="editor-save-heading">Lưu ván vào thư viện</h2></div><button class="editor-button quiet" value="cancel">✕</button></div>
+        <div class="editor-panel-heading"><div><p class="eyebrow">SAVE LOCATION</p><h2 id="editor-save-heading">Lưu ván vào thư viện</h2></div><button class="editor-button quiet" type="button" data-close-editor-dialog="editor-save-dialog" aria-label="Đóng hộp thoại">✕</button></div>
         <label>Tên ván<input id="editor-save-title" required></label>
         <div class="editor-metadata-grid">
           <label>Danh mục<select id="editor-save-category" required></select></label>
@@ -101,7 +101,7 @@
           <button id="editor-create-chapter" class="editor-button secondary" type="button">＋ Tạo chương</button>
         </div>
         <p id="editor-save-message" class="editor-message" role="status"></p>
-        <div class="editor-dialog-actions"><button class="editor-button quiet" value="cancel">Hủy</button><button id="editor-save-confirm" class="editor-button primary" type="submit">Lưu ván cờ</button></div>
+        <div class="editor-dialog-actions"><button class="editor-button quiet" type="button" data-close-editor-dialog="editor-save-dialog">Hủy</button><button id="editor-save-confirm" class="editor-button primary" type="submit">Lưu ván cờ</button></div>
       </form>
     </dialog>
   </main>
