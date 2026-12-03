@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Xiangqi Viewer — DhtmlXQ</title>
-  <link rel="stylesheet" href="css/style.css?v=20" />
+  <link rel="stylesheet" href="css/style.css?v=33" />
   <link rel="stylesheet" href="css/board-renderer.css?v=3" />
   <link rel="stylesheet" href="css/eval-analysis.css?v=4" />
 </head>
@@ -228,6 +228,7 @@
               </div>
               <div class="board-stage">
                 <div id="aiSparkline" class="ai-chart ai-sparkline" aria-label="Đồ thị ưu thế rút gọn"></div>
+                <span id="sparklineScore" class="sparkline-score" aria-live="polite"></span>
                 <div id="evalBar" class="eval-bar" hidden>
                   <button id="evalTrack" type="button" class="eval-track" aria-label="Mở đồ thị cục diện">
                     <span id="evalRed" class="eval-red"></span>
@@ -261,7 +262,9 @@
                   </button>
                 </div>
               </div>
+              <div id="bookMoveStrip" class="book-move-strip" role="group" aria-label="Kỳ phổ ngang" hidden></div>
               <div id="matchMobileTools" class="match-mobile-tools" hidden></div>
+              <div id="bookMobileCommentSlot" class="book-mobile-comment-slot"></div>
             </div>
           </div>
         </section>
@@ -271,6 +274,7 @@
             <button type="button" role="tab" data-view-tab="analysis">Phân tích</button>
             <button type="button" role="tab" data-view-tab="comments">Bình chú</button>
             <button type="button" role="tab" data-view-tab="moves">Kỳ phổ</button>
+            <button type="button" role="tab" data-view-tab="info">Thông tin</button>
           </div>
           <div class="match-analysis-column">
             <div class="match-analysis-header">
@@ -287,6 +291,7 @@
               <h3><span>Chú giải</span><span id="commentIndicator" class="comment-indicator" aria-hidden="true"></span></h3>
               <div id="commentBox" class="comment-box"></div>
             </div>
+            <div id="matchInfo" class="match-info-panel" hidden></div>
           </div>
           <div class="sheet-moves">
             <h3>Kỳ phổ</h3>
@@ -296,6 +301,20 @@
           </div>
         </section>
       </div>
+      <section id="bookPcbOverlay" class="book-pcb-overlay" role="dialog" aria-modal="true" aria-labelledby="bookPcbTitle" hidden>
+        <header class="book-pcb-header">
+          <h3 id="bookPcbTitle">Sơ đồ mạch rẽ nhánh</h3>
+          <div class="book-pcb-zoom" role="group" aria-label="Thu phóng sơ đồ">
+            <button id="bookPcbZoomOut" type="button" aria-label="Thu nhỏ sơ đồ">−</button>
+            <output id="bookPcbZoomLevel" aria-live="polite">100%</output>
+            <button id="bookPcbZoomIn" type="button" aria-label="Phóng to sơ đồ">+</button>
+          </div>
+          <button id="bookPcbClose" class="book-pcb-close" type="button" aria-label="Đóng sơ đồ rẽ nhánh">×</button>
+        </header>
+        <div id="bookPcbScroll" class="book-pcb-scroll" aria-label="Sơ đồ các nhánh kỳ phổ">
+          <div id="bookPcbCanvas" class="book-pcb-canvas"></div>
+        </div>
+      </section>
     </div>
   </div>
 
@@ -303,7 +322,7 @@
 
   <script src="js/board-renderer.js?v=3"></script>
   <script src="js/eval-analysis.js?v=6"></script>
-  <script src="js/app.js?v=15"></script>
-  <script src="js/shell.js?v=6"></script>
+  <script src="js/app.js?v=26"></script>
+  <script src="js/shell.js?v=11"></script>
 </body>
 </html>

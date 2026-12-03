@@ -9,3 +9,5 @@ logs/
 *.log
 engines/
 .idea/
+tmp-playwright/
+node_modules/

@@ -50,6 +50,7 @@
     moveList: document.getElementById("moveList"),
     btnVariation: document.getElementById("btnVariation"),
     btnComment: document.getElementById("btnComment"),
+    boardTools: document.querySelector(".view-reader .board-tools"),
     btnStart: document.getElementById("btnStart"),
     btnPrev: document.getElementById("btnPrev"),
     btnNext: document.getElementById("btnNext"),
@@ -63,9 +64,20 @@
     matchBreadcrumb: document.getElementById("matchBreadcrumb"),
     matchHeading: document.getElementById("matchHeading"),
     matchSubmeta: document.getElementById("matchSubmeta"),
+    matchInfo: document.getElementById("matchInfo"),
     analysisTitle: document.getElementById("analysisTitle"),
     mobileTools: document.getElementById("matchMobileTools"),
-    mobileTabs: document.querySelectorAll("[data-view-tab]"),
+    mobileTabs: document.querySelectorAll(".mobile-view-tabs [data-view-tab]"),
+    moveStrip: document.getElementById("bookMoveStrip"),
+    bookCommentSlot: document.getElementById("bookMobileCommentSlot"),
+    pcbOverlay: document.getElementById("bookPcbOverlay"),
+    pcbClose: document.getElementById("bookPcbClose"),
+    pcbZoomOut: document.getElementById("bookPcbZoomOut"),
+    pcbZoomIn: document.getElementById("bookPcbZoomIn"),
+    pcbZoomLevel: document.getElementById("bookPcbZoomLevel"),
+    pcbScroll: document.getElementById("bookPcbScroll"),
+    pcbCanvas: document.getElementById("bookPcbCanvas"),
+    controls: document.querySelector(".view-reader .controls"),
     moveVariationBar: document.getElementById("moveVariationBar"),
     desktopCommentSlot: document.getElementById("desktopCommentSlot"),
     commentIndicator: document.getElementById("commentIndicator"),
@@ -79,6 +91,7 @@
     aiSheet: document.getElementById("aiSheet"),
     aiChart: document.getElementById("aiChart"),
     aiSparkline: document.getElementById("aiSparkline"),
+    sparklineScore: document.getElementById("sparklineScore"),
     analysisEmpty: document.getElementById("analysisEmpty"),
     aiHover: document.getElementById("aiHover"),
     aiScore: document.getElementById("aiScore"),
@@ -93,6 +106,7 @@
   let stack = [];
   let branchId = 0;
   let ply = 0;
+  let bookPcbZoom = 1;
   /** @type {{id:number, parent:number, step:number, moves:object[], movelist:string}[]} */
   let forkMenu = [];
   /** Open the variation popup after the next render (history badge click). */
@@ -101,9 +115,13 @@
   let selectGameHandler = null;
   /** Practical-game metadata. Null while a ky-pho book is open. */
   let matchContext = null;
+  let bookContext = null;
   let aiSheetOpen = false;
   let hasGameComments = false;
   let hasGameVariations = false;
+  let isBookViewer = false;
+  let bookTabInitialized = false;
+  let bookMoveStripOpen = false;
 
   const largeScreenQuery = window.matchMedia("(min-width: 901px)");
   const boardCluster = document.querySelector(".view-reader .board-cluster");
@@ -116,6 +134,15 @@
     if (!clusterRect.height || !mainRect.height) return;
     els.reader.style.setProperty("--viewer-column-height", `${Math.round(clusterRect.height)}px`);
     els.reader.style.setProperty("--viewer-column-offset", `${Math.max(0, Math.round(clusterRect.top - mainRect.top))}px`);
+  }
+
+  function syncBookMobileCommentPlacement() {
+    if (!els.commentPanel || !els.matchInfo || !els.bookCommentSlot) return;
+    if (isBookViewer && !largeScreenQuery.matches) {
+      els.bookCommentSlot.append(els.commentPanel);
+      return;
+    }
+    els.matchInfo.parentElement?.insertBefore(els.commentPanel, els.matchInfo);
   }
   if (boardCluster && window.ResizeObserver) {
     columnResizeObserver = new window.ResizeObserver(syncViewerColumnMetrics);
@@ -539,7 +566,7 @@
     if (!popup || !forkMenu.length) return;
     const origin = anchor || els.btnVariation;
     if (!origin) return;
-    if (matchContext && !largeScreenQuery.matches && els.mobileTools) {
+    if ((matchContext || isBookViewer) && !largeScreenQuery.matches && els.mobileTools) {
       els.mobileTools.append(popup);
       popup.classList.add("is-mobile-inline");
       els.mobileTools.classList.add("has-variation-menu");
@@ -698,32 +725,115 @@
       rows.push(`<div class="ply-row"><span class="n">${turn}.</span>${leftBtn}${rightBtn}</div>`);
     }
 
-    els.moveList.innerHTML = full.length
+    const header = matchContext
+      ? '<div class="move-head mobile-only-move-head"><span>STT</span><span>Đỏ</span><span>Đen</span></div>'
+      : "";
+    els.moveList.innerHTML = `${header}${full.length
       ? rows.join("")
-      : `<p class="mv" style="padding:8px;color:var(--muted)">Chưa có nước đi</p>`;
+      : `<p class="mv" style="padding:8px;color:var(--muted)">Chưa có nước đi</p>`}`;
 
-    revealCurrentMove();
+    requestAnimationFrame(revealCurrentMove);
+  }
+
+  function renderBookMoveStrip() {
+    const strip = els.moveStrip;
+    const counter = els.moveCounter;
+    if (!strip || !counter) return;
+    const mobileBook = isBookViewer && !largeScreenQuery.matches;
+    if (!mobileBook) {
+      strip.hidden = true;
+      counter.removeAttribute("role");
+      counter.removeAttribute("tabindex");
+      counter.removeAttribute("aria-expanded");
+      counter.classList.remove("is-move-strip-toggle");
+      return;
+    }
+    counter.setAttribute("role", "button");
+    counter.setAttribute("tabindex", "0");
+    counter.setAttribute("aria-label", "Bật hoặc tắt kỳ phổ ngang");
+    counter.setAttribute("aria-expanded", String(bookMoveStripOpen));
+    counter.classList.add("is-move-strip-toggle");
+    strip.hidden = !bookMoveStripOpen;
+    if (!bookMoveStripOpen || !compiled) return;
+
+    const board = boardBeforeBranchMove(branchId, 1);
+    strip.innerHTML = currentMoves().map((move, index) => {
+      const movePly = index + 1;
+      const color = board[move.fromY]?.[move.fromX]?.color || (movePly % 2 ? "red" : "black");
+      const notation = pcbMoveNotation(move, board, "·");
+      applyMove(board, move);
+      const turn = Math.ceil(movePly / 2);
+      const label = `${color === "red" ? "Đỏ" : "Đen"} · ${turn}${movePly % 2 ? "." : "…"} ${notation}`;
+      return `<button type="button" class="book-move-chip is-${color}${ply === movePly ? " is-current" : ""}" data-book-ply="${movePly}" aria-label="${escapeHtml(label)}"${ply === movePly ? ' aria-current="step"' : ""}><span>${turn}${movePly % 2 ? "." : "…"}</span><strong>${escapeHtml(notation)}</strong></button>`;
+    }).join("");
+  }
+
+  function centerMobileBookMove() {
+    const strip = els.moveStrip;
+    if (!isBookViewer || largeScreenQuery.matches || !bookMoveStripOpen || !strip || strip.clientWidth === 0) return;
+    const count = currentMoves().length;
+    if (!count) return;
+    const targetPly = Math.max(1, Math.min(count, ply));
+    const chip = strip.querySelector(`[data-book-ply="${targetPly}"]`);
+    if (!chip) return;
+    const stripRect = strip.getBoundingClientRect();
+    const chipRect = chip.getBoundingClientRect();
+    const left = strip.scrollLeft + chipRect.left - stripRect.left + chipRect.width / 2 - strip.clientWidth / 2;
+    strip.scrollTo({
+      left: Math.max(0, Math.min(strip.scrollWidth - strip.clientWidth, left)),
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+  }
+
+  function toggleBookMoveStrip(force) {
+    if (!isBookViewer || largeScreenQuery.matches) return;
+    bookMoveStripOpen = typeof force === "boolean" ? force : !bookMoveStripOpen;
+    renderBookMoveStrip();
+    requestAnimationFrame(centerMobileBookMove);
   }
 
   /**
-   * Keep the current move visible inside the score sheet only.
-   * Writes scrollTop on #moveList. Does not call scrollIntoView or move the window.
+   * Center the active move inside the move sheet without scrolling the document.
    */
   function revealCurrentMove() {
-    const current = els.moveList.querySelector(".mv.current");
     const scroller = els.moveList;
-    if (!current || !scroller) return;
-    const row = current.closest(".ply-row") || current;
+    if (!scroller || scroller.clientHeight === 0) return;
+    const mobile = window.matchMedia("(max-width: 900px)").matches;
+    const current = scroller.querySelector(".mv.current");
+    if (!current) {
+      if (mobile && ply === 0 && scroller.scrollTop !== 0) {
+        scroller.scrollTo({ top: 0, behavior: "auto" });
+      }
+      return;
+    }
+    const activeRow = current.closest(".ply-row") || current;
     const scrollerRect = scroller.getBoundingClientRect();
-    const rowRect = row.getBoundingClientRect();
+    const activeRect = activeRow.getBoundingClientRect();
+    const activeTop = activeRect.top - scrollerRect.top + scroller.scrollTop;
+    const activeBottom = activeTop + activeRect.height;
     const head = scroller.querySelector(".move-head");
-    const headH = head ? head.getBoundingClientRect().height : 0;
-    const rowTop = rowRect.top - scrollerRect.top + scroller.scrollTop;
-    const rowBottom = rowTop + rowRect.height;
-    const viewTop = scroller.scrollTop + headH;
-    const viewBottom = scroller.scrollTop + scroller.clientHeight;
-    if (rowTop < viewTop) scroller.scrollTop = Math.max(0, rowTop - headH);
-    else if (rowBottom > viewBottom) scroller.scrollTop = rowBottom - scroller.clientHeight;
+    const headHeight = head ? head.getBoundingClientRect().height : 0;
+    const visibleTop = scroller.scrollTop + headHeight;
+    const visibleBottom = scroller.scrollTop + scroller.clientHeight;
+    const activeCenter = activeTop + activeRect.height / 2;
+    const maxScrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    const targetTop = mobile
+      ? ply >= currentMoves().length
+        ? maxScrollTop
+        : Math.max(0, Math.min(maxScrollTop, activeCenter - scroller.clientHeight / 2))
+      : activeTop < visibleTop
+        ? Math.max(0, activeTop - headHeight)
+        : activeBottom > visibleBottom
+          ? activeBottom - scroller.clientHeight
+          : scroller.scrollTop;
+    if (targetTop !== scroller.scrollTop) {
+      scroller.scrollTo({
+        top: targetTop,
+        behavior: !mobile || ply >= currentMoves().length || window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
+      });
+    }
   }
 
   function forkBadge(entry) {
@@ -840,25 +950,28 @@
     if (els.matchBack) els.matchBack.hidden = !matchContext;
     if (els.evalBar) els.evalBar.hidden = !show;
     if (els.aiSparkline) els.aiSparkline.hidden = !show || largeScreenQuery.matches;
+    if (els.sparklineScore) els.sparklineScore.hidden = !show || largeScreenQuery.matches;
     if (els.analysisTitle) els.analysisTitle.textContent = show ? "Phân tích AI" : "Chú giải";
     if (els.analysisEmpty) {
-      els.analysisEmpty.hidden = Boolean(show) || largeScreenQuery.matches || !matchContext
+      els.analysisEmpty.hidden = Boolean(show) || largeScreenQuery.matches || !(matchContext || isBookViewer)
         || els.reader?.dataset.viewTab !== "analysis";
     }
     if (!show) {
       aiSheetOpen = false;
       if (els.aiSheet) els.aiSheet.hidden = true;
       if (els.aiSparkline) els.aiSparkline.innerHTML = "";
+      if (els.sparklineScore) els.sparklineScore.textContent = "";
       els.btnGraph?.setAttribute("aria-expanded", "false");
       return;
     }
     const score = scoreAtPly(ai.red_scores, totalPly());
+    if (els.sparklineScore) els.sparklineScore.textContent = formatEval(score);
     if (els.evalRed) els.evalRed.style.width = `${redPercent(score)}%`;
     if (els.evalLabel) els.evalLabel.textContent = formatEval(score);
     if (els.aiSheet) els.aiSheet.hidden = mobile && !aiSheetOpen;
     els.btnGraph?.setAttribute("aria-expanded", mobile && aiSheetOpen ? "true" : "false");
     if (!mobile || aiSheetOpen) {
-      renderChart(ai);
+      if (!mobile || !matchContext) renderChart(ai);
       renderScoreTable(ai);
       showChartScore(totalPly());
     }
@@ -888,16 +1001,92 @@
     renderEval();
   }
 
+  function configureMobileTabs() {
+    const definitions = isBookViewer
+      ? [["comments", "Bình chú"], ["variation", "Rẽ nhánh"], ["moves", "Kỳ phổ"], ["contents", "Mục lục"]]
+      : [["comments", "Bình chú"], ["analysis", "Phân tích"], ["moves", "Kỳ phổ"], ["info", "Thông tin"]];
+    els.reader?.classList.toggle("is-book-viewer", isBookViewer);
+    els.mobileTabs.forEach((button, index) => {
+      const [key, label] = definitions[index] || definitions[0];
+      button.dataset.viewTab = key;
+      button.textContent = label;
+      button.setAttribute("aria-label", label);
+      button.disabled = false;
+      button.setAttribute("aria-selected", "false");
+      button.removeAttribute("aria-disabled");
+      button.classList.remove("has-attention");
+      button.classList.remove("is-selected");
+    });
+    syncBookMobileCommentPlacement();
+  }
+
+  function defaultMobileTab() {
+    return isBookViewer ? "variation" : "info";
+  }
+
   function setMobileTab(tab) {
+    if (isBookViewer && !largeScreenQuery.matches) {
+      if (tab === "variation") {
+        const open = els.pcbOverlay?.hidden;
+        els.reader?.setAttribute("data-view-tab", open ? "variation" : "comments");
+        setBookPcbOpen(Boolean(open));
+        return;
+      }
+      if (tab === "contents") {
+        const open = !els.reader?.classList.contains("is-library-drawer-open");
+        els.reader?.setAttribute("data-view-tab", open ? "contents" : "comments");
+        setBookPcbOpen(false);
+        setLibraryDrawerOpen(open);
+        els.mobileTabs.forEach((button) => {
+          const selected = open && button.dataset.viewTab === "contents";
+          button.classList.toggle("is-selected", selected);
+          button.setAttribute("aria-selected", String(selected));
+        });
+        return;
+      }
+      if (tab === "comments") {
+        els.reader?.setAttribute("data-view-tab", "comments");
+        setBookPcbOpen(false);
+        setLibraryDrawerOpen(false);
+      }
+    }
+    const target = Array.from(els.mobileTabs).find((button) => button.dataset.viewTab === tab);
+    if (target?.disabled && !isBookViewer) return;
     els.reader?.setAttribute("data-view-tab", tab);
+    if (els.matchInfo) els.matchInfo.hidden = tab !== "info";
     els.mobileTabs.forEach((button) => {
       const selected = button.dataset.viewTab === tab;
       button.classList.toggle("is-selected", selected);
       button.setAttribute("aria-selected", selected ? "true" : "false");
     });
     aiSheetOpen = tab === "analysis" && Boolean(activeAnalysis());
+    if (tab === "contents") setLibraryDrawerOpen(true);
+    else if (els.reader?.classList.contains("is-library-drawer-open")) setLibraryDrawerOpen(false);
     renderEval();
     if (tab === "moves") requestAnimationFrame(revealCurrentMove);
+  }
+
+  function syncMobileTabAvailability(hasComment, forkCount) {
+    const selectedTab = els.reader?.dataset.viewTab;
+    const commentTab = Array.from(els.mobileTabs).find((button) => button.dataset.viewTab === "comments");
+    const variationTab = Array.from(els.mobileTabs).find((button) => button.dataset.viewTab === "variation");
+    const pcbOpen = isBookViewer && !largeScreenQuery.matches && Boolean(els.pcbOverlay && !els.pcbOverlay.hidden);
+    if (commentTab) {
+      commentTab.disabled = !hasComment;
+      commentTab.setAttribute("aria-disabled", String(!hasComment));
+      commentTab.classList.toggle("has-attention", hasComment && selectedTab !== "comments");
+    }
+    if (variationTab) {
+      variationTab.textContent = forkCount ? `Rẽ nhánh (${forkCount})` : "Rẽ nhánh";
+      variationTab.disabled = forkCount === 0 && !pcbOpen;
+      variationTab.setAttribute("aria-disabled", String(variationTab.disabled));
+      variationTab.classList.toggle("has-attention", forkCount > 0 && selectedTab !== "variation");
+    }
+    if (isBookViewer) return;
+    if (largeScreenQuery.matches) return;
+    if (selectedTab === "comments" && !hasComment || selectedTab === "variation" && forkCount === 0) {
+      setMobileTab(defaultMobileTab());
+    }
   }
 
   function goToMainPly(target) {
@@ -914,10 +1103,11 @@
     els.commentPanel.classList.toggle("is-empty", !hasText);
     els.commentBox.textContent = text || "Không có chú giải cho nước này.";
     if (els.commentPopup) els.commentPopup.textContent = text;
-    if (matchContext && els.btnComment) {
-      els.btnComment.disabled = !hasGameComments;
-      els.btnComment.setAttribute("aria-disabled", hasGameComments ? "false" : "true");
-      if (!hasGameComments) els.btnComment.setAttribute("aria-expanded", "false");
+    if ((matchContext || isBookViewer && !largeScreenQuery.matches) && els.btnComment) {
+      const canShowComment = largeScreenQuery.matches ? hasGameComments : hasText;
+      els.btnComment.disabled = !canShowComment;
+      els.btnComment.setAttribute("aria-disabled", String(!canShowComment));
+      if (!canShowComment) els.btnComment.setAttribute("aria-expanded", "false");
       els.btnComment.classList.toggle("is-active", hasText);
     } else {
       setToolState(els.btnComment, hasText);
@@ -931,16 +1121,23 @@
     const red = matchContext.red_player || "Đỏ";
     const black = matchContext.black_player || "Đen";
     const resultText = { red_win: "1 - 0", black_win: "0 - 1", draw: "½ - ½" }[matchContext.result] || "*";
-    const secondLine = matchContext.event_name || compiled?.raw.DhtmlXQ_title || "Ván đấu";
-    const eventHtml = /^[a-z0-9]{8}$/.test(matchContext.event_slug || "")
-      ? `<a href="#/giai-dau/${matchContext.event_slug}">${escapeHtml(secondLine)}</a>`
-      : escapeHtml(secondLine);
+    const eventName = window.matchMedia("(max-width: 900px)").matches
+      ? cleanVietnameseLabel(matchContext.event_name)
+      : matchContext.event_name || "";
+    const eventHtml = !eventName ? "" : /^[a-z0-9]{8}$/.test(matchContext.event_slug || "")
+      ? `<a href="#/giai-dau/${matchContext.event_slug}">${escapeHtml(eventName)}</a>`
+      : escapeHtml(eventName);
     const opening = matchContext.opening;
-    const openingName = String(opening?.name || "")
+    const openingName = publicOpeningName(opening)
       .replace(/\s*[（(][^）)]*[\u3400-\u9fff][^）)]*[）)]/gu, "")
       .replace(/[\u3400-\u9fff]/gu, "")
       .replace(/\s*(?:[|/·｜]|[-–—])\s*$/u, "")
       .trim();
+    const openingLabel = openingName;
+    const openingCode = String(opening?.ecco_code || "").toUpperCase();
+    const openingHtml = openingLabel && /^[A-Z]\d{2}$/.test(openingCode)
+      ? `<a class="opening-link" href="#/van-co/khai-cuoc/${openingCode}">${escapeHtml(openingLabel)}</a>`
+      : escapeHtml(openingLabel);
     const roundName = String(matchContext.round_name || "").trim();
     const roundLabel = roundName.match(/^Vòng\s*\d+/iu)?.[0] || "";
     const roundPrefix = roundLabel || roundName
@@ -963,12 +1160,41 @@
     const metadataRows = [
       eventHtml ? `<span class="match-meta-row">${eventHtml}</span>` : "",
       roundAndDate ? `<span class="match-meta-row">${roundAndDate}</span>` : "",
-      openingName ? `<span class="match-meta-row">${escapeHtml(openingName)}</span>` : "",
+      openingLabel ? `<span class="match-meta-row">${openingHtml}</span>` : "",
     ].filter(Boolean);
     els.matchViewerHeader.hidden = false;
-    els.matchBreadcrumb.innerHTML = `<a href="#/van-co">Ván cờ</a><span aria-hidden="true">›</span><strong aria-current="page">${eventHtml}</strong>`;
+    els.matchBreadcrumb.innerHTML = `<a href="#/van-co">Ván cờ</a><span aria-hidden="true">›</span><strong aria-current="page">${eventHtml || "Ván đấu"}</strong>`;
     els.matchHeading.innerHTML = `${playerHtml(red, matchContext.redNick, matchContext.red_player_pinyin, matchContext.red_player_slug)} <span class="result-badge">${escapeHtml(resultText)}</span> ${playerHtml(black, matchContext.blackNick, matchContext.black_player_pinyin, matchContext.black_player_slug)}`;
     els.matchSubmeta.innerHTML = metadataRows.join("");
+    if (els.matchInfo) {
+      els.matchInfo.innerHTML = `<h3>Thông tin ván cờ</h3><div class="match-info-players"><span>${escapeHtml(red)}</span><strong>${escapeHtml(resultText)}</strong><span>${escapeHtml(black)}</span></div><div class="match-info-meta">${els.matchSubmeta.innerHTML || "<span>Chưa có thông tin bổ sung.</span>"}</div>`;
+    }
+  }
+
+  function cleanVietnameseLabel(value) {
+    return String(value || "")
+      .replace(/[\u3400-\u9fff]/gu, "")
+      .replace(/\s*[（(]\s*[）)]/gu, "")
+      .replace(/^\s*(?:[|/·｜]|[-–—])\s*/u, "")
+      .replace(/\s*(?:[|/·｜]|[-–—])\s*$/gu, "")
+      .replace(/\s{2,}/gu, " ")
+      .trim();
+  }
+
+  function publicOpeningName(opening) {
+    const name = opening?.name || opening?.name_cn || "";
+    if (window.matchMedia("(min-width: 901px)").matches) return name;
+    return cleanVietnameseLabel(name)
+      .replace(/^[A-Z]\d{2}\s*[·\-–:]\s*/iu, "")
+      .trim();
+  }
+
+  function renderBookInfo() {
+    if (!els.matchInfo || !isBookViewer) return;
+    const chapterTitle = bookContext?.chapterTitle || "Chưa rõ chương";
+    const bookTitle = bookContext?.bookTitle || "Chưa rõ sách";
+    const gameTitle = compiled?.raw?.DhtmlXQ_title || `Ván ${gameIndex + 1}`;
+    els.matchInfo.innerHTML = `<h3>Thông tin kỳ phổ</h3><dl><div><dt>Sách</dt><dd>${escapeHtml(bookTitle)}</dd></div><div><dt>Chương</dt><dd>${escapeHtml(chapterTitle)}</dd></div><div><dt>Ván</dt><dd>${escapeHtml(gameTitle)}</dd></div></dl>`;
   }
 
   function renderVariationBar() {
@@ -986,6 +1212,419 @@
         `<button type="button" data-branch-choice="${index}" class="${fork.id === branchId ? "is-current" : ""}">Biến ${index + 1}</button>`
       ),
     ].join("");
+  }
+
+  function forkForBranch(id) {
+    return Object.values(compiled?.forks || {}).flat().find((fork) => fork.id === id) || null;
+  }
+
+  function branchAncestry(id) {
+    const path = [];
+    let current = id;
+    while (current !== 0) {
+      const fork = forkForBranch(current);
+      if (!fork) break;
+      path.unshift(fork);
+      current = fork.parent;
+    }
+    return path;
+  }
+
+  function branchOriginPly(id) {
+    return branchAncestry(id).reduce((sum, fork) => sum + fork.step - 1, 0);
+  }
+
+  function boardBeforeBranchMove(id, localPly) {
+    const board = parseBinit(compiled.raw.DhtmlXQ_binit);
+    const ancestry = branchAncestry(id);
+    for (const fork of ancestry) {
+      const parentMoves = compiled.branches[fork.parent] || [];
+      for (let i = 0; i < fork.step - 1 && i < parentMoves.length; i++) {
+        applyMove(board, parentMoves[i]);
+      }
+    }
+    const moves = compiled.branches[id] || [];
+    for (let i = 0; i < localPly - 1 && i < moves.length; i++) {
+      applyMove(board, moves[i]);
+    }
+    return board;
+  }
+
+  function firstForkAfter(id, localPly) {
+    return Object.values(compiled.forks)
+      .flat()
+      .filter((fork) => fork.parent === id && fork.step > localPly)
+      .sort((a, b) => a.step - b.step)[0] || null;
+  }
+
+  function pcbMoveNotation(move, board, fallback) {
+    if (!move) return fallback;
+    const notation = String(toXiangqiNotation(move, board) || "").trim();
+    if (!notation || notation === String(move.raw || "").trim()
+      || /^(?:\d{4})+(?:\s+\d{4})*$/u.test(notation)
+      || /^(?:\?+|undefined|null)$/iu.test(notation)) {
+      return fallback;
+    }
+    return notation;
+  }
+
+  function pcbChoiceWidth(notation) {
+    const labelWidth = [...String(notation)].reduce((width, character) =>
+      width + (/[\u2e80-\u9fff]/u.test(character) ? 11 : 7), 0);
+    return Math.min(120, Math.max(62, 39 + labelWidth));
+  }
+
+  function branchTerminalOutcome(id, lastPly) {
+    const totalPly = branchOriginPly(id) + lastPly;
+    const commentKeys = [
+      `DhtmlXQ_comment${id}_${lastPly}`,
+      `DhtmlXQ_comment${lastPly}_${id}`,
+      `DhtmlXQ_comment${id}_${totalPly}`,
+      `DhtmlXQ_comment${totalPly}_${id}`,
+      ...(id === 0 ? [`DhtmlXQ_comment${totalPly}`] : []),
+    ];
+    const normalizeResult = (value) => {
+      const text = String(value || "").replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim().toLocaleLowerCase();
+      if (/^(?:draw|½\s*[-–]\s*½|1\s*\/\s*2\s*[-–]\s*1\s*\/\s*2|和棋|和局|平局)$/u.test(text)) return "draw";
+      if (/^(?:red_win|red wins?|1\s*[-:]\s*0|红(?:方)?(?:胜|胜利|获胜|赢))$/u.test(text)) return "red";
+      if (/^(?:black_win|black wins?|0\s*[-:]\s*1|黑(?:方)?(?:胜|胜利|获胜|赢))$/u.test(text)) return "black";
+      return null;
+    };
+    const commentOutcome = (value) => {
+      const text = String(value || "").replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim().toLocaleLowerCase();
+      const signals = new Set();
+      if (/和棋|和局|平局|握手言和|draw|1\s*\/\s*2\s*[-–]\s*1\s*\/\s*2|½\s*[-–]\s*½/u.test(text)) signals.add("draw");
+      if (/红(?:方)?(?:胜|胜利|获胜|赢)|red(?:\s+side)?\s+(?:wins?|won)|\b1\s*[-:]\s*0\b|黑(?:方)?(?:负|败)|black(?:\s+side)?\s+(?:loses?|lost)/u.test(text)) signals.add("red");
+      if (/黑(?:方)?(?:胜|胜利|获胜|赢)|black(?:\s+side)?\s+(?:wins?|won)|\b0\s*[-:]\s*1\b|红(?:方)?(?:负|败)|red(?:\s+side)?\s+(?:loses?|lost)/u.test(text)) signals.add("black");
+      return signals.size === 1 ? [...signals][0] : null;
+    };
+    const resultSignals = Object.entries(compiled.raw)
+      .filter(([key]) => /(?:^|_)(?:result|winner|outcome)(?:_|$)/iu.test(key))
+      .map(([, value]) => normalizeResult(value))
+      .filter(Boolean);
+    const commentSignals = commentKeys
+      .map((key) => commentOutcome(compiled.raw[key]))
+      .filter(Boolean);
+    const outcomes = new Set([...resultSignals, ...commentSignals]);
+    if (outcomes.size !== 1) return { kind: "neutral" };
+    const winner = [...outcomes][0];
+    if (winner === "draw") return { kind: "draw" };
+    const firstMove = compiled.branches[0]?.[0];
+    const firstBoard = parseBinit(compiled.raw.DhtmlXQ_binit);
+    const startingColor = firstMove
+      ? firstBoard[firstMove.fromY]?.[firstMove.fromX]?.color || "red"
+      : "red";
+    return winner === startingColor
+      ? { kind: "win" }
+      : { kind: "loss" };
+  }
+
+  function buildPcbNode(id, afterPly, ancestors = new Set()) {
+    const firstFork = firstForkAfter(id, afterPly);
+    if (!firstFork) return null;
+    const key = `${firstFork.parent}:${firstFork.step}`;
+    if (ancestors.has(key)) return null;
+    const nextAncestors = new Set(ancestors);
+    nextAncestors.add(key);
+    const globalPly = branchOriginPly(id) + firstFork.step;
+    const mainMove = compiled.branches[id]?.[firstFork.step - 1];
+    const mainBoard = boardBeforeBranchMove(id, firstFork.step);
+    const choices = [
+      {
+        branch: id,
+        continuation: id,
+        ply: firstFork.step,
+        notation: pcbMoveNotation(mainMove, mainBoard, "–"),
+        globalPly,
+      },
+      ...forksAt(id, firstFork.step).map((fork) => {
+        const move = compiled.branches[fork.id]?.[0];
+        const board = boardBeforeBranchMove(fork.id, 1);
+        return {
+          branch: fork.id,
+          continuation: fork.id,
+          ply: 1,
+          notation: pcbMoveNotation(move, board, "–"),
+          globalPly,
+        };
+      }),
+    ];
+    const node = { key, branch: id, step: firstFork.step, globalPly, choices, depth: 0 };
+    choices.forEach((choice) => {
+      choice.child = buildPcbNode(choice.continuation, choice.ply, nextAncestors);
+    });
+    return node;
+  }
+
+  function pcbHorizontalGap(plyDistance) {
+    if (plyDistance <= 4) return 24;
+    if (plyDistance <= 10) return 38;
+    return 54;
+  }
+
+  function assignPcbLanes() {
+    const forks = Object.values(compiled?.forks || {}).flat()
+      .sort((a, b) => branchAncestry(a.id).length - branchAncestry(b.id).length || a.id - b.id);
+    const lanes = new Map([[0, 0]]);
+    const occupied = new Set([0]);
+    const childCounts = new Map();
+    forks.forEach((fork) => {
+      if (lanes.has(fork.id)) return;
+      const parentLane = lanes.get(fork.parent) ?? 0;
+      const childIndex = childCounts.get(fork.parent) || 0;
+      childCounts.set(fork.parent, childIndex + 1);
+      let ring = Math.floor(childIndex / 2) + 1;
+      let direction = childIndex % 2 === 0 ? 1 : -1;
+      let lane = parentLane + ring * direction;
+      while (occupied.has(lane)) {
+        ring += 1;
+        lane = parentLane + ring * direction;
+        direction *= -1;
+      }
+      lanes.set(fork.id, lane);
+      occupied.add(lane);
+    });
+    return lanes;
+  }
+
+  function activePcbChoices() {
+    const active = new Map();
+    const forks = Object.values(compiled?.forks || {}).flat();
+    stack.forEach((node, index) => {
+      const endStep = node.restorePly ?? node.ply;
+      forks.filter((fork) => fork.parent === node.branchId && fork.step <= endStep)
+        .forEach((fork) => active.set(`${fork.parent}:${fork.step}`, fork.parent));
+      if (node.restorePly == null) return;
+      const nextBranch = stack[index + 1]?.branchId ?? branchId;
+      if (forksAt(node.branchId, node.restorePly).some((fork) => fork.id === nextBranch)) {
+        active.set(`${node.branchId}:${node.restorePly}`, nextBranch);
+      }
+    });
+    forks.filter((fork) => fork.parent === branchId && fork.step <= ply)
+      .forEach((fork) => active.set(`${fork.parent}:${fork.step}`, fork.parent));
+    return active;
+  }
+
+  function pcbTracePath(x1, y1, x2, y2) {
+    if (y1 === y2) return `M ${x1} ${y1} H ${x2}`;
+    const direction = Math.sign(y2 - y1);
+    let remaining = Math.abs(y2 - y1);
+    let x = x1;
+    let y = y1;
+    let path = `M ${x} ${y}`;
+    while (remaining > 36) {
+      x += 8;
+      y += direction * 36;
+      remaining -= 36;
+      path += ` H ${x} V ${y}`;
+    }
+    return `${path} H ${x + 8} V ${y2} H ${x2}`;
+  }
+
+  function renderBookPcbTree() {
+    const canvas = els.pcbCanvas;
+    if (!canvas || els.pcbOverlay?.hidden || !compiled) return;
+    const root = buildPcbNode(0, 0);
+    if (!root) {
+      canvas.innerHTML = '<p class="book-pcb-empty">Ván này chưa có nhánh phụ.</p>';
+      return;
+    }
+    const minCardWidth = 62;
+    const cardHeight = 34;
+    const laneGap = 36;
+    const minZoomWidth = (els.pcbScroll?.clientWidth || 0) / 0.45;
+    const minZoomHeight = (els.pcbScroll?.clientHeight || 0) / 0.45;
+    const horizontalMargin = Math.max(24, (minZoomWidth - minCardWidth) / 2);
+    const verticalMargin = minZoomHeight / 2;
+    const nodes = [];
+    const collect = (node) => {
+      nodes.push(node);
+      node.choices.forEach((choice) => choice.child && collect(choice.child));
+    };
+    collect(root);
+    nodes.forEach((node) => {
+      node.width = Math.max(...node.choices.map((choice) => {
+        choice.width = pcbChoiceWidth(choice.notation);
+        return choice.width;
+      }));
+    });
+    const laneByBranch = assignPcbLanes();
+    const laneValues = [...laneByBranch.values()];
+    const minLane = Math.min(...laneValues);
+    const maxLane = Math.max(...laneValues);
+    const laneY = (id) => verticalMargin + ((laneByBranch.get(id) ?? 0) - minLane) * laneGap;
+    const plies = [...new Set(nodes.map((node) => node.globalPly))].sort((a, b) => a - b);
+    const widthByPly = new Map(plies.map((globalPly) => [
+      globalPly,
+      Math.max(...nodes.filter((node) => node.globalPly === globalPly).map((node) => node.width)),
+    ]));
+    const xByPly = new Map();
+    let nextX = horizontalMargin;
+    plies.forEach((globalPly, index) => {
+      if (index > 0) {
+        const previousPly = plies[index - 1];
+        nextX += widthByPly.get(previousPly) + pcbHorizontalGap(globalPly - previousPly);
+      }
+      xByPly.set(globalPly, nextX);
+    });
+    nodes.forEach((node) => {
+      node.left = xByPly.get(node.globalPly);
+      node.parentY = laneY(node.branch);
+    });
+    const width = Math.max(...nodes.map((node) => node.left + node.width)) + minZoomWidth / 2;
+    const height = Math.max(150, minZoomHeight + (maxLane - minLane) * laneGap + cardHeight + 24);
+    const active = activePcbChoices();
+    const currentGlobalPly = branchOriginPly(branchId) + ply;
+    const points = nodes.map((node) => node.choices.map((choice) => {
+      const selectedPath = active.get(node.key) === choice.branch;
+      const reached = selectedPath && currentGlobalPly >= choice.globalPly;
+      const current = choice.branch === branchId && choice.ply === ply;
+      const top = laneY(choice.branch);
+      choice.anchorY = top;
+      choice.left = node.left;
+      choice.terminalLeft = node.left + choice.width + 26;
+      const branchMoves = compiled.branches[choice.continuation] || [];
+      const terminalPly = branchOriginPly(choice.continuation) + branchMoves.length;
+      const terminal = !choice.child ? branchTerminalOutcome(choice.continuation, branchMoves.length) : null;
+      const terminalReached = Boolean(terminal?.kind === "neutral" && selectedPath && currentGlobalPly >= terminalPly);
+      choice.terminalPly = terminalPly;
+      choice.terminalOutcome = terminal;
+      const terminalHtml = terminal
+        ? `<button type="button" class="book-pcb-terminal book-pcb-leaf is-${terminal.kind}${terminalReached ? " is-reached" : ""}" data-pcb-leaf-branch="${choice.continuation}" data-pcb-leaf-ply="${branchMoves.length}" data-pcb-terminal="${terminal.kind}" data-pcb-end-ply="${terminalPly}" data-pcb-left="${choice.terminalLeft}" data-pcb-top="${top}" aria-label="Đi đến nước cuối nhánh ${terminalPly}"><i class="book-pcb-led" aria-hidden="true"></i><span class="book-pcb-flag" aria-hidden="true">⚑</span></button>`
+        : "";
+      return `<button type="button" class="book-pcb-choice${reached ? " is-active" : ""}${current ? " is-current" : ""}" data-pcb-node="${escapeHtml(node.key)}" data-pcb-branch="${choice.branch}" data-pcb-ply="${choice.ply}" data-pcb-global-ply="${choice.globalPly}" data-pcb-main="${choice.branch === node.branch}" style="left:${node.left}px;top:${top}px;width:${choice.width}px" aria-label="${escapeHtml(`Nước ${choice.globalPly} · ${choice.notation}`)}"><span class="book-pcb-ply">${choice.globalPly}</span><strong>${escapeHtml(choice.notation)}</strong></button>${terminalHtml}`;
+    }).join("")).join("");
+    const traces = [];
+    nodes.forEach((node) => node.choices.forEach((choice) => {
+      const selectedPath = active.get(node.key) === choice.branch;
+      const reached = selectedPath && currentGlobalPly >= choice.globalPly;
+      const junctionX = node.left - 12;
+      const choiceY = choice.anchorY;
+      const forkPath = pcbTracePath(junctionX, node.parentY, node.left, choiceY);
+      const forkData = `data-pcb-trace="fork" data-pcb-ply="${choice.globalPly}" data-pcb-branch="${choice.branch}"`;
+      traces.push(`<g class="book-pcb-trace" ${forkData}><path d="${forkPath}"/><circle cx="${junctionX}" cy="${node.parentY}" r="3"/></g>`);
+      if (reached) traces.push(`<g class="book-pcb-trace is-active" ${forkData}><path d="${forkPath}"/></g>`);
+
+      const x1 = choice.left + choice.width;
+      const y = choice.anchorY;
+      const targetPly = choice.child?.globalPly ?? branchOriginPly(choice.continuation)
+        + (compiled.branches[choice.continuation] || []).length;
+      const x2 = choice.child ? choice.child.left - 12 : choice.terminalLeft;
+      const distance = Math.max(1, targetPly - choice.globalPly);
+      const progress = reached ? Math.max(0, Math.min(1, (currentGlobalPly - choice.globalPly) / distance)) : 0;
+      const fullPath = `M ${x1} ${y} H ${x2}`;
+      traces.push(`<g class="book-pcb-trace" data-pcb-trace="route" data-pcb-ply="${choice.globalPly}" data-pcb-to-ply="${targetPly}" data-pcb-branch="${choice.branch}"><path d="${fullPath}"/>${choice.child ? `<circle cx="${x2}" cy="${y}" r="3"/>` : ""}</g>`);
+      if (progress > 0) {
+        const progressX = x1 + (x2 - x1) * progress;
+        traces.push(`<g class="book-pcb-trace is-active" data-pcb-trace="progress" data-pcb-ply="${choice.globalPly}" data-pcb-to-ply="${targetPly}" data-pcb-progress="${progress.toFixed(3)}" data-pcb-branch="${choice.branch}"><path d="M ${x1} ${y} H ${progressX}"/></g>`);
+      }
+    }));
+    const rootY = laneY(0);
+    const rootStartX = Math.max(8, horizontalMargin - 36);
+    const rootEndX = root.left - 12;
+    const rootProgress = Math.max(0, Math.min(1, currentGlobalPly / Math.max(1, root.globalPly)));
+    const rootPath = `M ${rootStartX + 28} ${rootY} H ${rootEndX}`;
+    traces.push(`<g class="book-pcb-trace" data-pcb-trace="root"><path d="${rootPath}"/></g>`);
+    if (rootProgress > 0) traces.push(`<g class="book-pcb-trace is-active" data-pcb-trace="root-progress"><path d="M ${rootStartX + 28} ${rootY} H ${rootStartX + 28 + (rootEndX - rootStartX - 28) * rootProgress}"/></g>`);
+
+    const activeChoices = nodes.flatMap((node) => node.choices
+      .filter((choice) => active.get(node.key) === choice.branch && choice.globalPly <= currentGlobalPly)
+      .map((choice) => ({ node, choice })))
+      .sort((a, b) => a.choice.globalPly - b.choice.globalPly);
+    const previous = activeChoices.filter(({ choice }) => choice.branch === branchId).at(-1);
+    const next = nodes.filter((node) => node.branch === branchId && node.globalPly > currentGlobalPly)
+      .sort((a, b) => a.globalPly - b.globalPly)[0];
+    const focusStartX = previous ? previous.choice.left + previous.choice.width / 2 : horizontalMargin + minCardWidth / 2;
+    const focusEndX = next ? next.left - 12 : focusStartX + 24;
+    const previousPly = previous?.choice.globalPly ?? 0;
+    const nextPly = next?.globalPly ?? currentGlobalPly;
+    const focusRatio = nextPly > previousPly
+      ? Math.max(0, Math.min(1, (currentGlobalPly - previousPly) / (nextPly - previousPly)))
+      : 1;
+    const focusX = focusStartX + (focusEndX - focusStartX) * focusRatio;
+    const focusNode = previous?.node || next || root;
+    const startTerminal = `<button type="button" class="book-pcb-terminal book-pcb-start" data-pcb-start style="left:${rootStartX}px;top:${rootY}px" aria-label="Về nước đầu">▶</button>`;
+    const content = `<svg class="book-pcb-wires" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${traces.join("")}</svg>${startTerminal}${points}`;
+    canvas.style.width = `${width * bookPcbZoom}px`;
+    canvas.style.height = `${height * bookPcbZoom}px`;
+    canvas.style.setProperty("--book-pcb-zoom", bookPcbZoom);
+    canvas.dataset.baseWidth = String(width);
+    canvas.dataset.baseHeight = String(height);
+    canvas.dataset.focusX = String(focusX);
+    canvas.dataset.focusY = String(laneY(branchId));
+    canvas.dataset.focusedNode = focusNode.key;
+    canvas.dataset.currentGlobalPly = String(currentGlobalPly);
+    canvas.innerHTML = `<div class="book-pcb-content" style="width:${width}px;height:${height}px">${content}</div>`;
+    canvas.querySelectorAll(".book-pcb-leaf").forEach((terminal) => {
+      terminal.style.left = `${terminal.dataset.pcbLeft}px`;
+      terminal.style.top = `${terminal.dataset.pcbTop}px`;
+    });
+    syncBookPcbZoomControls();
+    requestAnimationFrame(centerActivePcbNode);
+  }
+
+  function syncBookPcbZoomControls() {
+    if (els.pcbZoomLevel) els.pcbZoomLevel.textContent = `${Math.round(bookPcbZoom * 100)}%`;
+    if (els.pcbZoomOut) els.pcbZoomOut.disabled = bookPcbZoom <= 0.45;
+    if (els.pcbZoomIn) els.pcbZoomIn.disabled = bookPcbZoom >= 1.3;
+  }
+
+  function setBookPcbZoom(change) {
+    if (!els.pcbCanvas || !els.pcbScroll || largeScreenQuery.matches) return;
+    bookPcbZoom = Math.round(Math.max(0.45, Math.min(1.3, bookPcbZoom + change)) * 100) / 100;
+    const width = Number(els.pcbCanvas.dataset.baseWidth);
+    const height = Number(els.pcbCanvas.dataset.baseHeight);
+    els.pcbCanvas.style.width = `${width * bookPcbZoom}px`;
+    els.pcbCanvas.style.height = `${height * bookPcbZoom}px`;
+    els.pcbCanvas.style.setProperty("--book-pcb-zoom", bookPcbZoom);
+    syncBookPcbZoomControls();
+    requestAnimationFrame(centerActivePcbNode);
+  }
+
+  function centerActivePcbNode() {
+    const scroll = els.pcbScroll;
+    const canvas = els.pcbCanvas;
+    if (!scroll || !canvas?.dataset.focusX || scroll.clientWidth === 0) return;
+    const left = Number(canvas.dataset.focusX) * bookPcbZoom - scroll.clientWidth / 2;
+    const top = Number(canvas.dataset.focusY) * bookPcbZoom - scroll.clientHeight / 2;
+    scroll.scrollTo({
+      left: Math.max(0, Math.min(scroll.scrollWidth - scroll.clientWidth, left)),
+      top: Math.max(0, Math.min(scroll.scrollHeight - scroll.clientHeight, top)),
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+  }
+
+  function setBookPcbOpen(open) {
+    if (!els.pcbOverlay || !isBookViewer || largeScreenQuery.matches) return;
+    els.pcbOverlay.hidden = !open;
+    els.reader?.classList.toggle("is-book-pcb-open", open);
+    const controlRect = els.controls?.getBoundingClientRect();
+    if (controlRect) {
+      els.pcbOverlay.style.setProperty("--book-pcb-top", `${Math.max(56, Math.ceil(controlRect.bottom + 8))}px`);
+    }
+    if (open) renderBookPcbTree();
+    else if (compiled) {
+      syncMobileTabAvailability(Boolean(lookupComment(ply, totalPly())), forksAt(branchId, ply).length);
+    }
+    const drawerOpen = els.reader?.classList.contains("is-library-drawer-open");
+    els.mobileTabs.forEach((button) => {
+      const selected = button.dataset.viewTab === "variation" ? open
+        : button.dataset.viewTab === "contents" && drawerOpen;
+      button.classList.toggle("is-selected", Boolean(selected));
+      button.setAttribute("aria-selected", String(Boolean(selected)));
+    });
+  }
+
+  function jumpToPcbChoice(targetBranch, targetPly) {
+    const path = branchAncestry(targetBranch);
+    stack = path.map((fork) => ({
+      branchId: fork.parent,
+      ply: fork.step - 1,
+      restorePly: fork.step,
+    }));
+    branchId = targetBranch;
+    ply = Math.max(0, Math.min((compiled.branches[targetBranch] || []).length, targetPly));
+    render();
   }
 
   function render() {
@@ -1012,30 +1651,40 @@
       const black = matchContext.black_player || "Đen";
       const resultText = { red_win: "1 - 0", black_win: "0 - 1", draw: "½ - ½" }[matchContext.result] || "";
       const opening = matchContext.opening;
-      const openingName = opening ? [opening.ecco_code, opening.name || opening.name_cn].filter(Boolean).join(" · ") : "";
-      const openingHtml = opening && /^[A-Za-z]\d{2}$/.test(opening.ecco_code || "")
-        ? `<a class="opening-link" href="#/van-co/khai-cuoc/${String(opening.ecco_code).toUpperCase()}">${escapeHtml(openingName)}</a>`
+      const openingName = publicOpeningName(opening);
+      const openingCode = String(opening?.ecco_code || "").toUpperCase();
+      const openingHtml = openingName && /^[A-Z]\d{2}$/.test(openingCode)
+        ? `<a class="opening-link" href="#/van-co/khai-cuoc/${openingCode}">${escapeHtml(openingName)}</a>`
         : escapeHtml(openingName);
       els.gameTitle.innerHTML = `${playerHtml(red, matchContext.redNick, matchContext.red_player_pinyin, matchContext.red_player_slug)} <span class="result-badge">${escapeHtml(resultText)}</span> ${playerHtml(black, matchContext.blackNick, matchContext.black_player_pinyin, matchContext.black_player_slug)}`;
-      const eventHtml = /^[a-z0-9]{8}$/.test(matchContext.event_slug || "")
-        ? `<a class="entity-link" href="#/giai-dau/${matchContext.event_slug}">${escapeHtml(matchContext.event_name || "")}</a>`
-        : escapeHtml(matchContext.event_name || "");
+      const eventName = window.matchMedia("(max-width: 900px)").matches
+        ? cleanVietnameseLabel(matchContext.event_name)
+        : matchContext.event_name || "";
+      const eventHtml = !eventName ? "" : /^[a-z0-9]{8}$/.test(matchContext.event_slug || "")
+        ? `<a class="entity-link" href="#/giai-dau/${matchContext.event_slug}">${escapeHtml(eventName)}</a>`
+        : escapeHtml(eventName);
       els.gameMeta.innerHTML = [eventHtml, escapeHtml(matchContext.round_name || ""), escapeHtml(matchContext.played_date_text || ""), openingHtml]
         .filter(Boolean)
         .join(" · ");
       renderMatchHeader();
+    } else {
+      renderBookInfo();
     }
     renderPath();
     renderVariations();
     renderVariationBar();
     renderMoveList();
+    renderBookMoveStrip();
     renderComment();
+    syncMobileTabAvailability(Boolean(lookupComment(ply, totalPly())), forksAt(branchId, ply).length);
     els.mobileTabs.forEach((button) => {
       const selected = button.dataset.viewTab === els.reader?.dataset.viewTab;
       button.classList.toggle("is-selected", selected);
       button.setAttribute("aria-selected", selected ? "true" : "false");
     });
-    if (els.mobileTools) els.mobileTools.hidden = !(matchContext && (hasGameVariations || hasGameComments));
+    if (els.mobileTools) {
+      els.mobileTools.hidden = !((matchContext || isBookViewer) && (hasGameVariations || hasGameComments));
+    }
     if (matchContext) {
       els.btnVariation?.classList.toggle("has-branches", forksAt(branchId, ply).length > 0);
       if (largeScreenQuery.matches) {
@@ -1043,6 +1692,10 @@
       }
     }
     renderEval();
+    if (isBookViewer && !largeScreenQuery.matches && !els.pcbOverlay?.hidden) {
+      renderBookPcbTree();
+    }
+    requestAnimationFrame(centerMobileBookMove);
     requestAnimationFrame(syncViewerColumnMetrics);
     if (reopen && forkMenu.length) {
       const badge = els.moveList.querySelector(
@@ -1079,10 +1732,26 @@
     if (els.gameMeta) els.gameMeta.textContent = "";
     if (els.moveCounter) els.moveCounter.textContent = "0 / 0";
     if (els.gameList) els.gameList.innerHTML = "";
+    if (els.matchInfo) {
+      els.matchInfo.innerHTML = "";
+      els.matchInfo.hidden = true;
+    }
     matchContext = null;
+    bookContext = null;
+    isBookViewer = false;
+    bookMoveStripOpen = false;
+    configureMobileTabs();
+    bookTabInitialized = false;
+    hasGameComments = false;
+    hasGameVariations = false;
     renderBookPlyProgress(0);
     els.reader?.classList.remove("is-match-viewer");
+    els.reader?.classList.remove("is-book-viewer");
+    els.reader?.classList.remove("is-book-pcb-open");
     els.reader?.classList.remove("has-ai");
+    if (els.moveStrip) els.moveStrip.hidden = true;
+    if (els.pcbOverlay) els.pcbOverlay.hidden = true;
+    if (els.pcbCanvas) els.pcbCanvas.innerHTML = "";
     setLibraryDrawerOpen(false);
     hasGameComments = false;
     hasGameVariations = false;
@@ -1107,6 +1776,7 @@
     ply = 0;
     forkMenu = [];
     reopenVariation = false;
+    bookMoveStripOpen = false;
     closePopups();
     if (els.variationPopup) els.variationPopup.innerHTML = "";
     renderGameList(els.gameSearch?.value || "");
@@ -1143,6 +1813,13 @@
 
   function setChapterMeta(payload) {
     resetViewerState();
+    isBookViewer = true;
+    configureMobileTabs();
+    bookContext = {
+      bookTitle: payload?.bookTitle || "",
+      chapterTitle: payload?.title || "",
+    };
+    bookTabInitialized = false;
     games = (payload?.games || []).map((game) => ({
       id: game.id,
       slug: game.slug,
@@ -1171,8 +1848,10 @@
 
   function installMatch(payload) {
     resetViewerState();
+    bookContext = null;
     matchContext = payload?.match || null;
     els.reader?.classList.add("is-match-viewer");
+    configureMobileTabs();
     if (matchContext) {
       // Chosen once per opened game so stepping through moves does not reshuffle it.
       matchContext.redNick = pickNickname(matchContext.red_player_nickname);
@@ -1182,19 +1861,20 @@
     const raw = games[0];
     hasGameVariations = Object.keys(raw).some((key) => MOVE_KEY.test(key));
     hasGameComments = Object.entries(raw).some(([key, value]) => COMMENT_KEY.test(key) && Boolean(String(value || "").trim()));
-    if (els.btnVariation && els.mobileTools) els.mobileTools.append(els.btnVariation);
-    if (els.btnComment && els.mobileTools && els.desktopCommentSlot) {
-      if (largeScreenQuery.matches) els.desktopCommentSlot.append(els.btnComment);
-      else els.mobileTools.append(els.btnComment);
-    }
-    if (matchContext?.game_type !== "thuc_chien" && hasGameComments) {
+    syncViewerTools();
+    if (!largeScreenQuery.matches) {
+      els.reader?.setAttribute("data-view-tab", "info");
+    } else if (matchContext?.game_type !== "thuc_chien" && hasGameComments) {
       els.reader?.setAttribute("data-comments-open", "true");
       els.reader?.setAttribute("data-view-tab", "comments");
     } else {
       els.reader?.setAttribute("data-view-tab", "analysis");
     }
     loadGame(0);
-    setMobileTab(els.reader?.dataset.viewTab || (activeAnalysis() ? "analysis" : "comments"));
+    const defaultTab = !largeScreenQuery.matches
+      ? "info"
+      : els.reader?.dataset.viewTab || (activeAnalysis() ? "analysis" : "comments");
+    setMobileTab(defaultTab);
   }
 
   function installGame(index, raw) {
@@ -1203,7 +1883,42 @@
       id: prev.id,
       _mainMoves: parseMovelist(raw?.DhtmlXQ_movelist).length,
     });
+    if (isBookViewer) {
+      hasGameVariations = Object.keys(raw || {}).some((key) => MOVE_KEY.test(key));
+      hasGameComments = Object.entries(raw || {}).some(
+        ([key, value]) => COMMENT_KEY.test(key) && Boolean(String(value || "").trim()),
+      );
+      syncViewerTools();
+    }
     loadGame(index);
+    if (isBookViewer && !largeScreenQuery.matches) {
+      bookTabInitialized = true;
+      setLibraryDrawerOpen(false);
+      setMobileTab("variation");
+    }
+    if (isBookViewer && !bookTabInitialized) {
+      bookTabInitialized = true;
+      if (!largeScreenQuery.matches) setMobileTab("variation");
+    }
+  }
+
+  function syncViewerTools() {
+    syncBookMobileCommentPlacement();
+    if (!els.btnVariation || !els.btnComment || !els.mobileTools) return;
+    if (matchContext) {
+      if (largeScreenQuery.matches) {
+        els.desktopCommentSlot?.append(els.btnComment);
+      } else {
+        els.mobileTools.append(els.btnVariation, els.btnComment);
+      }
+      return;
+    }
+    if (!isBookViewer) return;
+    if (largeScreenQuery.matches) {
+      els.boardTools?.append(els.btnVariation, els.btnComment);
+    } else {
+      els.mobileTools.append(els.btnVariation, els.btnComment);
+    }
   }
 
   function gameAt(index) {
@@ -1223,6 +1938,34 @@
   els.btnPrev.addEventListener("click", goPrev);
   els.btnNext.addEventListener("click", goNext);
   els.btnEnd.addEventListener("click", goEnd);
+  els.moveCounter?.addEventListener("click", () => toggleBookMoveStrip());
+  els.moveCounter?.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" && ev.key !== " ") return;
+    if (!isBookViewer || largeScreenQuery.matches) return;
+    ev.preventDefault();
+    toggleBookMoveStrip();
+  });
+  els.moveStrip?.addEventListener("click", (ev) => {
+    const chip = ev.target.closest("[data-book-ply]");
+    if (chip) jumpTo(Number(chip.dataset.bookPly));
+  });
+  els.pcbClose?.addEventListener("click", () => setMobileTab("comments"));
+  els.pcbZoomOut?.addEventListener("click", () => setBookPcbZoom(-0.15));
+  els.pcbZoomIn?.addEventListener("click", () => setBookPcbZoom(0.15));
+  els.pcbCanvas?.addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-pcb-start]")) {
+      goStart();
+      return;
+    }
+    const leaf = ev.target.closest("[data-pcb-leaf-branch]");
+    if (leaf) {
+      jumpToPcbChoice(Number(leaf.dataset.pcbLeafBranch), Number(leaf.dataset.pcbLeafPly));
+      return;
+    }
+    const choice = ev.target.closest("[data-pcb-branch]");
+    if (!choice) return;
+    jumpToPcbChoice(Number(choice.dataset.pcbBranch), Number(choice.dataset.pcbPly));
+  });
   els.bookPlyRange?.addEventListener("input", () => {
     if (matchContext) return;
     jumpTo(Number(els.bookPlyRange.value));
@@ -1256,13 +1999,13 @@
   });
   els.btnComment?.addEventListener("click", () => {
     if (els.btnComment.disabled) return;
-    if (matchContext) {
+    if (matchContext || isBookViewer && !largeScreenQuery.matches) {
       if (largeScreenQuery.matches) {
         const open = els.reader.dataset.commentsOpen !== "true";
         els.reader.dataset.commentsOpen = open ? "true" : "false";
         els.reader.classList.toggle("show-comment-split", open && hasGameComments);
       } else {
-        setMobileTab("comments");
+        setMobileTab(els.reader?.dataset.viewTab === "comments" ? defaultMobileTab() : "comments");
       }
       return;
     }
@@ -1292,25 +2035,48 @@
     els.reader?.classList.toggle("is-library-drawer-open", open);
     els.libraryDrawerTrigger?.setAttribute("aria-expanded", open ? "true" : "false");
     els.librarySidebarToggle?.setAttribute("aria-expanded", open ? "true" : "false");
+    if (isBookViewer && !largeScreenQuery.matches) {
+      els.librarySidebar?.setAttribute("role", "dialog");
+      els.librarySidebar?.setAttribute("aria-modal", open ? "true" : "false");
+      els.librarySidebar?.setAttribute("aria-label", "Mục lục sách");
+    }
+    if (isBookViewer && !largeScreenQuery.matches) {
+      els.mobileTabs.forEach((button) => {
+        if (button.dataset.viewTab !== "contents") return;
+        button.classList.toggle("is-selected", open);
+        button.setAttribute("aria-selected", String(open));
+      });
+    }
   }
   els.libraryDrawerTrigger?.addEventListener("click", () => {
     setLibraryDrawerOpen(!els.reader?.classList.contains("is-library-drawer-open"));
   });
-  els.librarySidebarToggle?.addEventListener("click", () => setLibraryDrawerOpen(false));
+  els.librarySidebarToggle?.addEventListener("click", () => {
+    setLibraryDrawerOpen(false);
+    if (isBookViewer && !largeScreenQuery.matches) {
+      setMobileTab("comments");
+    }
+  });
   document.addEventListener("pointerdown", (ev) => {
     if (!els.reader?.classList.contains("is-library-drawer-open")) return;
     if (els.librarySidebar?.contains(ev.target) || els.libraryDrawerTrigger?.contains(ev.target)) return;
     setLibraryDrawerOpen(false);
+    if (isBookViewer && !largeScreenQuery.matches) {
+      setMobileTab("comments");
+    }
   });
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && els.reader?.classList.contains("is-library-drawer-open")) {
       setLibraryDrawerOpen(false);
+      if (isBookViewer && !largeScreenQuery.matches) {
+        setMobileTab("comments");
+      }
     }
   });
   window.addEventListener("resize", () => {
     syncViewerColumnMetrics();
-    if (!matchContext) return;
-    if (largeScreenQuery.matches) {
+    if (matchContext || isBookViewer) syncViewerTools();
+    if (matchContext && largeScreenQuery.matches) {
       if (els.variationPopup && els.variationPopup.parentElement !== document.body) {
         document.body.append(els.variationPopup);
         els.variationPopup.classList.remove("is-mobile-inline");
@@ -1318,9 +2084,17 @@
         els.variationPopup.style.top = "";
       }
       els.desktopCommentSlot?.append(els.btnComment);
-    } else {
-      els.mobileTools?.append(els.btnVariation, els.btnComment);
     }
+    if (isBookViewer && largeScreenQuery.matches) {
+      bookMoveStripOpen = false;
+      if (els.pcbOverlay) els.pcbOverlay.hidden = true;
+      els.reader?.classList.remove("is-book-pcb-open");
+    }
+    if (!matchContext) {
+      render();
+      return;
+    }
+    if (!largeScreenQuery.matches) syncViewerTools();
     render();
   });
   els.aiChart?.addEventListener("pointerdown", (ev) => {
