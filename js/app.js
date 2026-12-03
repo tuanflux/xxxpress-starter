@@ -96,6 +96,7 @@
     aiHover: document.getElementById("aiHover"),
     aiScore: document.getElementById("aiScore"),
   };
+  const pcbOverlayHome = els.pcbOverlay?.parentElement;
 
   /** @type {object[]} */
   let games = [];
@@ -106,7 +107,6 @@
   let stack = [];
   let branchId = 0;
   let ply = 0;
-  let bookPcbZoom = 1;
   /** @type {{id:number, parent:number, step:number, moves:object[], movelist:string}[]} */
   let forkMenu = [];
   /** Open the variation popup after the next render (history badge click). */
@@ -126,27 +126,49 @@
   const largeScreenQuery = window.matchMedia("(min-width: 901px)");
   const boardCluster = document.querySelector(".view-reader .board-cluster");
   const boardMain = document.querySelector(".view-reader .main");
+  const boardHeader = document.querySelector(".view-reader .reader-board-header");
   let columnResizeObserver = null;
   function syncViewerColumnMetrics() {
     if (!boardCluster || !boardMain || !els.reader) return;
     const clusterRect = boardCluster.getBoundingClientRect();
     const mainRect = boardMain.getBoundingClientRect();
     if (!clusterRect.height || !mainRect.height) return;
-    els.reader.style.setProperty("--viewer-column-height", `${Math.round(clusterRect.height)}px`);
-    els.reader.style.setProperty("--viewer-column-offset", `${Math.max(0, Math.round(clusterRect.top - mainRect.top))}px`);
+    const desktopBookLayout = isBookViewer && largeScreenQuery.matches;
+    const controlsRect = desktopBookLayout ? els.controls?.getBoundingClientRect() : null;
+    const columnBottom = controlsRect?.height ? controlsRect.bottom : clusterRect.bottom;
+    const columnRect = desktopBookLayout
+      ? document.querySelector(".view-reader .match-analysis-column")?.getBoundingClientRect()
+      : null;
+    const height = desktopBookLayout
+      ? Math.max(0, columnBottom - (columnRect?.height ? columnRect.top : clusterRect.top))
+      : Math.round(clusterRect.height);
+    const offset = clusterRect.top - mainRect.top;
+    els.reader.style.setProperty("--viewer-column-height", `${height}px`);
+    els.reader.style.setProperty(
+      "--viewer-column-offset",
+      `${desktopBookLayout ? offset : Math.max(0, Math.round(offset))}px`,
+    );
   }
 
   function syncBookMobileCommentPlacement() {
     if (!els.commentPanel || !els.matchInfo || !els.bookCommentSlot) return;
     if (isBookViewer && !largeScreenQuery.matches) {
-      els.bookCommentSlot.append(els.commentPanel);
+      els.bookCommentSlot.append(els.commentPanel, els.pcbOverlay);
       return;
     }
     els.matchInfo.parentElement?.insertBefore(els.commentPanel, els.matchInfo);
+    pcbOverlayHome?.append(els.pcbOverlay);
   }
   if (boardCluster && window.ResizeObserver) {
     columnResizeObserver = new window.ResizeObserver(syncViewerColumnMetrics);
     columnResizeObserver.observe(boardCluster);
+    if (boardHeader) columnResizeObserver.observe(boardHeader);
+  }
+  if (boardHeader && window.MutationObserver) {
+    const boardHeaderObserver = new window.MutationObserver(() => {
+      requestAnimationFrame(() => requestAnimationFrame(syncViewerColumnMetrics));
+    });
+    boardHeaderObserver.observe(boardHeader, { childList: true, characterData: true, subtree: true });
   }
 
   const FORK_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="6" cy="5" r="2.2" fill="currentColor"/><circle cx="6" cy="19" r="2.2" fill="currentColor"/><circle cx="18" cy="12" r="2.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 7.2v9.6M6 8c5.2 0 5.2 2.2 12 4"/></svg>`;
@@ -223,6 +245,51 @@
         moves: branches[id],
         movelist: String(value || ""),
       });
+    }
+
+    const allForks = Object.values(forks).flat();
+    const branchForks = new Map(allForks.map((fork) => [fork.id, fork]));
+    for (const fork of allForks.sort((a, b) => {
+      const depth = (id) => {
+        let count = 0;
+        while (id !== 0 && branchForks.has(id)) {
+          id = branchForks.get(id).parent;
+          count += 1;
+        }
+        return count;
+      };
+      return depth(a.id) - depth(b.id);
+    })) {
+      const parentMoves = branches[fork.parent] || [];
+
+      const ancestry = [];
+      let parentId = fork.parent;
+      while (parentId !== 0 && branchForks.has(parentId)) {
+        const parentFork = branchForks.get(parentId);
+        ancestry.unshift(parentFork);
+        parentId = parentFork.parent;
+      }
+      const board = parseBinit(raw.DhtmlXQ_binit);
+      for (const ancestor of ancestry) {
+        const ancestorMoves = branches[ancestor.parent] || [];
+        for (let index = 0; index < ancestor.step - 1 && index < ancestorMoves.length; index += 1) {
+          applyMove(board, ancestorMoves[index]);
+        }
+      }
+      for (let index = 0; index < fork.step - 1 && index < parentMoves.length; index += 1) {
+        applyMove(board, parentMoves[index]);
+      }
+      const moves = branches[fork.id] || [];
+      const parentPrefix = new Set(parentMoves.slice(0, fork.step - 1).map((move) => move.raw));
+      const replayedMoves = [];
+      for (const candidate of moves) {
+        const source = board[candidate.fromY]?.[candidate.fromX];
+        if (!source && parentPrefix.has(candidate.raw)) continue;
+        replayedMoves.push(candidate);
+        applyMove(board, candidate);
+      }
+      moves.splice(0, moves.length, ...replayedMoves);
+      fork.movelist = moves.map((move) => move.raw).join("");
     }
 
     const comments = {};
@@ -1003,7 +1070,7 @@
 
   function configureMobileTabs() {
     const definitions = isBookViewer
-      ? [["comments", "Bình chú"], ["variation", "Rẽ nhánh"], ["moves", "Kỳ phổ"], ["contents", "Mục lục"]]
+      ? [["variation", "Biến trận"], ["comments", "Bình chú"], ["contents", "Mục lục"], ["moves", "Kỳ phổ"]]
       : [["comments", "Bình chú"], ["analysis", "Phân tích"], ["moves", "Kỳ phổ"], ["info", "Thông tin"]];
     els.reader?.classList.toggle("is-book-viewer", isBookViewer);
     els.mobileTabs.forEach((button, index) => {
@@ -1026,19 +1093,29 @@
 
   function setMobileTab(tab) {
     if (isBookViewer && !largeScreenQuery.matches) {
-      if (tab === "variation") {
-        const open = els.pcbOverlay?.hidden;
-        els.reader?.setAttribute("data-view-tab", open ? "variation" : "comments");
-        setBookPcbOpen(Boolean(open));
+      if (tab === "variation" || tab === "comments") {
+        if (tab === "comments" && compiled && !lookupComment(ply, totalPly())) return;
+        els.reader?.setAttribute("data-view-tab", tab);
+        setBookPcbOpen(tab === "variation");
+        setLibraryDrawerOpen(false);
+        if (compiled) {
+          syncMobileTabAvailability(Boolean(lookupComment(ply, totalPly())), forksAt(branchId, ply).length);
+        }
+        els.mobileTabs.forEach((button) => {
+          const selected = button.dataset.viewTab === tab;
+          button.classList.toggle("is-selected", selected);
+          button.setAttribute("aria-selected", String(selected));
+        });
         return;
       }
       if (tab === "contents") {
         const open = !els.reader?.classList.contains("is-library-drawer-open");
-        els.reader?.setAttribute("data-view-tab", open ? "contents" : "comments");
-        setBookPcbOpen(false);
+        const nextTab = open ? "contents" : "variation";
+        els.reader?.setAttribute("data-view-tab", nextTab);
+        setBookPcbOpen(!open);
         setLibraryDrawerOpen(open);
         els.mobileTabs.forEach((button) => {
-          const selected = open && button.dataset.viewTab === "contents";
+          const selected = button.dataset.viewTab === nextTab;
           button.classList.toggle("is-selected", selected);
           button.setAttribute("aria-selected", String(selected));
         });
@@ -1073,16 +1150,21 @@
     const pcbOpen = isBookViewer && !largeScreenQuery.matches && Boolean(els.pcbOverlay && !els.pcbOverlay.hidden);
     if (commentTab) {
       commentTab.disabled = !hasComment;
-      commentTab.setAttribute("aria-disabled", String(!hasComment));
+      commentTab.setAttribute("aria-disabled", String(commentTab.disabled));
       commentTab.classList.toggle("has-attention", hasComment && selectedTab !== "comments");
     }
     if (variationTab) {
-      variationTab.textContent = forkCount ? `Rẽ nhánh (${forkCount})` : "Rẽ nhánh";
-      variationTab.disabled = forkCount === 0 && !pcbOpen;
+      variationTab.textContent = isBookViewer ? "Biến trận" : (forkCount ? `Rẽ nhánh (${forkCount})` : "Rẽ nhánh");
+      variationTab.disabled = !isBookViewer && forkCount === 0 && !pcbOpen;
       variationTab.setAttribute("aria-disabled", String(variationTab.disabled));
       variationTab.classList.toggle("has-attention", forkCount > 0 && selectedTab !== "variation");
     }
-    if (isBookViewer) return;
+    if (isBookViewer) {
+      if (!largeScreenQuery.matches && selectedTab === "comments" && !hasComment) {
+        setMobileTab("variation");
+      }
+      return;
+    }
     if (largeScreenQuery.matches) return;
     if (selectedTab === "comments" && !hasComment || selectedTab === "variation" && forkCount === 0) {
       setMobileTab(defaultMobileTab());
@@ -1269,9 +1351,15 @@
   }
 
   function pcbChoiceWidth(notation) {
-    const labelWidth = [...String(notation)].reduce((width, character) =>
-      width + (/[\u2e80-\u9fff]/u.test(character) ? 11 : 7), 0);
-    return Math.min(120, Math.max(62, 39 + labelWidth));
+    const mobile = !largeScreenQuery.matches;
+    const fontSize = mobile ? 11 : 15;
+    const family = getComputedStyle(document.body).fontFamily;
+    const context = document.createElement("canvas").getContext("2d");
+    if (!context) return Math.max(mobile ? 62 : 76, 56 + [...String(notation)].length * fontSize);
+    context.font = `700 ${fontSize}px ${family}`;
+    const contentWidth = context.measureText(String(notation)).width;
+    const chromeWidth = mobile ? 41 : 52;
+    return Math.max(mobile ? 62 : 76, Math.ceil(chromeWidth + contentWidth));
   }
 
   function branchTerminalOutcome(id, lastPly) {
@@ -1356,34 +1444,51 @@
     return node;
   }
 
-  function pcbHorizontalGap(plyDistance) {
-    if (plyDistance <= 4) return 24;
-    if (plyDistance <= 10) return 38;
-    return 54;
-  }
-
   function assignPcbLanes() {
-    const forks = Object.values(compiled?.forks || {}).flat()
-      .sort((a, b) => branchAncestry(a.id).length - branchAncestry(b.id).length || a.id - b.id);
-    const lanes = new Map([[0, 0]]);
-    const occupied = new Set([0]);
-    const childCounts = new Map();
-    forks.forEach((fork) => {
-      if (lanes.has(fork.id)) return;
-      const parentLane = lanes.get(fork.parent) ?? 0;
-      const childIndex = childCounts.get(fork.parent) || 0;
-      childCounts.set(fork.parent, childIndex + 1);
-      let ring = Math.floor(childIndex / 2) + 1;
-      let direction = childIndex % 2 === 0 ? 1 : -1;
-      let lane = parentLane + ring * direction;
-      while (occupied.has(lane)) {
-        ring += 1;
-        lane = parentLane + ring * direction;
-        direction *= -1;
-      }
-      lanes.set(fork.id, lane);
-      occupied.add(lane);
+    const forkGroups = new Map();
+    Object.values(compiled?.forks || {}).flat().forEach((fork) => {
+      const key = `${fork.parent}:${fork.step}`;
+      const group = forkGroups.get(key) || [];
+      group.push(fork);
+      forkGroups.set(key, group);
     });
+    const lanes = new Map([[0, 0]]);
+    const groupsByBranch = new Map();
+    for (const [key, forks] of forkGroups) {
+      const parent = forks[0].parent;
+      const groups = groupsByBranch.get(parent) || [];
+      groups.push({ key, step: forks[0].step, forks });
+      groupsByBranch.set(parent, groups);
+    }
+
+    const spanCache = new Map();
+    const branchSpan = (branch, ancestry = new Set()) => {
+      if (spanCache.has(branch)) return spanCache.get(branch);
+      if (ancestry.has(branch)) return 0;
+      const nextAncestry = new Set(ancestry);
+      nextAncestry.add(branch);
+      const span = (groupsByBranch.get(branch) || []).reduce((total, group) =>
+        total + group.forks.reduce((groupSpan, fork) => groupSpan + 1 + branchSpan(fork.id, nextAncestry), 0), 0);
+      spanCache.set(branch, span);
+      return span;
+    };
+
+    const allocate = (branch, lane, ancestry = new Set()) => {
+      if (ancestry.has(branch)) return;
+      lanes.set(branch, lane);
+      const nextAncestry = new Set(ancestry);
+      nextAncestry.add(branch);
+      let cursor = lane;
+      const groups = [...(groupsByBranch.get(branch) || [])].sort((a, b) => b.step - a.step || b.key.localeCompare(a.key));
+      groups.forEach((group) => {
+        group.forks.sort((a, b) => a.id - b.id).forEach((fork) => {
+          const branchLane = cursor + 1;
+          allocate(fork.id, branchLane, nextAncestry);
+          cursor += 1 + branchSpan(fork.id);
+        });
+      });
+    };
+    allocate(0, 0);
     return lanes;
   }
 
@@ -1405,203 +1510,39 @@
     return active;
   }
 
-  function pcbTracePath(x1, y1, x2, y2) {
-    if (y1 === y2) return `M ${x1} ${y1} H ${x2}`;
-    const direction = Math.sign(y2 - y1);
-    let remaining = Math.abs(y2 - y1);
-    let x = x1;
-    let y = y1;
-    let path = `M ${x} ${y}`;
-    while (remaining > 36) {
-      x += 8;
-      y += direction * 36;
-      remaining -= 36;
-      path += ` H ${x} V ${y}`;
-    }
-    return `${path} H ${x + 8} V ${y2} H ${x2}`;
-  }
+  const bookPcbTree = window.BookPcbTree?.create({
+    canvas: els.pcbCanvas,
+    scroll: els.pcbScroll,
+    zoomOut: els.pcbZoomOut,
+    zoomIn: els.pcbZoomIn,
+    zoomLevel: els.pcbZoomLevel,
+    onStart: () => goStart(),
+    onJump: (targetBranch, targetPly) => jumpToPcbChoice(targetBranch, targetPly),
+  });
 
   function renderBookPcbTree() {
-    const canvas = els.pcbCanvas;
-    if (!canvas || els.pcbOverlay?.hidden || !compiled) return;
-    const root = buildPcbNode(0, 0);
-    if (!root) {
-      canvas.innerHTML = '<p class="book-pcb-empty">Ván này chưa có nhánh phụ.</p>';
-      return;
-    }
-    const minCardWidth = 62;
-    const cardHeight = 34;
-    const laneGap = 36;
-    const minZoomWidth = (els.pcbScroll?.clientWidth || 0) / 0.45;
-    const minZoomHeight = (els.pcbScroll?.clientHeight || 0) / 0.45;
-    const horizontalMargin = Math.max(24, (minZoomWidth - minCardWidth) / 2);
-    const verticalMargin = minZoomHeight / 2;
-    const nodes = [];
-    const collect = (node) => {
-      nodes.push(node);
-      node.choices.forEach((choice) => choice.child && collect(choice.child));
-    };
-    collect(root);
-    nodes.forEach((node) => {
-      node.width = Math.max(...node.choices.map((choice) => {
-        choice.width = pcbChoiceWidth(choice.notation);
-        return choice.width;
-      }));
-    });
-    const laneByBranch = assignPcbLanes();
-    const laneValues = [...laneByBranch.values()];
-    const minLane = Math.min(...laneValues);
-    const maxLane = Math.max(...laneValues);
-    const laneY = (id) => verticalMargin + ((laneByBranch.get(id) ?? 0) - minLane) * laneGap;
-    const plies = [...new Set(nodes.map((node) => node.globalPly))].sort((a, b) => a - b);
-    const widthByPly = new Map(plies.map((globalPly) => [
-      globalPly,
-      Math.max(...nodes.filter((node) => node.globalPly === globalPly).map((node) => node.width)),
-    ]));
-    const xByPly = new Map();
-    let nextX = horizontalMargin;
-    plies.forEach((globalPly, index) => {
-      if (index > 0) {
-        const previousPly = plies[index - 1];
-        nextX += widthByPly.get(previousPly) + pcbHorizontalGap(globalPly - previousPly);
-      }
-      xByPly.set(globalPly, nextX);
-    });
-    nodes.forEach((node) => {
-      node.left = xByPly.get(node.globalPly);
-      node.parentY = laneY(node.branch);
-    });
-    const width = Math.max(...nodes.map((node) => node.left + node.width)) + minZoomWidth / 2;
-    const height = Math.max(150, minZoomHeight + (maxLane - minLane) * laneGap + cardHeight + 24);
-    const active = activePcbChoices();
-    const currentGlobalPly = branchOriginPly(branchId) + ply;
-    const points = nodes.map((node) => node.choices.map((choice) => {
-      const selectedPath = active.get(node.key) === choice.branch;
-      const reached = selectedPath && currentGlobalPly >= choice.globalPly;
-      const current = choice.branch === branchId && choice.ply === ply;
-      const top = laneY(choice.branch);
-      choice.anchorY = top;
-      choice.left = node.left;
-      choice.terminalLeft = node.left + choice.width + 26;
-      const branchMoves = compiled.branches[choice.continuation] || [];
-      const terminalPly = branchOriginPly(choice.continuation) + branchMoves.length;
-      const terminal = !choice.child ? branchTerminalOutcome(choice.continuation, branchMoves.length) : null;
-      const terminalReached = Boolean(terminal?.kind === "neutral" && selectedPath && currentGlobalPly >= terminalPly);
-      choice.terminalPly = terminalPly;
-      choice.terminalOutcome = terminal;
-      const terminalHtml = terminal
-        ? `<button type="button" class="book-pcb-terminal book-pcb-leaf is-${terminal.kind}${terminalReached ? " is-reached" : ""}" data-pcb-leaf-branch="${choice.continuation}" data-pcb-leaf-ply="${branchMoves.length}" data-pcb-terminal="${terminal.kind}" data-pcb-end-ply="${terminalPly}" data-pcb-left="${choice.terminalLeft}" data-pcb-top="${top}" aria-label="Đi đến nước cuối nhánh ${terminalPly}"><i class="book-pcb-led" aria-hidden="true"></i><span class="book-pcb-flag" aria-hidden="true">⚑</span></button>`
-        : "";
-      return `<button type="button" class="book-pcb-choice${reached ? " is-active" : ""}${current ? " is-current" : ""}" data-pcb-node="${escapeHtml(node.key)}" data-pcb-branch="${choice.branch}" data-pcb-ply="${choice.ply}" data-pcb-global-ply="${choice.globalPly}" data-pcb-main="${choice.branch === node.branch}" style="left:${node.left}px;top:${top}px;width:${choice.width}px" aria-label="${escapeHtml(`Nước ${choice.globalPly} · ${choice.notation}`)}"><span class="book-pcb-ply">${choice.globalPly}</span><strong>${escapeHtml(choice.notation)}</strong></button>${terminalHtml}`;
-    }).join("")).join("");
-    const traces = [];
-    nodes.forEach((node) => node.choices.forEach((choice) => {
-      const selectedPath = active.get(node.key) === choice.branch;
-      const reached = selectedPath && currentGlobalPly >= choice.globalPly;
-      const junctionX = node.left - 12;
-      const choiceY = choice.anchorY;
-      const forkPath = pcbTracePath(junctionX, node.parentY, node.left, choiceY);
-      const forkData = `data-pcb-trace="fork" data-pcb-ply="${choice.globalPly}" data-pcb-branch="${choice.branch}"`;
-      traces.push(`<g class="book-pcb-trace" ${forkData}><path d="${forkPath}"/><circle cx="${junctionX}" cy="${node.parentY}" r="3"/></g>`);
-      if (reached) traces.push(`<g class="book-pcb-trace is-active" ${forkData}><path d="${forkPath}"/></g>`);
-
-      const x1 = choice.left + choice.width;
-      const y = choice.anchorY;
-      const targetPly = choice.child?.globalPly ?? branchOriginPly(choice.continuation)
-        + (compiled.branches[choice.continuation] || []).length;
-      const x2 = choice.child ? choice.child.left - 12 : choice.terminalLeft;
-      const distance = Math.max(1, targetPly - choice.globalPly);
-      const progress = reached ? Math.max(0, Math.min(1, (currentGlobalPly - choice.globalPly) / distance)) : 0;
-      const fullPath = `M ${x1} ${y} H ${x2}`;
-      traces.push(`<g class="book-pcb-trace" data-pcb-trace="route" data-pcb-ply="${choice.globalPly}" data-pcb-to-ply="${targetPly}" data-pcb-branch="${choice.branch}"><path d="${fullPath}"/>${choice.child ? `<circle cx="${x2}" cy="${y}" r="3"/>` : ""}</g>`);
-      if (progress > 0) {
-        const progressX = x1 + (x2 - x1) * progress;
-        traces.push(`<g class="book-pcb-trace is-active" data-pcb-trace="progress" data-pcb-ply="${choice.globalPly}" data-pcb-to-ply="${targetPly}" data-pcb-progress="${progress.toFixed(3)}" data-pcb-branch="${choice.branch}"><path d="M ${x1} ${y} H ${progressX}"/></g>`);
-      }
-    }));
-    const rootY = laneY(0);
-    const rootStartX = Math.max(8, horizontalMargin - 36);
-    const rootEndX = root.left - 12;
-    const rootProgress = Math.max(0, Math.min(1, currentGlobalPly / Math.max(1, root.globalPly)));
-    const rootPath = `M ${rootStartX + 28} ${rootY} H ${rootEndX}`;
-    traces.push(`<g class="book-pcb-trace" data-pcb-trace="root"><path d="${rootPath}"/></g>`);
-    if (rootProgress > 0) traces.push(`<g class="book-pcb-trace is-active" data-pcb-trace="root-progress"><path d="M ${rootStartX + 28} ${rootY} H ${rootStartX + 28 + (rootEndX - rootStartX - 28) * rootProgress}"/></g>`);
-
-    const activeChoices = nodes.flatMap((node) => node.choices
-      .filter((choice) => active.get(node.key) === choice.branch && choice.globalPly <= currentGlobalPly)
-      .map((choice) => ({ node, choice })))
-      .sort((a, b) => a.choice.globalPly - b.choice.globalPly);
-    const previous = activeChoices.filter(({ choice }) => choice.branch === branchId).at(-1);
-    const next = nodes.filter((node) => node.branch === branchId && node.globalPly > currentGlobalPly)
-      .sort((a, b) => a.globalPly - b.globalPly)[0];
-    const focusStartX = previous ? previous.choice.left + previous.choice.width / 2 : horizontalMargin + minCardWidth / 2;
-    const focusEndX = next ? next.left - 12 : focusStartX + 24;
-    const previousPly = previous?.choice.globalPly ?? 0;
-    const nextPly = next?.globalPly ?? currentGlobalPly;
-    const focusRatio = nextPly > previousPly
-      ? Math.max(0, Math.min(1, (currentGlobalPly - previousPly) / (nextPly - previousPly)))
-      : 1;
-    const focusX = focusStartX + (focusEndX - focusStartX) * focusRatio;
-    const focusNode = previous?.node || next || root;
-    const startTerminal = `<button type="button" class="book-pcb-terminal book-pcb-start" data-pcb-start style="left:${rootStartX}px;top:${rootY}px" aria-label="Về nước đầu">▶</button>`;
-    const content = `<svg class="book-pcb-wires" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${traces.join("")}</svg>${startTerminal}${points}`;
-    canvas.style.width = `${width * bookPcbZoom}px`;
-    canvas.style.height = `${height * bookPcbZoom}px`;
-    canvas.style.setProperty("--book-pcb-zoom", bookPcbZoom);
-    canvas.dataset.baseWidth = String(width);
-    canvas.dataset.baseHeight = String(height);
-    canvas.dataset.focusX = String(focusX);
-    canvas.dataset.focusY = String(laneY(branchId));
-    canvas.dataset.focusedNode = focusNode.key;
-    canvas.dataset.currentGlobalPly = String(currentGlobalPly);
-    canvas.innerHTML = `<div class="book-pcb-content" style="width:${width}px;height:${height}px">${content}</div>`;
-    canvas.querySelectorAll(".book-pcb-leaf").forEach((terminal) => {
-      terminal.style.left = `${terminal.dataset.pcbLeft}px`;
-      terminal.style.top = `${terminal.dataset.pcbTop}px`;
-    });
-    syncBookPcbZoomControls();
-    requestAnimationFrame(centerActivePcbNode);
-  }
-
-  function syncBookPcbZoomControls() {
-    if (els.pcbZoomLevel) els.pcbZoomLevel.textContent = `${Math.round(bookPcbZoom * 100)}%`;
-    if (els.pcbZoomOut) els.pcbZoomOut.disabled = bookPcbZoom <= 0.45;
-    if (els.pcbZoomIn) els.pcbZoomIn.disabled = bookPcbZoom >= 1.3;
-  }
-
-  function setBookPcbZoom(change) {
-    if (!els.pcbCanvas || !els.pcbScroll || largeScreenQuery.matches) return;
-    bookPcbZoom = Math.round(Math.max(0.45, Math.min(1.3, bookPcbZoom + change)) * 100) / 100;
-    const width = Number(els.pcbCanvas.dataset.baseWidth);
-    const height = Number(els.pcbCanvas.dataset.baseHeight);
-    els.pcbCanvas.style.width = `${width * bookPcbZoom}px`;
-    els.pcbCanvas.style.height = `${height * bookPcbZoom}px`;
-    els.pcbCanvas.style.setProperty("--book-pcb-zoom", bookPcbZoom);
-    syncBookPcbZoomControls();
-    requestAnimationFrame(centerActivePcbNode);
-  }
-
-  function centerActivePcbNode() {
-    const scroll = els.pcbScroll;
-    const canvas = els.pcbCanvas;
-    if (!scroll || !canvas?.dataset.focusX || scroll.clientWidth === 0) return;
-    const left = Number(canvas.dataset.focusX) * bookPcbZoom - scroll.clientWidth / 2;
-    const top = Number(canvas.dataset.focusY) * bookPcbZoom - scroll.clientHeight / 2;
-    scroll.scrollTo({
-      left: Math.max(0, Math.min(scroll.scrollWidth - scroll.clientWidth, left)),
-      top: Math.max(0, Math.min(scroll.scrollHeight - scroll.clientHeight, top)),
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    if (!els.pcbCanvas || !compiled || !bookPcbTree) return;
+    bookPcbTree.render({
+      root: buildPcbNode(0, 0),
+      branches: compiled.branches,
+      lanes: assignPcbLanes(),
+      active: activePcbChoices(),
+      branchId,
+      ply,
+      currentGlobalPly: branchOriginPly(branchId) + ply,
+      mainlineLength: compiled.branches[0]?.length || 0,
+      branchOriginPly,
+      terminalOutcome: (id) => branchTerminalOutcome(id, compiled.branches[id]?.length || 0),
+      choiceWidth: pcbChoiceWidth,
+      desktop: largeScreenQuery.matches,
     });
   }
 
   function setBookPcbOpen(open) {
-    if (!els.pcbOverlay || !isBookViewer || largeScreenQuery.matches) return;
+    if (!els.pcbOverlay || !isBookViewer) return;
     els.pcbOverlay.hidden = !open;
+    els.pcbOverlay.setAttribute("aria-modal", "false");
     els.reader?.classList.toggle("is-book-pcb-open", open);
-    const controlRect = els.controls?.getBoundingClientRect();
-    if (controlRect) {
-      els.pcbOverlay.style.setProperty("--book-pcb-top", `${Math.max(56, Math.ceil(controlRect.bottom + 8))}px`);
-    }
     if (open) renderBookPcbTree();
     else if (compiled) {
       syncMobileTabAvailability(Boolean(lookupComment(ply, totalPly())), forksAt(branchId, ply).length);
@@ -1692,11 +1633,15 @@
       }
     }
     renderEval();
-    if (isBookViewer && !largeScreenQuery.matches && !els.pcbOverlay?.hidden) {
-      renderBookPcbTree();
+    if (isBookViewer) {
+      if (largeScreenQuery.matches) {
+        els.pcbOverlay.hidden = false;
+        els.reader?.classList.add("is-book-pcb-open");
+      }
+      if (largeScreenQuery.matches || !els.pcbOverlay?.hidden) renderBookPcbTree();
     }
     requestAnimationFrame(centerMobileBookMove);
-    requestAnimationFrame(syncViewerColumnMetrics);
+    requestAnimationFrame(() => requestAnimationFrame(syncViewerColumnMetrics));
     if (reopen && forkMenu.length) {
       const badge = els.moveList.querySelector(
         `.fork-badge[data-branch="${branchId}"][data-ply="${ply}"]`
@@ -1950,22 +1895,6 @@
     if (chip) jumpTo(Number(chip.dataset.bookPly));
   });
   els.pcbClose?.addEventListener("click", () => setMobileTab("comments"));
-  els.pcbZoomOut?.addEventListener("click", () => setBookPcbZoom(-0.15));
-  els.pcbZoomIn?.addEventListener("click", () => setBookPcbZoom(0.15));
-  els.pcbCanvas?.addEventListener("click", (ev) => {
-    if (ev.target.closest("[data-pcb-start]")) {
-      goStart();
-      return;
-    }
-    const leaf = ev.target.closest("[data-pcb-leaf-branch]");
-    if (leaf) {
-      jumpToPcbChoice(Number(leaf.dataset.pcbLeafBranch), Number(leaf.dataset.pcbLeafPly));
-      return;
-    }
-    const choice = ev.target.closest("[data-pcb-branch]");
-    if (!choice) return;
-    jumpToPcbChoice(Number(choice.dataset.pcbBranch), Number(choice.dataset.pcbPly));
-  });
   els.bookPlyRange?.addEventListener("input", () => {
     if (matchContext) return;
     jumpTo(Number(els.bookPlyRange.value));
@@ -2087,8 +2016,8 @@
     }
     if (isBookViewer && largeScreenQuery.matches) {
       bookMoveStripOpen = false;
-      if (els.pcbOverlay) els.pcbOverlay.hidden = true;
-      els.reader?.classList.remove("is-book-pcb-open");
+      if (els.pcbOverlay) els.pcbOverlay.hidden = false;
+      els.reader?.classList.add("is-book-pcb-open");
     }
     if (!matchContext) {
       render();

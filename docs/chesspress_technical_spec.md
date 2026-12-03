@@ -131,6 +131,7 @@ admin/
 js/
   app.js                            # public viewer/catalog page application
   shell.js                          # public navigation, filters and shared page behavior
+  pcb_tree.js                       # shared Book branch-PCB renderer and camera interactions
   board-renderer.js                 # shared move parser, positionAt and board rendering
   eval-analysis.js                  # shared evaluation chart/table and chart-to-ply mapping
 css/
@@ -440,14 +441,16 @@ admin/editor/index.html
        -> shared board renderer / editor API
 
 index.html
-  -> js/shell.js + js/app.js
-       -> js/board-renderer.js
-       -> js/eval-analysis.js (where viewer analysis is rendered)
+  -> js/board-renderer.js
+  -> js/eval-analysis.js
+  -> js/pcb_tree.js (loaded before app.js; exposes the shared Book PCB renderer)
+  -> js/app.js
+  -> js/shell.js
 ```
 
 `admin-core.js` owns shared DOM/API/format/dialog utilities and state/service registry; it supplies common context to tabs and invokes tab activation. Admin tabs are separate ES modules, not independent backend services.
 
-Asset versioning observed in `index.html` and `admin/index.html` uses `?v=...`; `admin/editor/index.html` and its static module imports currently have no version query. Current references in `index.html` are `style.css?v=33`, `board-renderer.css?v=3`, `eval-analysis.css?v=4`, `board-renderer.js?v=3`, `eval-analysis.js?v=6`, `app.js?v=26`, and `shell.js?v=11`. Shared Admin references in `admin/index.html` are `admin.css?v=2`, `admin-wide.css?v=8`, `eval-analysis.css?v=4`, `board-renderer.css?v=3`, and `admin.js?v=12`. When changing a referenced static JS/CSS asset, increment its `?v=` value (including relevant static import URLs) to invalidate browser caches. These are source cache-busting values, not proof of what a running container serves. Compose copies static files into the image and does not bind-mount them; deploy source/static changes with `docker compose up -d --build --force-recreate backend`. For Editor assets, add or increment a version on the relevant reference/import URL; do not assume there is an existing version to bump.
+Asset versioning observed in `index.html` and `admin/index.html` uses `?v=...`; `admin/editor/index.html` and its static module imports currently have no version query. Current references in `index.html` are `style.css?v=39`, `board-renderer.css?v=3`, `eval-analysis.css?v=4`, `board-renderer.js?v=3`, `eval-analysis.js?v=6`, `pcb_tree.js?v=10`, `app.js?v=35`, and `shell.js?v=11`. Shared Admin references in `admin/index.html` are `admin.css?v=2`, `admin-wide.css?v=8`, `eval-analysis.css?v=4`, `board-renderer.css?v=3`, and `admin.js?v=12`. When changing a referenced static JS/CSS asset, increment its `?v=` value (including relevant static import URLs) to invalidate browser caches. These are source cache-busting values, not proof of what a running container serves. Compose copies static files into the image and does not bind-mount them; deploy source/static changes with `docker compose up -d --build --force-recreate backend`. For Editor assets, add or increment a version on the relevant reference/import URL; do not assume there is an existing version to bump.
 
 ### 8.2 Public Viewer, match list and QUICK PREVIEW state
 
@@ -462,8 +465,8 @@ Asset versioning observed in `index.html` and `admin/index.html` uses `?v=...`; 
 - Match metadata links to the event-and-round list when a valid event slug and round exist. For labels beginning `Vòng N`, only that round name is clickable; trailing board/game details and date remain plain text. Other round labels retain the existing round-label link behavior, while the filter prefix strips a trailing board/game suffix. If the round is absent, the link falls back to event plus `played_date_text`. The public list preserves `event` plus `round` or `date` in its hash/query state, displays a removable active-filter label, and `/api/matches` applies the matching event-and-prefix or event-and-date filter. Vietnamese labels of the form `Vòng N` are translated to the stored `N轮` prefix; other round labels are prefix-matched as supplied.
 - Preview layout and list behavior are styled in `admin/admin-wide.css`; the board scales to the available first-column width up to 410px without a viewport-height cap, and the score card stretches to the exact same grid-row height as the board/controls. The score column can narrow on smaller screens while preserving readable table layout. Consecutive rows use an even, compact gap rather than distributing unused space between board, chart and footer. The taller chart remains interactive and displays dynamic axis labels based on the clamped score range (up to ±400). Trash/promote actions form a padded, right-aligned final row below the chart, not an overlay; the drawer scrolls on short viewports instead of clipping content. Details/table widths and responsive drawer breakpoints are CSS, not part of API state.
 - Quick Preview imports shared `board-renderer.js` and `eval-analysis.js`; public Viewer and Editor also use shared board helpers. Reuse shared behavior rather than implement a second move parser/board renderer.
-- At widths <=900px, Book opens the branch PCB overlay by default; its bottom controls can close/toggle it. The PCB lays moves left-to-right, uses compact move nodes and 24/38/54px horizontal gaps based on ply distance, highlights the selected path up to the current ply, and centers the current branch position in both scroll axes when rendered or zoomed. Zoom is clamped to 45%–130%. The start terminal returns to ply 0; leaf terminals use `⚑` and jump to that branch's final ply. A leaf is colored win/draw/loss only when an explicit result or terminal comment provides an unambiguous outcome, interpreted from the starting side's perspective; otherwise it stays neutral and glows amber when reached.
-- The mobile Book move strip is toggled by the move counter, scrolls horizontally, renders move notation rather than raw coordinates, and distinguishes Red and Black moves with separate chip classes/colors. The standalone host-side Playwright regression is `node scripts/check_mobile_ui.mjs --target=mobile`; it captures under `tmp-playwright/mobile/` and reports page errors, console errors and HTTP responses >=400. `tmp-playwright/` is ignored by Git.
+- `js/pcb_tree.js` is the shared Book variation-PCB renderer; `js/app.js` supplies the branch tree, current path and navigation callbacks. It renders vertical lanes on Desktop and left-to-right moves on Mobile (<=900px), with notation-sized move nodes, SVG traces/pads and a separate `⚑` terminal for each leaf. The selected path is highlighted; selecting a move/terminal navigates the viewer, and the start terminal returns to ply 0. Zoom is clamped to 45%–130%; Desktop supports cursor-centered wheel zoom and pointer drag, while Mobile supports one-finger pan and two-finger pinch. The camera recenters on the current branch when the tree is rendered. The Book Mobile bottom tabs switch between `Biến trận`, `Bình chú` and `Mục lục`; `Bình chú` is available only when the current ply has a comment. A leaf is colored win/draw/loss only when an explicit result or terminal comment provides an unambiguous outcome, interpreted from the starting side's perspective; otherwise it stays neutral and glows amber when reached.
+- The mobile Book move strip is toggled by the move counter, scrolls horizontally, renders move notation rather than raw coordinates, and distinguishes Red and Black moves with separate chip classes/colors. The standalone host-side Playwright regression is `node scripts/check_mobile_ui.mjs --target=both`; it checks Mobile and Desktop, captures under `tmp-playwright/mobile/` and `tmp-playwright/desktop/`, and reports page errors, console errors and HTTP responses >=400. `tmp-playwright/` is ignored by Git.
 
 ### 8.3 Move representation and display rules
 
