@@ -465,20 +465,24 @@
     const items = path.categories.map((category) => ({
       title: category.title,
       href: `#/ky-pho/muc/${encodeURIComponent(category.slug)}`,
+      kind: "category",
     }));
     items.push({
       title: path.book.title,
       href: `#/ky-pho/${encodeURIComponent(path.book.slug)}/${encodeURIComponent(path.chapter.slug)}`,
+      mobileHref: "#/ky-pho",
+      kind: "book",
     });
     items.push({
       title: path.chapter.title,
       href: `#/ky-pho/${encodeURIComponent(path.book.slug)}/${encodeURIComponent(path.chapter.slug)}`,
+      kind: "chapter",
     });
-    if (path.game) items.push({ title: path.game.title, href: "" });
+    if (path.game) items.push({ title: path.game.title, href: "", kind: "game" });
     els.readerBreadcrumb.innerHTML = items.map((item, index) =>
-      `${index ? '<span aria-hidden="true">›</span>' : ""}${item.href
-        ? `<a href="${item.href}">${escapeHtml(item.title)}</a>`
-        : `<strong aria-current="page">${escapeHtml(item.title)}</strong>`}`
+      `${index ? `<span class="reader-crumb-separator reader-crumb-separator-${item.kind}" aria-hidden="true">›</span>` : ""}${item.href
+        ? `<a class="reader-crumb reader-crumb-${item.kind}" href="${item.href}"${item.mobileHref ? ` data-mobile-href="${item.mobileHref}"` : ""}>${escapeHtml(item.title)}</a>`
+        : `<strong class="reader-crumb reader-crumb-${item.kind}" aria-current="page">${escapeHtml(item.title)}</strong>`}`
     ).join("");
   }
 
@@ -694,8 +698,20 @@
 
   function openingLabel(opening) {
     if (!opening) return "";
-    const name = opening.name || opening.name_cn || "";
-    return [opening.ecco_code, name].filter(Boolean).join(" · ");
+    const name = window.matchMedia("(max-width: 900px)").matches
+      ? cleanVietnameseLabel(opening.name || "")
+      : opening.name || opening.name_cn || "";
+    return String(name).replace(/^[A-Z]\d+\s*[·\-–:]\s*/iu, "").trim();
+  }
+
+  function cleanVietnameseLabel(value) {
+    return String(value || "")
+      .replace(/[\u3400-\u9fff]/gu, "")
+      .replace(/\s*[（(]\s*[）)]/gu, "")
+      .replace(/^\s*(?:[|/·｜]|[-–—])\s*/u, "")
+      .replace(/\s*(?:[|/·｜]|[-–—])\s*$/gu, "")
+      .replace(/\s{2,}/gu, " ")
+      .trim();
   }
 
   function openingHtml(opening) {
@@ -738,14 +754,16 @@
       host.innerHTML = `<p class="muted">Không có ván phù hợp.</p>`;
       return;
     }
+    const mobile = window.matchMedia("(max-width: 900px)").matches;
     host.innerHTML = items.map((item) => {
       const opening = openingHtml(item.opening);
       const heat = Number(item.excitement) >= 3
         ? `<span class="heat-badge">🔥 ${Number(item.excitement).toFixed(1)}</span>`
         : "";
-      const event = /^[a-z0-9]{8}$/.test(item.event_slug || "")
-        ? entityLink(`#/giai-dau/${item.event_slug}`, "event-link", "", escapeHtml(item.event_name || ""))
-        : escapeHtml(item.event_name || "");
+      const eventName = mobile ? cleanVietnameseLabel(item.event_name) : item.event_name || "";
+      const event = !eventName ? "" : /^[a-z0-9]{8}$/.test(item.event_slug || "")
+        ? entityLink(`#/giai-dau/${item.event_slug}`, "event-link", "", escapeHtml(eventName))
+        : escapeHtml(eventName);
       const sub = [event, escapeHtml(item.round_name || ""), escapeHtml(item.played_date_text || "")]
         .filter(Boolean)
         .join(" · ");
@@ -1385,6 +1403,12 @@
     openMatchPage(matchState.page + 1);
   });
 
+  els.readerBreadcrumb?.addEventListener("click", (event) => {
+    const link = event.target.closest?.("a[data-mobile-href]");
+    if (!link || !window.matchMedia("(max-width: 900px)").matches) return;
+    event.preventDefault();
+    location.hash = link.dataset.mobileHref;
+  });
   window.addEventListener("hashchange", route);
   loadMenu();
   loadOpeningTree();
