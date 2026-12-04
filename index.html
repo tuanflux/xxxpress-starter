@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Xiangqi Viewer — DhtmlXQ</title>
-  <link rel="stylesheet" href="css/style.css?v=43" />
+  <link rel="stylesheet" href="css/style.css?v=44" />
   <link rel="stylesheet" href="css/board-renderer.css?v=3" />
   <link rel="stylesheet" href="css/eval-analysis.css?v=4" />
 </head>
@@ -299,6 +299,7 @@
             <section id="bookPcbOverlay" class="book-pcb-overlay" role="dialog" aria-modal="true" aria-labelledby="bookPcbTitle" hidden>
               <header class="book-pcb-header">
                 <h3 id="bookPcbTitle">SƠ ĐỒ BIẾN TRẬN</h3>
+                <button id="bookPcbExport" class="book-pcb-export" type="button" aria-label="Xuất toàn bộ sơ đồ biến trận ra PNG" title="Xuất toàn bộ sơ đồ biến trận ra PNG" disabled>PNG</button>
                 <div class="book-pcb-zoom" role="group" aria-label="Thu phóng sơ đồ">
                   <button id="bookPcbZoomOut" type="button" aria-label="Thu nhỏ sơ đồ">−</button>
                   <output id="bookPcbZoomLevel" aria-live="polite">100%</output>
@@ -326,8 +327,8 @@
 
   <script src="js/board-renderer.js?v=3"></script>
   <script src="js/eval-analysis.js?v=6"></script>
-  <script src="js/pcb_tree.js?v=14"></script>
-  <script src="js/app.js?v=37"></script>
+  <script src="js/pcb_tree.js?v=16"></script>
+  <script src="js/app.js?v=38"></script>
   <script src="js/shell.js?v=12"></script>
 </body>
 </html>

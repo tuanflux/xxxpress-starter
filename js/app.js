@@ -75,6 +75,7 @@
     pcbZoomOut: document.getElementById("bookPcbZoomOut"),
     pcbZoomIn: document.getElementById("bookPcbZoomIn"),
     pcbZoomLevel: document.getElementById("bookPcbZoomLevel"),
+    pcbExport: document.getElementById("bookPcbExport"),
     pcbScroll: document.getElementById("bookPcbScroll"),
     pcbCanvas: document.getElementById("bookPcbCanvas"),
     controls: document.querySelector(".view-reader .controls"),
@@ -1511,6 +1512,11 @@
     zoomOut: els.pcbZoomOut,
     zoomIn: els.pcbZoomIn,
     zoomLevel: els.pcbZoomLevel,
+    exportButton: els.pcbExport,
+    getExportMetadata: () => ({
+      title: games[gameIndex]?.DhtmlXQ_title || compiled?.raw?.DhtmlXQ_title || "Ván cờ",
+      slug: games[gameIndex]?.slug || "",
+    }),
     onStart: () => goStart(),
     onJump: (targetBranch, targetPly) => jumpToPcbChoice(targetBranch, targetPly),
   });
@@ -1529,6 +1535,12 @@
       branchOriginPly,
       terminalOutcome: (id) => branchTerminalOutcome(id, compiled.branches[id]?.length || 0),
       choiceWidth: pcbChoiceWidth,
+      expectedMoveCount: Object.values(compiled.branches).reduce((count, moves) => count + moves.length, 0),
+      notationForMove: (branch, localPly) => pcbMoveNotation(
+        compiled.branches[branch]?.[localPly - 1],
+        boardBeforeBranchMove(branch, localPly),
+        "–",
+      ),
       desktop: largeScreenQuery.matches,
     });
   }
