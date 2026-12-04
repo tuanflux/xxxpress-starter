@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Xiangqi Viewer — DhtmlXQ</title>
-  <link rel="stylesheet" href="css/style.css?v=40" />
+  <link rel="stylesheet" href="css/style.css?v=43" />
   <link rel="stylesheet" href="css/board-renderer.css?v=3" />
   <link rel="stylesheet" href="css/eval-analysis.css?v=4" />
 </head>
@@ -189,9 +189,13 @@
           </div>
         </header>
 
-        <button id="librarySidebarToggle" class="library-sidebar-toggle" type="button" aria-expanded="false">Đóng mục lục</button>
+        <header class="library-drawer-header">
+          <h2>Mục lục</h2>
+          <button id="librarySidebarToggle" class="library-sidebar-toggle" type="button" aria-label="Đóng mục lục">Đóng mục lục</button>
+        </header>
         <a class="back-shelf" href="#/ky-pho">← Tủ sách</a>
         <input id="gameSearch" class="search" type="search" placeholder="Tìm ván cờ…" aria-label="Tìm trong cây thư viện" />
+        <nav id="libraryDrawerBreadcrumb" class="reader-breadcrumb library-drawer-breadcrumb" aria-label="Đường dẫn mục lục"></nav>
         <div id="libraryTree" class="library-tree" role="tree" aria-label="Cây thư viện kỳ phổ"></div>
         <div id="gameList" class="game-list" hidden></div>
       </aside>
@@ -322,8 +326,8 @@
 
   <script src="js/board-renderer.js?v=3"></script>
   <script src="js/eval-analysis.js?v=6"></script>
-  <script src="js/pcb_tree.js?v=11"></script>
-  <script src="js/app.js?v=35"></script>
-  <script src="js/shell.js?v=11"></script>
+  <script src="js/pcb_tree.js?v=14"></script>
+  <script src="js/app.js?v=37"></script>
+  <script src="js/shell.js?v=12"></script>
 </body>
 </html>
