@@ -2303,7 +2303,10 @@ button.opening-menu-arrow {
     left: 0;
     transform: translate(var(--book-pcb-pan-x, 0px), var(--book-pcb-pan-y, 0px)) scale(var(--book-pcb-zoom, 1));
     transform-origin: top left;
-    transition: transform 160ms ease;
+    transition: transform 200ms ease;
+  }
+  .view-reader.is-book-viewer .book-pcb-scroll.is-manipulating .book-pcb-content {
+    transition: none;
   }
   .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-wires {
     position: absolute;
@@ -2441,6 +2444,18 @@ button.opening-menu-arrow {
     stroke-width: 2.6;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-via {
+    fill: #24190f;
+    stroke: #e0a750;
+    stroke-width: 1.8;
+    vector-effect: non-scaling-stroke;
+    filter: drop-shadow(0 0 1px #e0a750);
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-via.is-active {
+    fill: #3a260d;
+    stroke: #ffe083;
+    filter: drop-shadow(0 0 4px #ffbd36);
   }
   .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-trace circle {
     fill: #24190f;
@@ -3422,13 +3437,14 @@ button.opening-menu-arrow {
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     scroll-behavior: smooth;
-    touch-action: none;
+    touch-action: auto;
   }
   .view-reader.is-book-viewer .book-pcb-canvas {
     position: relative;
     min-width: 100%;
     min-height: 100%;
     isolation: isolate;
+    touch-action: none;
   }
   .view-reader.is-book-viewer .book-pcb-content {
     position: absolute;
@@ -3436,7 +3452,10 @@ button.opening-menu-arrow {
     left: 0;
     transform: translate(var(--book-pcb-pan-x, 0px), var(--book-pcb-pan-y, 0px)) scale(var(--book-pcb-zoom, 1));
     transform-origin: top left;
-    transition: transform 160ms ease;
+    transition: transform 200ms ease;
+  }
+  .view-reader.is-book-viewer .book-pcb-scroll.is-manipulating .book-pcb-content {
+    transition: none;
   }
   .view-reader.is-book-viewer .book-pcb-wires {
     position: absolute;
@@ -3589,7 +3608,7 @@ button.opening-menu-arrow {
   .view-reader.is-book-viewer .book-pcb-via {
     fill: #24190f;
     stroke: #e0a750;
-    stroke-width: 2.4;
+    stroke-width: 1.8;
     vector-effect: non-scaling-stroke;
     filter: drop-shadow(0 0 1px #e0a750);
   }

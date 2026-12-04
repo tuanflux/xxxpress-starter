@@ -10,4 +10,5 @@ logs/
 engines/
 .idea/
 tmp-playwright/
+scripts/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]/
 node_modules/

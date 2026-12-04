@@ -5,7 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(SCRIPT_DIR, "..");
 const DEFAULT_BASE_URL = "http://localhost:8787";
 
 function parseArgs(args) {
@@ -13,6 +14,9 @@ function parseArgs(args) {
   let headed = false;
   let forceHeadless = false;
   let baseUrl = process.env.CHESSPRESS_BASE_URL || DEFAULT_BASE_URL;
+  let timestampOptionUsed = false;
+  let timestamp = null;
+  let outDir = null;
 
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
@@ -29,7 +33,14 @@ function parseArgs(args) {
     }
 
     const option = arg.startsWith("--") ? arg.slice(2).split("=", 1)[0] : "";
-    if (option === "target" || option === "mode" || option === "base-url") {
+    if (option === "timestamp") {
+      timestampOptionUsed = true;
+      const equalsAt = arg.indexOf("=");
+      if (equalsAt >= 0) timestamp = arg.slice(equalsAt + 1);
+      continue;
+    }
+
+    if (option === "target" || option === "mode" || option === "base-url" || option === "out-dir") {
       const equalsAt = arg.indexOf("=");
       let value = equalsAt >= 0 ? arg.slice(equalsAt + 1) : args[index + 1];
       if (equalsAt < 0) index += 1;
@@ -38,6 +49,8 @@ function parseArgs(args) {
       }
       if (option === "base-url") {
         baseUrl = value;
+      } else if (option === "out-dir") {
+        outDir = value;
       } else {
         target = value.toLowerCase();
       }
@@ -49,6 +62,12 @@ function parseArgs(args) {
 
   if (!["mobile", "desktop", "both"].includes(target)) {
     throw new Error(`Invalid target "${target}". Use mobile, desktop, or both.`);
+  }
+  if (outDir && timestampOptionUsed) {
+    throw new Error("Use either --timestamp or --out-dir, not both.");
+  }
+  if (timestamp !== null && !isValidTimestamp(timestamp)) {
+    throw new Error(`Invalid timestamp "${timestamp}". Use YYYYMMDD_HHmmss.`);
   }
 
   let parsedBaseUrl;
@@ -63,7 +82,67 @@ function parseArgs(args) {
     targets: target === "both" ? ["mobile", "desktop"] : [target],
     headless: forceHeadless || !headed,
     baseUrl: parsedBaseUrl,
+    timestamp,
+    timestampOptionUsed,
+    outDir,
   };
+}
+
+function formatTimestamp(date) {
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
+
+function isValidTimestamp(value) {
+  if (!/^\d{8}_\d{6}$/u.test(value)) return false;
+  const [datePart, timePart] = value.split("_");
+  const date = new Date(
+    Number(datePart.slice(0, 4)),
+    Number(datePart.slice(4, 6)) - 1,
+    Number(datePart.slice(6, 8)),
+    Number(timePart.slice(0, 2)),
+    Number(timePart.slice(2, 4)),
+    Number(timePart.slice(4, 6)),
+  );
+  return formatTimestamp(date) === value;
+}
+
+async function createOutputDirectory(options) {
+  if (options.outDir) {
+    const outputDirectory = path.resolve(SCRIPT_DIR, options.outDir);
+    const relative = path.relative(SCRIPT_DIR, outputDirectory);
+    if (!relative || relative.startsWith(`..${path.sep}`) || relative === ".." || path.isAbsolute(relative)) {
+      throw new Error("--out-dir must point to a new directory inside scripts/.");
+    }
+    await mkdir(path.dirname(outputDirectory), { recursive: true });
+    await mkdir(outputDirectory);
+    return outputDirectory;
+  }
+
+  const explicitTimestamp = options.timestamp !== null;
+  const date = explicitTimestamp ? (() => {
+    const value = options.timestamp;
+    const [datePart, timePart] = value.split("_");
+    return new Date(
+      Number(datePart.slice(0, 4)),
+      Number(datePart.slice(4, 6)) - 1,
+      Number(datePart.slice(6, 8)),
+      Number(timePart.slice(0, 2)),
+      Number(timePart.slice(2, 4)),
+      Number(timePart.slice(4, 6)),
+    );
+  })() : new Date();
+
+  for (;;) {
+    const outputDirectory = path.join(SCRIPT_DIR, formatTimestamp(date));
+    try {
+      await mkdir(outputDirectory);
+      return outputDirectory;
+    } catch (error) {
+      if (error.code !== "EEXIST" || explicitTimestamp) throw error;
+      date.setSeconds(date.getSeconds() + 1);
+    }
+  }
 }
 
 function printHelp() {
@@ -74,6 +153,8 @@ Options:
   --headed, --headful                     Show the browser window
   --headless                              Force headless mode
   --base-url <url>                        App URL (default: http://localhost:8787)
+  --timestamp[=YYYYMMDD_HHmmss]           Save screenshots under scripts/<timestamp>/
+  --out-dir <path>                        Save screenshots under a new scripts/<path>/ directory
   --help                                  Show this help
 
 Examples:
@@ -181,6 +262,12 @@ async function openPcbRegressionGame(page, baseUrl) {
   await page.locator("#view-reader.is-book-viewer").waitFor({ state: "visible", timeout: 20000 });
   await page.waitForFunction(() => /^VÁN 288\b/iu.test(document.querySelector("#gameTitle")?.textContent?.trim() || ""), null, { timeout: 20000 });
   await page.locator("#bookPcbOverlay").waitFor({ state: "visible", timeout: 10000 });
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector("#bookPcbCanvas");
+    const choice = canvas?.querySelector('.book-pcb-choice[data-pcb-branch="3"][data-pcb-global-ply="1"] strong');
+    return canvas?.dataset.cameraReady === "true" && choice?.textContent.trim() === "車8.3";
+  }, null, { timeout: 10000 });
+  await page.waitForTimeout(240);
   return { book, chapter, game };
 }
 
@@ -198,6 +285,12 @@ async function openNestedVariationRegressionGame(page, baseUrl) {
   await page.locator("#view-reader.is-book-viewer").waitFor({ state: "visible", timeout: 20000 });
   await page.waitForFunction(() => /^VÁN 1\b/iu.test(document.querySelector("#gameTitle")?.textContent?.trim() || ""), null, { timeout: 20000 });
   await page.locator("#bookPcbOverlay").waitFor({ state: "visible", timeout: 10000 });
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector("#bookPcbCanvas");
+    const choice = canvas?.querySelector('.book-pcb-choice[data-pcb-branch="2"][data-pcb-global-ply="13"] strong');
+    return canvas?.dataset.cameraReady === "true" && choice?.textContent.trim() === "士5.4";
+  }, null, { timeout: 10000 });
+  await page.waitForTimeout(240);
   return { game };
 }
 
@@ -324,10 +417,60 @@ async function inspectPcbTopology(page) {
         x: point.x,
         y: point.y,
         radius: Number(via.getAttribute("r")),
-        visible: style.visibility !== "hidden" && style.display !== "none" && Number(style.opacity) > 0,
+        visible: style.visibility !== "hidden" && style.display !== "none"
+          && Number(style.opacity) > 0 && style.stroke !== "none" && Number.parseFloat(style.strokeWidth) > 0,
       };
     });
     const orientation = canvas.dataset.orientation;
+    const vertical = orientation === "vertical";
+    const start = canvas.querySelector("[data-pcb-start]");
+    const startRect = start?.getBoundingClientRect();
+    const startOutput = viaDetails.find((via) => via.roles.includes("start-output"));
+    const startOutputAligned = Boolean(startOutput && startRect && (vertical
+      ? Math.abs(startOutput.x - (startRect.left + startRect.width / 2)) <= 2.5
+        && Math.abs(startOutput.y - startRect.bottom) <= 2.5
+      : Math.abs(startOutput.x - startRect.right) <= 2.5
+        && Math.abs(startOutput.y - (startRect.top + startRect.height / 2)) <= 2.5));
+    const viasBehindStart = startRect ? viaDetails.filter((via) => vertical
+      ? via.y < startRect.bottom - 1
+      : via.x < startRect.right - 1).map((via) => ({ type: via.type, x: via.x, y: via.y })) : [];
+    const startBoxCrossings = startRect ? [...canvas.querySelectorAll(".book-pcb-trace path")]
+      .filter((path) => pathPoints(path).some((point) => point.x > startRect.left + 0.5
+        && point.x < startRect.right - 0.5
+        && point.y > startRect.top + 0.5
+        && point.y < startRect.bottom - 0.5))
+      .map((path) => path.getAttribute("d")) : [];
+    const firstChoice = chips.filter((element) => element.matches(".book-pcb-choice"))
+      .sort((a, b) => Number(a.dataset.pcbGlobalPly) - Number(b.dataset.pcbGlobalPly))[0];
+    const firstChoiceRect = firstChoice?.getBoundingClientRect();
+    const firstChoiceGap = firstChoiceRect && startRect
+      ? vertical ? firstChoiceRect.top - startRect.bottom : firstChoiceRect.left - startRect.right
+      : null;
+    const firstChoiceLength = firstChoiceRect ? vertical ? firstChoiceRect.height : firstChoiceRect.width : null;
+    let minimumViaCenterSpacing = Infinity;
+    let closestViaPair = null;
+    for (let first = 0; first < viaDetails.length; first += 1) {
+      for (let second = first + 1; second < viaDetails.length; second += 1) {
+        const distance = Math.hypot(viaDetails[first].x - viaDetails[second].x, viaDetails[first].y - viaDetails[second].y);
+        if (distance < minimumViaCenterSpacing) {
+          minimumViaCenterSpacing = distance;
+          closestViaPair = [viaDetails[first], viaDetails[second]];
+        }
+      }
+    }
+    const terminalGaps = [...canvas.querySelectorAll(".book-pcb-leaf")].flatMap((leaf) => {
+      const branch = leaf.dataset.pcbLeafBranch;
+      const choices = [...canvas.querySelectorAll(".book-pcb-choice")]
+        .filter((choice) => choice.dataset.pcbBranch === branch)
+        .sort((a, b) => Number(b.dataset.pcbGlobalPly) - Number(a.dataset.pcbGlobalPly));
+      const lastChoice = choices[0];
+      if (!lastChoice) return [];
+      const choiceRect = lastChoice.getBoundingClientRect();
+      const leafRect = leaf.getBoundingClientRect();
+      const gap = vertical ? leafRect.top - choiceRect.bottom : leafRect.left - choiceRect.right;
+      const length = vertical ? choiceRect.height : choiceRect.width;
+      return [{ branch, gap, length, ratio: gap / length }];
+    });
     const viaCoverage = chips.filter((element) => element.matches(".book-pcb-choice")).every((element) => {
       const rect = element.getBoundingClientRect();
       const branch = element.dataset.pcbBranch;
@@ -351,6 +494,69 @@ async function inspectPcbTopology(page) {
         || (label && label.scrollWidth > label.clientWidth)
         || `${choice.textContent} ${label?.textContent || ""}`.includes("...");
     }).map((choice) => choice.textContent.trim());
+    const zoom = Number(canvas.style.getPropertyValue("--book-pcb-zoom") || 1);
+    const panX = Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-x") || "0");
+    const panY = Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-y") || "0");
+    const scrollRect = scroll?.getBoundingClientRect();
+    const startBounds = start?.getBoundingClientRect();
+    const mainMin = Number(canvas.dataset[vertical ? "contentMinY" : "contentMinX"]);
+    const mainMax = Number(canvas.dataset[vertical ? "contentMaxY" : "contentMaxX"]);
+    const crossMin = Number(canvas.dataset[vertical ? "contentMinX" : "contentMinY"]);
+    const crossMax = Number(canvas.dataset[vertical ? "contentMaxX" : "contentMaxY"]);
+    const mainViewport = vertical ? scroll?.clientHeight || 0 : scroll?.clientWidth || 0;
+    const crossViewport = vertical
+      ? scroll?.clientWidth || 0
+      : Math.max(0, (scroll?.clientHeight || 0) - (orientation === "horizontal" ? 48 : 0));
+    const mainPan = vertical ? panY : panX;
+    const crossPan = vertical ? panX : panY;
+    const startLeading = startBounds && scrollRect
+      ? (vertical
+        ? startBounds.top - scrollRect.top - (scroll?.clientTop || 0)
+        : startBounds.left - scrollRect.left - (scroll?.clientLeft || 0))
+      : null;
+    const activeChoice = canvas.querySelector(".book-pcb-choice.is-current");
+    const activeRect = activeChoice?.getBoundingClientRect();
+    const adaptivePaths = [...canvas.querySelectorAll('.book-pcb-trace[data-pcb-trace="junction"]:not(.is-active) path')];
+    const adaptiveAngles = adaptivePaths.flatMap((path) => {
+      const points = pathPoints(path);
+      return points.slice(1).flatMap((point, index) => {
+        const previous = points[index];
+        const dx = Math.abs(point.x - previous.x);
+        const dy = Math.abs(point.y - previous.y);
+        if (dx < 1 || dy < 1) return [];
+        const angle = Math.atan2(dx, dy) * 180 / Math.PI;
+        return angle >= 24 && angle <= 61 ? [angle] : [];
+      });
+    });
+    const camera = {
+      currentPly: Number(canvas.dataset.currentGlobalPly || 0),
+      startVisible: Boolean(startBounds && scrollRect
+        && startBounds.left >= scrollRect.left + (scroll?.clientLeft || 0)
+        && startBounds.right <= scrollRect.left + (scroll?.clientLeft || 0) + (scroll?.clientWidth || 0)
+        && startBounds.top >= scrollRect.top + (scroll?.clientTop || 0)
+        && startBounds.bottom <= scrollRect.top + (scroll?.clientTop || 0) + (scroll?.clientHeight || 0)),
+      startLeading,
+      mainSpan: (mainMax - mainMin) * zoom,
+      mainViewport,
+      mainCenterError: Math.abs(mainPan + (mainMin + mainMax) / 2 * zoom - mainViewport / 2),
+      crossSpan: (crossMax - crossMin) * zoom,
+      crossViewport,
+      crossCenterError: Math.abs(crossPan + (crossMin + crossMax) / 2 * zoom - crossViewport / 2),
+      focusMainError: Math.abs(mainPan + Number(canvas.dataset.focusMain) * zoom - mainViewport * 0.4),
+      activeVisible: Boolean(activeRect && scrollRect
+        && activeRect.left >= scrollRect.left + (scroll?.clientLeft || 0)
+        && activeRect.right <= scrollRect.left + (scroll?.clientLeft || 0) + (scroll?.clientWidth || 0)
+        && activeRect.top >= scrollRect.top + (scroll?.clientTop || 0)
+        && activeRect.bottom <= scrollRect.top + (scroll?.clientTop || 0) + (scroll?.clientHeight || 0)),
+      activeMainLeading: activeRect && scrollRect
+        ? (vertical ? activeRect.top - scrollRect.top : activeRect.left - scrollRect.left)
+        : null,
+      activeMainTrailing: activeRect && scrollRect
+        ? (vertical ? activeRect.bottom - scrollRect.top : activeRect.right - scrollRect.left)
+        : null,
+      adaptiveAngleCount: adaptiveAngles.length,
+      roundedAdaptivePathCount: adaptivePaths.filter((path) => /\bQ\s/u.test(path.getAttribute("d") || "")).length,
+    };
     return {
       terminalBranches: [...canvas.querySelectorAll(".book-pcb-leaf")].map((leaf) => leaf.dataset.pcbLeafBranch).sort(),
       flagCount: canvas.querySelectorAll(".book-pcb-leaf .book-pcb-flag").length,
@@ -362,19 +568,124 @@ async function inspectPcbTopology(page) {
       routeCrossings,
       viaCount: viaElements.length,
       viaDetails,
+      minimumViaCenterSpacing,
+      closestViaPair,
       duplicateViaCoordinates: viaDetails.length - new Set(viaDetails.map((via) => `${via.x.toFixed(2)}:${via.y.toFixed(2)}`)).size,
       viaCoverage,
+      startOutputAligned,
+      viasBehindStart,
+      startBoxCrossings,
+      firstChoiceGap,
+      firstChoiceLength,
+      desktopDiagonalLengths: [...canvas.querySelectorAll(".book-pcb-trace path")].flatMap((path) => {
+        const tokens = path.getAttribute("d")?.match(/[A-Za-z]|-?\d*\.?\d+(?:e[-+]?\d+)?/giu) || [];
+        let command = "";
+        let x = 0;
+        let y = 0;
+        const lengths = [];
+        for (let index = 0; index < tokens.length;) {
+          if (/^[A-Za-z]$/u.test(tokens[index])) command = tokens[index++];
+          if (command === "M" || command === "L") {
+            const nextX = Number(tokens[index++]);
+            const nextY = Number(tokens[index++]);
+            if (command === "L" && Math.abs(nextX - x) > 0.5 && Math.abs(nextY - y) > 0.5) {
+              lengths.push(Math.hypot(nextX - x, nextY - y));
+            }
+            x = nextX;
+            y = nextY;
+            if (command === "M") command = "L";
+          } else if (command === "Q") {
+            index += 2;
+            x = Number(tokens[index++]);
+            y = Number(tokens[index++]);
+          } else {
+            break;
+          }
+        }
+        return lengths;
+      }),
+      desktopRowClearances: (() => {
+        if (orientation !== "vertical") return [];
+        const rows = new Map();
+        canvas.querySelectorAll(".book-pcb-choice").forEach((choice) => {
+          const center = Number.parseFloat(choice.style.top);
+          const row = rows.get(center) || { center, height: 0 };
+          row.height = Math.max(row.height, choice.getBoundingClientRect().height);
+          rows.set(center, row);
+        });
+        const ordered = [...rows.values()].sort((first, second) => first.center - second.center);
+        return ordered.slice(1).map((row, index) =>
+          row.center - ordered[index].center - Math.max(row.height, ordered[index].height));
+      })(),
+      crossLeading: crossPan + crossMin * zoom,
+      crossTrailing: crossPan + crossMax * zoom,
+      terminalGaps,
       activeViaCount: viaElements.filter((via) => via.classList.contains("is-active")).length,
       branchLabels: [...canvas.querySelectorAll(".book-pcb-choice")].map((choice) => ({
         branch: choice.dataset.pcbBranch,
         label: `${choice.dataset.pcbGlobalPly} ${choice.querySelector("strong")?.textContent.trim() || ""}`,
       })),
       clippedLabels,
+      camera,
+      minimumLaneClearance: (() => {
+        const lanes = [...new Set([...canvas.querySelectorAll(".book-pcb-choice")]
+          .map((choice) => Number.parseFloat(choice.style.top)))].sort((a, b) => a - b);
+        return lanes.length > 1
+          ? Math.min(...lanes.slice(1).map((lane, index) => lane - lanes[index])) - 34
+          : null;
+      })(),
       scrollWidth: scroll?.scrollWidth || 0,
       clientWidth: scroll?.clientWidth || 0,
       orientation,
     };
   });
+}
+
+function assertInitialPcbCamera(camera, target) {
+  assert(camera?.startVisible, `${target} initial PCB view clips the Play terminal: ${JSON.stringify(camera)}`);
+  if (camera.mainSpan > camera.mainViewport) {
+    assert(camera.startLeading >= 14 && camera.startLeading <= 22,
+      `${target} long PCB is not anchored near its leading edge: ${JSON.stringify(camera)}`);
+  } else {
+    assert(camera.mainCenterError <= 30,
+      `${target} short PCB is not centered on its main axis: ${JSON.stringify(camera)}`);
+  }
+  if (camera.crossSpan <= camera.crossViewport - 48) {
+    assert(camera.crossCenterError <= 30,
+      `${target} PCB cross-axis content is not centered: ${JSON.stringify(camera)}`);
+  }
+}
+
+function assertFocusedPcbCamera(camera, target) {
+  assert(camera?.activeVisible && camera.focusMainError <= 34,
+    `${target} focused node is clipped or outside the context-maximizing position: ${JSON.stringify(camera)}`);
+}
+
+function assertPcbEndpointGeometry(topology, target) {
+  assert(topology.startOutputAligned && topology.viasBehindStart.length === 0 && topology.startBoxCrossings.length === 0,
+    `${target} PCB output is not cleanly routed forward from the Play button: ${JSON.stringify({ aligned: topology.startOutputAligned, viasBehindStart: topology.viasBehindStart, crossings: topology.startBoxCrossings })}`);
+  if (target.startsWith("Desktop")) {
+    assert(topology.firstChoiceGap >= 40 && topology.firstChoiceGap <= 52,
+      `${target} Play-to-first-node clearance is outside the compact desktop target: ${JSON.stringify({ gap: topology.firstChoiceGap })}`);
+    assert(topology.desktopRowClearances.length > 0
+      && topology.desktopRowClearances.every((gap) => gap >= 36 && gap <= 56),
+    `${target} vertical row spacing is outside 36–56px: ${JSON.stringify(topology.desktopRowClearances)}`);
+    assert(topology.desktopDiagonalLengths.length > 0
+      && Math.max(...topology.desktopDiagonalLengths) <= 32,
+    `${target} contains a diagonal trace longer than the 32px ceiling: ${JSON.stringify(topology.desktopDiagonalLengths)}`);
+  } else {
+    assert(topology.firstChoiceGap !== null && topology.firstChoiceGap + 1 >= topology.firstChoiceLength,
+      `${target} PCB Play-to-first-node clearance is shorter than one move card: ${JSON.stringify({ gap: topology.firstChoiceGap, card: topology.firstChoiceLength })}`);
+    if (topology.camera.currentPly === 0) {
+      assert(topology.crossLeading >= -8 && topology.crossLeading <= 32
+        && topology.crossTrailing <= topology.camera.crossViewport + 32,
+      `${target} opening PCB leaves excessive vertical whitespace or clips its branch lanes: ${JSON.stringify({ leading: topology.crossLeading, trailing: topology.crossTrailing, viewport: topology.camera.crossViewport })}`);
+    }
+  }
+  assert(topology.minimumViaCenterSpacing >= 23.8,
+    `${target} PCB solder pads are clustered too closely: ${topology.minimumViaCenterSpacing}px between centers (${JSON.stringify(topology.closestViaPair)})`);
+  assert(topology.terminalGaps.length > 0 && topology.terminalGaps.every(({ ratio }) => ratio >= 0.8 && ratio <= 1),
+    `${target} PCB terminal tails are not a compact 0.8–1.0 card length: ${JSON.stringify(topology.terminalGaps)}`);
 }
 
 async function openBook(page, baseUrl) {
@@ -547,6 +858,9 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
     await runStep(results, "mobile Book branch PCB", async () => {
       const selection = await openPcbRegressionGame(page, baseUrl);
       const overlay = page.locator("#bookPcbOverlay");
+      await page.waitForFunction(() => document.querySelector("#bookPcbCanvas")?.dataset.cameraReady === "true", null, { timeout: 5000 });
+      const initialTopology = await inspectPcbTopology(page);
+      assertInitialPcbCamera(initialTopology.camera, "Mobile Ván 288");
       assert(
         await page.locator("#view-reader").getAttribute("data-view-tab") === "variation",
         "The Book branch PCB is not selected by default.",
@@ -664,8 +978,11 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
       assert(topology.clippedLabels.length === 0, `Mobile PCB labels are clipped: ${JSON.stringify(topology.clippedLabels)}`);
       assert(topology.allRouteCrossings.length === 0, `Mobile PCB wires cross node keep-outs: ${JSON.stringify(topology.allRouteCrossings)}`);
       assert(topology.routeCrossings.length === 0, `Mobile PCB has crossing traces: ${JSON.stringify(topology.routeCrossings)}`);
-      assert(topology.viaCount > 0 && topology.viaCoverage && topology.viaDetails.every((via) => via.radius >= 3.5 && via.radius <= 4.5 && via.visible),
+      assert(topology.minimumLaneClearance === null || topology.minimumLaneClearance >= 18,
+        `Mobile PCB lanes are too tight: ${topology.minimumLaneClearance}px of clearance`);
+      assert(topology.viaCount > 0 && topology.viaCoverage && topology.viaDetails.every((via) => via.radius >= 2.8 && via.radius <= 3.2 && via.visible),
         `Mobile PCB solder pads are missing, misplaced, or invisible: ${JSON.stringify({ count: topology.viaCount, coverage: topology.viaCoverage })}`);
+      assertPcbEndpointGeometry(topology, "Mobile");
       await capture(page, outputDirectory, "03-book-pcb-tree.png");
       assert(initialCommentState, "The Ván 288 opening should provide a comment for the runtime comment-tab check.");
       await commentsTab.click();
@@ -715,10 +1032,8 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
         if (!scroll || !canvas?.dataset.focusX) return false;
         const zoom = Number(canvas.style.getPropertyValue("--book-pcb-zoom") || 1);
         const panX = Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-x") || "0");
-        const panY = Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-y") || "0");
-        const xError = Math.abs(panX + Number(canvas.dataset.focusX) * zoom - scroll.clientWidth / 2);
-        const yError = Math.abs(panY + Number(canvas.dataset.focusY) * zoom - scroll.clientHeight / 2);
-        return xError < 28 && yError < 28;
+        const xError = Math.abs(panX + Number(canvas.dataset.focusX) * zoom - scroll.clientWidth * 0.4);
+        return xError < 34;
       }, null, { timeout: 5000 });
       await branchThree.click();
       await page.waitForFunction(() => {
@@ -732,10 +1047,9 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
         if (!scroll || !canvas?.dataset.focusX) return false;
         const zoom = Number(canvas.style.getPropertyValue("--book-pcb-zoom") || 1);
         const panX = Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-x") || "0");
-        const panY = Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-y") || "0");
-        return Math.abs(panX + Number(canvas.dataset.focusX) * zoom - scroll.clientWidth / 2) < 28
-          && Math.abs(panY + Number(canvas.dataset.focusY) * zoom - scroll.clientHeight / 2) < 28;
+        return Math.abs(panX + Number(canvas.dataset.focusX) * zoom - scroll.clientWidth * 0.4) < 34;
       }, null, { timeout: 5000 });
+      assertFocusedPcbCamera((await inspectPcbTopology(page)).camera, "Mobile branch selection");
       const pathState = await page.locator("#bookPcbCanvas").evaluate((canvas) => {
         const currentPly = Number(canvas.dataset.currentGlobalPly);
         const activeChoices = [...canvas.querySelectorAll(".book-pcb-choice.is-active")];
@@ -822,10 +1136,8 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
         if (!scroll || !canvas?.dataset.focusX) return false;
         const zoom = Number(canvas.style.getPropertyValue("--book-pcb-zoom") || 1);
         const panX = Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-x") || "0");
-        const panY = Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-y") || "0");
-        const xError = Math.abs(panX + Number(canvas.dataset.focusX) * zoom - scroll.clientWidth / 2);
-        const yError = Math.abs(panY + Number(canvas.dataset.focusY) * zoom - scroll.clientHeight / 2);
-        return xError < 28 && yError < 28;
+        const xError = Math.abs(panX + Number(canvas.dataset.focusX) * zoom - scroll.clientWidth * 0.4);
+        return xError < 34;
       }, null, { timeout: 5000 });
       const metrics = await page.locator("#bookPcbScroll").evaluate((element) => ({
         scrollWidth: element.scrollWidth,
@@ -854,11 +1166,13 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
       if (neutralLeafCount) {
         await page.waitForFunction(() => document.querySelector(".book-pcb-leaf.is-neutral.is-reached") !== null);
       }
-      await page.locator(".book-pcb-start").click();
+      await page.locator(".book-pcb-start").evaluate((button) => button.click());
       await page.waitForFunction(() => /^0\s*\//u.test(document.querySelector("#moveCounter")?.textContent?.trim() || ""));
       const panResult = await page.locator("#bookPcbScroll").evaluate((element) => {
         element.setPointerCapture = () => {};
         const canvas = document.querySelector("#bookPcbCanvas");
+        const choice = canvas.querySelector(".book-pcb-choice");
+        const beforeY = choice.getBoundingClientRect().top;
         const before = [
           Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-x") || "0"),
           Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-y") || "0"),
@@ -866,7 +1180,7 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
         const bounds = element.getBoundingClientRect();
         const x = bounds.left + bounds.width / 2;
         const y = bounds.top + bounds.height / 2;
-        const dispatch = (type, clientX, clientY) => element.dispatchEvent(new PointerEvent(type, {
+        const dispatch = (type, clientX, clientY) => canvas.dispatchEvent(new PointerEvent(type, {
           bubbles: true,
           cancelable: true,
           pointerId: 5,
@@ -877,21 +1191,27 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
           buttons: type === "pointerup" ? 0 : 1,
         }));
         dispatch("pointerdown", x, y);
-        dispatch("pointermove", x - 24, y - 18);
-        dispatch("pointerup", x - 24, y - 18);
+        dispatch("pointermove", x - 24, y - 80);
+        const afterMoveY = choice.getBoundingClientRect().top;
+        dispatch("pointerup", x - 24, y - 80);
         return {
+          nodeBeforeY: beforeY,
+          nodeAfterY: afterMoveY,
           before,
           after: [
             Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-x") || "0"),
             Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-y") || "0"),
           ],
-          touchAction: getComputedStyle(element).touchAction,
+          canvasTouchAction: getComputedStyle(canvas).touchAction,
+          scrollTouchAction: getComputedStyle(element).touchAction,
         };
       });
-      assert(panResult.touchAction === "none" && Math.hypot(
+      assert(panResult.canvasTouchAction === "none" && panResult.scrollTouchAction === "auto"
+        && Math.abs(panResult.nodeAfterY - panResult.nodeBeforeY) > 15
+        && Math.hypot(
         panResult.after[0] - panResult.before[0],
         panResult.after[1] - panResult.before[1],
-      ) > 1, `Mobile one-finger drag-to-pan did not move the camera: ${JSON.stringify(panResult)}`);
+      ) > 15, `Mobile one-finger drag did not move the PCB vertically without disabling outer page scrolling: ${JSON.stringify(panResult)}`);
       return `${choiceLabel}; ${leafAppearance.length} compact flag-only terminals; leaf click jumps to branch end; ${pathState.activeChoices} active moves, pinch zoom ${pinchZoom}-${maximumPinchZoom}, start terminal returns to ply 0, PCB ${metrics.clientWidth}x${metrics.clientHeight}px/${metrics.scrollWidth}x${metrics.scrollHeight}px`;
     });
   }
@@ -918,14 +1238,15 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
     const finishedLine = await page.locator("#moveList").innerText();
     assert(!/^\s*\d{4}\s*$/mu.test(finishedLine), "Ván 1 Nhánh 2 has a raw coordinate after replaying to its end.");
     const topology = await inspectPcbTopology(page);
-      assert(topology.clippedLabels.length === 0 && topology.overlaps.length === 0
-        && topology.allRouteCrossings.length === 0 && topology.routeCrossings.length === 0
-        && topology.duplicateViaCoordinates === 0,
-      `Ván 1 mobile PCB geometry or labels are invalid: ${JSON.stringify(topology)}`);
+    assert(topology.clippedLabels.length === 0 && topology.overlaps.length === 0
+      && topology.allRouteCrossings.length === 0 && topology.routeCrossings.length === 0
+      && topology.duplicateViaCoordinates === 0,
+    `Ván 1 mobile PCB geometry or labels are invalid: ${JSON.stringify(topology)}`);
     assert(topology.flagCount === topology.branchCount && topology.viaCount > 0 && topology.viaCoverage
       && topology.duplicateViaCoordinates === 0
-      && topology.viaDetails.every((via) => via.radius >= 3.5 && via.radius <= 4.5 && via.visible),
+      && topology.viaDetails.every((via) => via.radius >= 2.8 && via.radius <= 3.2 && via.visible),
     `Ván 1 mobile PCB is missing its branch flags or visible solder pads: ${JSON.stringify({ flags: topology.flagCount, branches: topology.branchCount, vias: topology.viaCount })}`);
+    assertPcbEndpointGeometry(topology, "Mobile nested variation");
     await capture(page, outputDirectory, "05-book-nested-variation.png");
     return `branch 2 move 13 decoded as ${pcbNotation}; 3-move nested continuation replayed without raw coordinates or PCB collisions`;
   });
@@ -1146,13 +1467,17 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
     assert(pcb.hasStart && pcb.hasFlag, "The PCB start terminal or finish flag is missing.");
     assert(topology.flagCount === topology.branchCount && topology.terminalBranches.join(",") === "0,1,2,3",
       `Desktop Ván 288 must display one independent finish flag for each of its four lines: ${JSON.stringify(topology.terminalBranches)}`);
+    assertInitialPcbCamera(topology.camera, "Desktop Ván 288");
     assert(topology.overlaps.length === 0, `Desktop PCB nodes overlap: ${JSON.stringify(topology.overlaps)}`);
     assert(topology.duplicateViaCoordinates === 0, `Desktop PCB has duplicate solder pads at the same coordinate: ${topology.duplicateViaCoordinates}`);
     assert(topology.clippedLabels.length === 0, `Desktop PCB labels are clipped: ${JSON.stringify(topology.clippedLabels)}`);
     assert(topology.allRouteCrossings.length === 0, `Desktop PCB wires cross node keep-outs: ${JSON.stringify(topology.allRouteCrossings)}`);
     assert(topology.routeCrossings.length === 0, `Desktop PCB has crossing traces: ${JSON.stringify(topology.routeCrossings)}`);
-    assert(topology.viaCount > 0 && topology.viaCoverage && topology.viaDetails.every((via) => via.radius >= 3.5 && via.radius <= 4.5 && via.visible),
+    assert(topology.camera.adaptiveAngleCount > 0 && topology.camera.roundedAdaptivePathCount > 0,
+      `Desktop PCB branch routes do not show rounded adaptive-angle segments: ${JSON.stringify(topology.camera)}`);
+    assert(topology.viaCount > 0 && topology.viaCoverage && topology.viaDetails.every((via) => via.radius >= 2.8 && via.radius <= 3.2 && via.visible),
       `Desktop PCB solder pads are missing, misplaced, or invisible: ${JSON.stringify({ count: topology.viaCount, coverage: topology.viaCoverage })}`);
+    assertPcbEndpointGeometry(topology, "Desktop");
     assert(
       pcb.startBounds && pcb.scrollBounds
         && pcb.startBounds.left >= pcb.scrollBounds.left
@@ -1188,6 +1513,8 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
     const expectedPly = await alternate.getAttribute("data-pcb-ply");
     await alternate.click();
     await page.waitForFunction((ply) => new RegExp(`^${ply}\\s*/`).test(document.querySelector("#moveCounter")?.textContent || ""), expectedPly);
+    await page.waitForFunction(() => document.querySelector("#bookPcbCanvas")?.dataset.cameraReady === "true", null, { timeout: 5000 });
+    assertFocusedPcbCamera((await inspectPcbTopology(page)).camera, "Desktop branch selection");
     const selected = await page.locator("#bookPcbCanvas .book-pcb-choice.is-current").count();
     assert(selected === 1, "Selecting a PCB variation did not synchronize the current move.");
     assert(await page.locator("#bookPcbCanvas .book-pcb-trace.is-active").count() > 0, "Selecting a PCB variation did not highlight its active route.");
@@ -1254,6 +1581,8 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
 
   await runStep(results, "desktop nested-variation replay", async () => {
     await openNestedVariationRegressionGame(page, baseUrl);
+    await page.waitForFunction(() => document.querySelector("#bookPcbCanvas")?.dataset.cameraReady === "true", null, { timeout: 5000 });
+    assertInitialPcbCamera((await inspectPcbTopology(page)).camera, "Desktop Ván 1");
     const branchChoice = page.locator('.book-pcb-choice[data-pcb-branch="2"][data-pcb-global-ply="13"]');
     await branchChoice.waitFor({ state: "visible", timeout: 10000 });
     const pcbNotation = await branchChoice.locator("strong").textContent();
@@ -1278,8 +1607,9 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
       && topology.duplicateViaCoordinates === 0,
       `Ván 1 Desktop PCB geometry or labels are invalid: ${JSON.stringify(topology)}`);
     assert(topology.flagCount === topology.branchCount && topology.viaCount > 0 && topology.viaCoverage
-      && topology.viaDetails.every((via) => via.radius >= 3.5 && via.radius <= 4.5 && via.visible),
+      && topology.viaDetails.every((via) => via.radius >= 2.8 && via.radius <= 3.2 && via.visible),
     `Ván 1 Desktop PCB is missing its branch flags or visible solder pads: ${JSON.stringify({ flags: topology.flagCount, branches: topology.branchCount, vias: topology.viaCount })}`);
+    assertPcbEndpointGeometry(topology, "Desktop nested variation");
     const alignment = await page.evaluate(() => {
       const comment = document.querySelector("#commentPanel")?.getBoundingClientRect();
       const controls = document.querySelector(".view-reader .controls")?.getBoundingClientRect();
@@ -1339,6 +1669,10 @@ async function main() {
     return;
   }
 
+  const runOutputDirectory = await createOutputDirectory(options);
+  for (const target of options.targets) {
+    await mkdir(path.join(runOutputDirectory, target));
+  }
   const browser = await launchBrowser(options.headless);
   const results = [];
   const targetDiagnostics = [];
@@ -1346,8 +1680,7 @@ async function main() {
   try {
     for (const target of options.targets) {
       const mobile = target === "mobile";
-      const outputDirectory = path.join(ROOT, "tmp-playwright", target);
-      await mkdir(outputDirectory, { recursive: true });
+      const outputDirectory = path.join(runOutputDirectory, target);
       const context = await browser.newContext({
         viewport: mobile ? { width: 393, height: 873 } : { width: 1440, height: 900 },
         isMobile: mobile,
@@ -1367,6 +1700,7 @@ async function main() {
     }
   } finally {
     await browser.close();
+    console.log(`\nScreenshots saved to: ${runOutputDirectory}`);
   }
 
   console.log("\nDIAGNOSTICS");

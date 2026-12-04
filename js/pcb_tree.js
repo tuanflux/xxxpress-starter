@@ -5,6 +5,18 @@
   const MOBILE_CARD_HEIGHT = 34;
   const DESKTOP_CARD_HEIGHT = 56;
   const MOBILE_FORK_CHANNEL = 56;
+  const VIA_RADIUS = 3;
+  const VIA_MIN_CLEARANCE = 18;
+  const VIA_MIN_CENTER_SPACING = VIA_RADIUS * 2 + VIA_MIN_CLEARANCE;
+  const DESKTOP_ROW_GAP = 56;
+  const DESKTOP_START_GAP = 46;
+  const DESKTOP_TERMINAL_HEIGHT = 38;
+  const DESKTOP_TERMINAL_STUB = DESKTOP_CARD_HEIGHT * 0.85;
+  const MOBILE_BOTTOM_OCCLUSION = 48;
+  const CAMERA_PADDING = 24;
+  const INITIAL_CAMERA_PADDING = 16;
+  const DESKTOP_MIN_ROUTE_ANGLE = 30;
+  const DESKTOP_MAX_ROUTE_ANGLE = 55;
 
   function create({ canvas, scroll, zoomOut, zoomIn, zoomLevel, onStart, onJump }) {
     let zoom = 1;
@@ -16,6 +28,8 @@
     let panY = 0;
     let suppressedDragClick = null;
     let lastTap = null;
+    let contentBounds = null;
+    let focusGeneration = 0;
 
     function syncZoomControls() {
       if (zoomLevel) zoomLevel.textContent = `${Math.round(zoom * 100)}%`;
@@ -23,11 +37,123 @@
       if (zoomIn) zoomIn.disabled = zoom >= MAX_ZOOM;
     }
 
+    function measureContentBounds() {
+      const content = canvas?.querySelector(".book-pcb-content");
+      if (!content) return null;
+      const contentRect = content.getBoundingClientRect();
+      const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+      const include = (left, top, right, bottom) => {
+        bounds.minX = Math.min(bounds.minX, left);
+        bounds.minY = Math.min(bounds.minY, top);
+        bounds.maxX = Math.max(bounds.maxX, right);
+        bounds.maxY = Math.max(bounds.maxY, bottom);
+      };
+      content.querySelectorAll(".book-pcb-start, .book-pcb-choice, .book-pcb-leaf").forEach((element) => {
+        const rect = element.getBoundingClientRect();
+        include(
+          (rect.left - contentRect.left) / zoom,
+          (rect.top - contentRect.top) / zoom,
+          (rect.right - contentRect.left) / zoom,
+          (rect.bottom - contentRect.top) / zoom,
+        );
+      });
+      const wires = content.querySelector(".book-pcb-wires");
+      if (wires) {
+        const rect = wires.getBBox();
+        include(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height);
+      }
+      if (!Number.isFinite(bounds.minX)) return null;
+      return {
+        minX: bounds.minX - 4,
+        minY: bounds.minY - 4,
+        maxX: bounds.maxX + 4,
+        maxY: bounds.maxY + 4,
+      };
+    }
+
+    function clampPan(value, axis, padding = CAMERA_PADDING, allowUnderflow = false) {
+      const verticalInset = !model?.desktop && axis === "y" ? MOBILE_BOTTOM_OCCLUSION : 0;
+      const viewportSize = (axis === "x" ? scroll.clientWidth : scroll.clientHeight) - verticalInset;
+      const min = contentBounds?.[axis === "x" ? "minX" : "minY"] ?? 0;
+      const max = contentBounds?.[axis === "x" ? "maxX" : "maxY"]
+        ?? (axis === "x" ? Number(canvas.dataset.baseWidth || 0) : Number(canvas.dataset.baseHeight || 0));
+      const scaledSpan = (max - min) * zoom;
+      if (scaledSpan <= viewportSize && !allowUnderflow) {
+        return viewportSize / 2 - (min + max) / 2 * zoom;
+      }
+      const low = viewportSize - max * zoom - padding;
+      const high = -min * zoom + padding;
+      return Math.max(low, Math.min(high, value));
+    }
+
     function center() {
-      if (!scroll || !canvas?.dataset.focusX) return;
-      panX = clampPan(scroll.clientWidth / 2 - Number(canvas.dataset.focusX) * zoom, canvasWidth(), scroll.clientWidth);
-      panY = clampPan(scroll.clientHeight / 2 - Number(canvas.dataset.focusY) * zoom, canvasHeight(), scroll.clientHeight);
+      if (!scroll || !canvas?.dataset.focusX || !contentBounds) return;
+      const content = canvas.querySelector(".book-pcb-content");
+      if (!content) return;
+      const vertical = canvas.dataset.orientation === "vertical";
+      const currentPly = Number(canvas.dataset.currentGlobalPly || 0);
+      const focusMain = Number(vertical ? canvas.dataset.focusY : canvas.dataset.focusX);
+      const focusCross = Number(vertical ? canvas.dataset.focusX : canvas.dataset.focusY);
+      const mainAxis = vertical ? "y" : "x";
+      const crossAxis = vertical ? "x" : "y";
+      const mainStart = content.querySelector("[data-pcb-start]");
+      const startRect = mainStart?.getBoundingClientRect();
+      const contentRect = content.getBoundingClientRect();
+      const startLeading = startRect
+        ? (vertical ? startRect.top - contentRect.top : startRect.left - contentRect.left) / zoom
+        : focusMain;
+      const mainMin = contentBounds[vertical ? "minY" : "minX"];
+      const mainMax = contentBounds[vertical ? "maxY" : "maxX"];
+      const mainViewport = vertical ? scroll.clientHeight : scroll.clientWidth;
+      const mainSpan = (mainMax - mainMin) * zoom;
+      let mainPan;
+      if (currentPly === 0 && mainSpan > mainViewport) {
+        mainPan = INITIAL_CAMERA_PADDING - startLeading * zoom;
+      } else {
+        const targetFraction = currentPly === 0 ? 0.5 : 0.4;
+        const target = targetFraction * mainViewport;
+        mainPan = target - focusMain * zoom;
+      }
+      const crossViewport = crossAxis === "y" && !model.desktop
+        ? scroll.clientHeight - MOBILE_BOTTOM_OCCLUSION
+        : crossAxis === "x" ? scroll.clientWidth : scroll.clientHeight;
+      const crossCenter = currentPly === 0 && !model.desktop
+        ? (contentBounds[crossAxis === "x" ? "minX" : "minY"] + contentBounds[crossAxis === "x" ? "maxX" : "maxY"]) / 2
+        : focusCross;
+      const crossPan = crossViewport / 2 - crossCenter * zoom;
+      if (mainAxis === "x") {
+        panX = clampPan(mainPan, "x", currentPly === 0 ? INITIAL_CAMERA_PADDING : CAMERA_PADDING);
+        panY = clampPan(crossPan, "y");
+      } else {
+        panY = clampPan(mainPan, "y", currentPly === 0 ? INITIAL_CAMERA_PADDING : CAMERA_PADDING);
+        panX = clampPan(crossPan, "x");
+      }
       syncCamera();
+    }
+
+    function cancelAutoFocus() {
+      focusGeneration += 1;
+      scroll?.classList.add("is-manipulating");
+      if (canvas) canvas.dataset.cameraReady = "true";
+    }
+
+    function scheduleCenter() {
+      const generation = ++focusGeneration;
+      if (canvas) canvas.dataset.cameraReady = "false";
+      requestAnimationFrame(() => {
+        if (generation !== focusGeneration) return;
+        scroll?.classList.remove("is-manipulating");
+        center();
+        window.setTimeout(() => {
+          if (generation === focusGeneration && canvas) canvas.dataset.cameraReady = "true";
+        }, 220);
+      });
+    }
+
+    if (scroll && typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => {
+        if (model && contentBounds && scroll.clientWidth && scroll.clientHeight) scheduleCenter();
+      }).observe(scroll);
     }
 
     function canvasWidth() {
@@ -36,12 +162,6 @@
 
     function canvasHeight() {
       return Number(canvas?.dataset.baseHeight || 0) * zoom;
-    }
-
-    function clampPan(value, contentSize, viewportSize) {
-      return contentSize >= viewportSize
-        ? Math.max(viewportSize - contentSize, Math.min(0, value))
-        : Math.max(0, Math.min(viewportSize - contentSize, value));
     }
 
     function syncCamera() {
@@ -61,8 +181,8 @@
       const contentX = (anchorX - panX) / zoom;
       const contentY = (anchorY - panY) / zoom;
       zoom = Math.round(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value)) * 100) / 100;
-      panX = clampPan(anchorX - contentX * zoom, canvasWidth(), scroll.clientWidth);
-      panY = clampPan(anchorY - contentY * zoom, canvasHeight(), scroll.clientHeight);
+      panX = clampPan(anchorX - contentX * zoom, "x", CAMERA_PADDING, true);
+      panY = clampPan(anchorY - contentY * zoom, "y", CAMERA_PADDING, true);
       syncCamera();
     }
 
@@ -70,11 +190,8 @@
       setZoomTo(zoom + delta);
     }
 
-    function mainAxisPositions(nodes, terminalPlies, start, extent, gapForDelta) {
-      const plies = [...new Set([
-        ...nodes.map((node) => node.globalPly),
-        ...terminalPlies,
-      ])].sort((a, b) => a - b);
+    function mainAxisPositions(nodes, start, extent, gapForDelta) {
+      const plies = [...new Set(nodes.map((node) => node.globalPly))].sort((a, b) => a - b);
       const positions = new Map();
       let position = start;
       plies.forEach((ply, index) => {
@@ -84,7 +201,7 @@
           const previousExtent = previousNodes.length
             ? Math.max(...previousNodes.map(extent))
             : extent(null);
-          position += previousExtent + gapForDelta(ply - previousPly);
+          position += previousExtent + gapForDelta(ply - previousPly, ply);
         }
         positions.set(ply, position);
       });
@@ -97,7 +214,7 @@
       return element.innerHTML;
     }
 
-    function roundedPath(points) {
+    function roundedPath(points, maxRadius = 3) {
       if (points.length < 2) return "";
       let path = `M ${points[0].x} ${points[0].y}`;
       for (let index = 1; index < points.length - 1; index += 1) {
@@ -106,7 +223,7 @@
         const next = points[index + 1];
         const beforeLength = Math.hypot(corner.x - previous.x, corner.y - previous.y);
         const afterLength = Math.hypot(next.x - corner.x, next.y - corner.y);
-        const radius = Math.min(3, beforeLength * 0.25, afterLength * 0.25);
+        const radius = Math.min(maxRadius, beforeLength * 0.25, afterLength * 0.25);
         if (!radius) {
           path += ` L ${corner.x} ${corner.y}`;
           continue;
@@ -158,6 +275,42 @@
       ]);
     }
 
+    function dogLegChannelPath(x1, y1, x2, y2, channelIndex = 0, channelCount = 1) {
+      const crossDelta = x2 - x1;
+      const mainDelta = y2 - y1;
+      if (mainDelta <= 1 || Math.abs(crossDelta) < 1) {
+        return `M ${x1} ${y1} L ${x2} ${y2}`;
+      }
+
+      const lead = Math.min(10, mainDelta * 0.2);
+      const maxChannelOffset = Math.min(6, Math.max(0, mainDelta - lead * 2 - 32));
+      const channelOffset = channelCount > 1
+        ? maxChannelOffset * channelIndex / (channelCount - 1)
+        : 0;
+      const trackY = y1 + lead + 16 + channelOffset;
+      const diagonalIn = trackY - (y1 + lead);
+      const diagonalOut = y2 - lead - trackY;
+      const maxRise = Math.max(diagonalIn, diagonalOut);
+      const maxAngleByLength = Math.acos(Math.min(1, maxRise / 24)) * 180 / Math.PI;
+      const maxAngleBySpacing = Math.atan2(Math.abs(crossDelta), Math.max(1, diagonalIn + diagonalOut)) * 180 / Math.PI;
+      const targetAngle = DESKTOP_MIN_ROUTE_ANGLE
+        + (DESKTOP_MAX_ROUTE_ANGLE - DESKTOP_MIN_ROUTE_ANGLE)
+          * Math.min(1, Math.abs(crossDelta) / Math.max(1, mainDelta * 3));
+      const angle = Math.min(targetAngle, maxAngleByLength, maxAngleBySpacing);
+      const diagonalXIn = diagonalIn * Math.tan(angle * Math.PI / 180);
+      const diagonalXOut = diagonalOut * Math.tan(angle * Math.PI / 180);
+      const direction = Math.sign(crossDelta);
+      const points = [
+        { x: x1, y: y1 },
+        { x: x1, y: y1 + lead },
+        { x: x1 + direction * diagonalXIn, y: trackY },
+        { x: x2 - direction * diagonalXOut, y: trackY },
+        { x: x2, y: y2 - lead },
+        { x: x2, y: y2 },
+      ];
+      return roundedPath(points, 7);
+    }
+
     function createViaRegistry() {
       const points = new Map();
       return {
@@ -183,7 +336,7 @@
             const attributes = [...point.attributes]
               .map(([name, value]) => `${name}="${value}"`)
               .join(" ");
-            return `<circle class="book-pcb-via${point.reached ? " is-active" : ""}" cx="${point.x}" cy="${point.y}" r="4" data-pcb-via="${point.roles[0]}" data-pcb-via-roles="${roles}" ${attributes}/>`;
+            return `<circle class="book-pcb-via${point.reached ? " is-active" : ""}" cx="${point.x}" cy="${point.y}" r="${VIA_RADIUS}" data-pcb-via="${point.roles[0]}" data-pcb-via-roles="${roles}" ${attributes}/>`;
           }).join("");
         },
       };
@@ -202,15 +355,13 @@
         const top = vertical ? node.y : choice.top;
         choice.left = left;
         choice.top = top;
-        const terminalAxis = model.mainAxisPositions.get(terminalPly) ?? (choice.globalPly + choice.width + 24);
         choice.terminalLeft = vertical
           ? left
-          : terminalPly <= choice.globalPly ? left + choice.width + 20 : terminalAxis + 8;
+          : left + choice.width + choice.width * 0.85;
         choice.terminalTop = vertical
-          ? (choice.child ? choice.child.y - DESKTOP_CARD_HEIGHT / 2 - 8 : Math.max(
-            node.y + DESKTOP_CARD_HEIGHT / 2 + 20,
-            terminalAxis + DESKTOP_CARD_HEIGHT / 2 + 12,
-          ))
+          ? (choice.child
+              ? choice.child.forkY
+            : node.y + DESKTOP_CARD_HEIGHT / 2 + DESKTOP_TERMINAL_HEIGHT / 2 + DESKTOP_TERMINAL_STUB)
           : choice.top;
         const terminalHtml = !choice.child
           ? `<button type="button" class="book-pcb-terminal book-pcb-leaf${terminal ? ` is-${terminal.kind}` : ""}${terminalReached ? " is-reached" : ""}" data-pcb-leaf-branch="${choice.continuation}" data-pcb-leaf-ply="${model.branches[choice.continuation]?.length || 0}" data-pcb-terminal="${terminal?.kind || "neutral"}" data-pcb-end-ply="${terminalPly}" style="left:${choice.terminalLeft}px;top:${choice.terminalTop}px" aria-label="Đi đến nước cuối nhánh ${terminalPly}"><i class="book-pcb-led" aria-hidden="true"></i><span class="book-pcb-flag" aria-hidden="true">⚑</span></button>`
@@ -222,26 +373,19 @@
     }
 
     function renderMobile(nodes, root, active, currentGlobalPly) {
-      const laneGap = MOBILE_CARD_HEIGHT + 8;
+      const laneGap = MOBILE_CARD_HEIGHT + 26;
       const minZoomWidth = (scroll?.clientWidth || 0) / MIN_ZOOM;
-      const minZoomHeight = (scroll?.clientHeight || 0) / MIN_ZOOM;
       const horizontalMargin = Math.max(24, (minZoomWidth - 62) / 2);
-      const verticalMargin = minZoomHeight / 2;
+      const verticalMargin = 24;
       const laneValues = [...model.lanes.values()];
       const minLane = Math.min(0, ...laneValues);
       const maxLane = Math.max(0, ...laneValues);
       const laneY = (id) => verticalMargin + ((model.lanes.get(id) ?? 0) - minLane) * laneGap;
-      const terminalPlies = nodes.flatMap((node) => node.choices
-        .filter((choice) => !choice.child)
-        .map((choice) => model.branchOriginPly(choice.continuation)
-          + (model.branches[choice.continuation] || []).length));
-      if (!root) terminalPlies.push(model.mainlineLength);
       const xByPly = mainAxisPositions(
         nodes,
-        terminalPlies,
         horizontalMargin,
         (node) => node ? node.width : 62,
-        (delta) => delta <= 4 ? 64 : delta <= 10 ? 72 : 80,
+        (delta) => delta <= 4 ? 86 : delta <= 10 ? 94 : 102,
       );
       model.mainAxisPositions = xByPly;
       nodes.forEach((node) => {
@@ -256,13 +400,23 @@
       const terminalRight = nodes.flatMap((node) => node.choices)
         .filter((choice) => !choice.child)
         .reduce((right, choice) => Math.max(right, choice.terminalLeft + 38), 0);
-      const mainlineTerminalRight = !root ? (xByPly.get(model.mainlineLength) || horizontalMargin) + 38 : 0;
+      const startX = root
+        ? Math.max(8, root.left - MOBILE_FORK_CHANNEL - VIA_MIN_CENTER_SPACING - root.width - 28)
+        : Math.max(8, horizontalMargin - 36);
+      const startOutputX = startX + 28;
+      const rootEndX = root ? root.left - MOBILE_FORK_CHANNEL : startOutputX + 62;
+      const mainlineTerminalRight = !root ? rootEndX + 38 : 0;
       const width = Math.max(minZoomWidth, terminalRight, mainlineTerminalRight, ...nodes.map((node) => node.left + node.width + minZoomWidth / 2));
-      const height = Math.max(150, minZoomHeight + (maxLane - minLane) * laneGap + MOBILE_CARD_HEIGHT + 24);
+      const height = Math.max(150, (maxLane - minLane) * laneGap + MOBILE_CARD_HEIGHT + verticalMargin * 2);
       const currentLane = laneY(model.branchId);
       const currentNode = nodes.filter((node) => node.branch === model.branchId && node.globalPly <= currentGlobalPly)
         .sort((a, b) => b.globalPly - a.globalPly)[0];
-      const focusX = currentNode ? currentNode.left + currentNode.width / 2 : horizontalMargin + 31;
+      const currentChoice = nodes.flatMap((node) => node.choices)
+        .filter((choice) => choice.branch === model.branchId && choice.globalPly <= currentGlobalPly)
+        .sort((a, b) => b.globalPly - a.globalPly)[0];
+      const focusX = currentChoice
+        ? currentChoice.left + currentChoice.width / 2
+        : currentNode ? currentNode.left + currentNode.width / 2 : horizontalMargin + 31;
       const traces = [];
       const vias = createViaRegistry();
       nodes.forEach((node) => {
@@ -291,13 +445,11 @@
         });
       });
       const rootY = laneY(root?.branch ?? 0);
-      const startX = Math.max(8, horizontalMargin - 36);
-      const rootEndX = root ? root.left - MOBILE_FORK_CHANNEL : (xByPly.get(model.mainlineLength) || horizontalMargin) + 8;
       const rootPly = root?.globalPly ?? model.mainlineLength;
       const rootProgress = Math.max(0, Math.min(1, currentGlobalPly / Math.max(1, rootPly)));
-      traces.unshift(`<g class="book-pcb-trace" data-pcb-trace="root"><path d="M ${startX + 28} ${rootY} L ${rootEndX} ${rootY}"/></g>`);
-      vias.add(startX + 28, rootY, currentGlobalPly > 0, 'data-pcb-via="start-output"');
-      if (rootProgress > 0) traces.unshift(`<g class="book-pcb-trace is-active" data-pcb-trace="root-progress"><path d="M ${startX + 28} ${rootY} L ${startX + 28 + (rootEndX - startX - 28) * rootProgress} ${rootY}"/></g>`);
+      traces.unshift(`<g class="book-pcb-trace" data-pcb-trace="root"><path d="M ${startOutputX} ${rootY} L ${rootEndX} ${rootY}"/></g>`);
+      vias.add(startOutputX, rootY, currentGlobalPly > 0, 'data-pcb-via="start-output"');
+      if (rootProgress > 0) traces.unshift(`<g class="book-pcb-trace is-active" data-pcb-trace="root-progress"><path d="M ${startOutputX} ${rootY} L ${startOutputX + (rootEndX - startOutputX) * rootProgress} ${rootY}"/></g>`);
       if (!root) {
         const terminal = model.terminalOutcome(0);
         const endY = rootY;
@@ -323,26 +475,17 @@
       const laneSpan = (maxLane - minLane) * widthOfLane;
       const laneOffset = Math.max(24, (viewportWidth - (laneSpan + cardWidth)) / 2);
       const laneX = (id) => laneOffset + cardWidth / 2 + (laneValue(id) - minLane) * widthOfLane;
-      const terminalPlies = nodes.flatMap((node) => node.choices
-        .filter((choice) => !choice.child)
-        .map((choice) => model.branchOriginPly(choice.continuation)
-          + (model.branches[choice.continuation] || []).length));
-      if (!root) terminalPlies.push(model.mainlineLength);
       const yByPly = mainAxisPositions(
         nodes,
-        terminalPlies,
-        62,
+        root ? 20 + 18 + DESKTOP_START_GAP + DESKTOP_CARD_HEIGHT / 2 : 62,
         () => cardHeight,
-        (delta) => delta <= 4 ? 28 : delta <= 10 ? 36 : 46,
+        () => DESKTOP_ROW_GAP,
       );
       const rawLastY = Math.max(62, ...yByPly.values());
-      const mainAxisOffset = Math.max(0, (viewportHeight - (rawLastY + cardHeight / 2 + 52)) / 2);
-      if (mainAxisOffset) {
-        yByPly.forEach((position, ply) => yByPly.set(ply, position + mainAxisOffset));
-      }
       model.mainAxisPositions = yByPly;
       nodes.forEach((node) => {
         node.y = yByPly.get(node.globalPly);
+        node.forkY = node.y - cardHeight / 2 - (node === root ? DESKTOP_START_GAP : DESKTOP_ROW_GAP);
       });
       const mainlineLength = Math.max(1, model.mainlineLength);
       const lastY = Math.max(62, ...yByPly.values());
@@ -350,18 +493,13 @@
       model.terminalY = terminalY;
       const branchTerminalsBottom = nodes.reduce((bottom, node) => node.choices
         .filter((choice) => !choice.child)
-        .reduce((furthest, choice) => {
-          const endPly = model.branchOriginPly(choice.continuation)
-            + (model.branches[choice.continuation] || []).length;
-          const terminalTop = Math.max(
-            node.y + cardHeight / 2 + 20,
-            (yByPly.get(endPly) || node.y) + cardHeight / 2 + 12,
-          );
-          return Math.max(furthest, terminalTop + 20);
+        .reduce((furthest) => {
+          const terminalBottom = node.y + cardHeight / 2 + DESKTOP_TERMINAL_STUB + DESKTOP_TERMINAL_HEIGHT;
+          return Math.max(furthest, terminalBottom);
         }, bottom), 0);
-      const mainlineTerminalBottom = !root
-        ? Math.max(62, yByPly.get(model.mainlineLength) || 0) + cardHeight / 2 + 32
-        : 0;
+      const startY = 20;
+      const emptyTerminalCenter = startY + 18 + DESKTOP_CARD_HEIGHT + DESKTOP_TERMINAL_HEIGHT / 2;
+      const mainlineTerminalBottom = !root ? emptyTerminalCenter + DESKTOP_TERMINAL_HEIGHT / 2 : 0;
       const height = Math.max(viewportHeight, root ? 0 : terminalY + 40, branchTerminalsBottom, mainlineTerminalBottom);
       const width = Math.max(viewportWidth, laneOffset + laneSpan + cardWidth + 24);
       const choices = renderChoices(nodes, active, currentGlobalPly, laneX, true);
@@ -370,31 +508,40 @@
       if (root) {
         const rootX = laneX(root.branch);
         const rootY = root.y - cardHeight / 2;
-        const startY = 20 + mainAxisOffset;
+        const rootOutputY = root.choices.length > 1 ? root.forkY : rootY;
         const progress = Math.max(0, Math.min(1, currentGlobalPly / Math.max(1, root.globalPly)));
-        const path = octilinearPath(rootX, startY + 14, rootX, rootY, true);
+        const path = octilinearPath(rootX, startY + 18, rootX, rootOutputY, true);
         traces.push(`<g class="book-pcb-trace" data-pcb-trace="root"><path d="${path}"/></g>`);
-        if (progress > 0) traces.push(`<g class="book-pcb-trace is-active" data-pcb-trace="root-progress"><path d="${octilinearPath(rootX, startY + 14, rootX, startY + 14 + (rootY - startY - 14) * progress, true)}"/></g>`);
-        vias.add(rootX, startY + 14, currentGlobalPly > 0, 'data-pcb-via="start-output"');
-        vias.add(rootX, rootY, currentGlobalPly >= root.globalPly, `data-pcb-via="choice-input" data-pcb-branch="${root.branch}" data-pcb-global-ply="${root.globalPly}"`);
+        if (progress > 0) traces.push(`<g class="book-pcb-trace is-active" data-pcb-trace="root-progress"><path d="${octilinearPath(rootX, startY + 18, rootX, startY + 18 + (rootOutputY - startY - 18) * progress, true)}"/></g>`);
+        vias.add(rootX, startY + 18, currentGlobalPly > 0, 'data-pcb-via="start-output"');
+        if (root.choices.length <= 1) {
+          vias.add(rootX, rootY, currentGlobalPly >= root.globalPly, `data-pcb-via="choice-input" data-pcb-branch="${root.branch}" data-pcb-global-ply="${root.globalPly}"`);
+        }
       }
       nodes.forEach((node) => {
         const parentX = laneX(node.branch);
-        const forkY = node.y - cardHeight / 2 - 14;
+        const forkY = node.forkY;
         const choicesX = node.choices.map((choice) => laneX(choice.branch));
         if (choicesX.length > 1) {
           vias.add(parentX, forkY, currentGlobalPly >= node.globalPly, 'data-pcb-via="junction"');
-          node.choices.forEach((choice) => {
+          const routes = node.choices.map((choice) => {
             const choiceX = laneX(choice.branch);
             const selected = active.get(node.key) === choice.branch && currentGlobalPly >= choice.globalPly;
             const branchData = `data-pcb-trace="junction" data-pcb-branch="${choice.branch}" data-pcb-ply="${choice.globalPly}"`;
-            const stem = `M ${parentX} ${forkY} H ${choiceX} V ${node.y - cardHeight / 2}`;
-            traces.push(`<g class="book-pcb-trace" ${branchData}><path d="${stem}"/></g>`);
-            vias.add(laneX(choice.branch), forkY, selected, `data-pcb-via="fork-output" data-pcb-branch="${choice.branch}"`);
+            const sameSide = node.choices
+              .filter((other) => Math.sign(laneX(other.branch) - parentX) === Math.sign(choiceX - parentX))
+              .sort((first, second) => Math.abs(laneX(second.branch) - parentX) - Math.abs(laneX(first.branch) - parentX));
+            const routeIndex = sameSide.indexOf(choice);
+            const routeCount = sameSide.length;
+            const path = dogLegChannelPath(parentX, forkY, choiceX, node.y - cardHeight / 2, routeIndex, routeCount);
+            return { choice, selected, branchData, path, choiceX };
+          });
+          routes.forEach(({ choice, selected, branchData, path, choiceX }) => {
+            traces.push(`<g class="book-pcb-trace" ${branchData}><path d="${path}"/></g>`);
             vias.add(laneX(choice.branch), node.y - cardHeight / 2, selected,
               `data-pcb-via="choice-input" data-pcb-branch="${choice.branch}" data-pcb-global-ply="${choice.globalPly}"`);
             if (selected) {
-              traces.push(`<g class="book-pcb-trace is-active" ${branchData}><path d="${stem}"/></g>`);
+              traces.push(`<g class="book-pcb-trace is-active" ${branchData}><path d="${path}"/></g>`);
             }
           });
         }
@@ -407,8 +554,8 @@
           const targetPly = choice.child?.globalPly ?? model.branchOriginPly(choice.continuation)
             + (model.branches[choice.continuation] || []).length;
           const targetY = choice.child
-            ? choice.child.y - cardHeight / 2
-            : choice.terminalTop - 14;
+            ? choice.child.choices.length > 1 ? choice.child.forkY : choice.child.y - cardHeight / 2
+            : choice.terminalTop - DESKTOP_TERMINAL_HEIGHT / 2;
           const targetX = choice.child ? laneX(choice.child.branch) : choiceX;
           const path = octilinearPath(choiceX, startY, targetX, targetY, true);
           const data = `data-pcb-trace="route" data-pcb-ply="${choice.globalPly}" data-pcb-to-ply="${targetPly}" data-pcb-branch="${choice.branch}"`;
@@ -416,7 +563,7 @@
           vias.add(choiceX, startY, reached,
             `data-pcb-via="choice-output" data-pcb-branch="${choice.branch}" data-pcb-global-ply="${choice.globalPly}"`);
           if (!choice.child) {
-            vias.add(choice.terminalLeft, choice.terminalTop - 14, reached,
+            vias.add(choice.terminalLeft, choice.terminalTop - DESKTOP_TERMINAL_HEIGHT / 2, reached,
               `data-pcb-via="terminal" data-pcb-branch="${choice.continuation}"`);
           }
           const progress = reached ? Math.max(0, Math.min(1, (currentGlobalPly - choice.globalPly) / Math.max(1, targetPly - choice.globalPly))) : 0;
@@ -426,22 +573,18 @@
           }
         });
       });
-      const startX = laneX(0) - 14;
-      const startY = 20 + mainAxisOffset;
+      const startX = laneX(0);
       let leafMarkup = "";
       if (!root) {
         const ratio = Math.max(0, Math.min(1, currentGlobalPly / mainlineLength));
-        const leafY = Math.max(
-          startY + 48,
-          (yByPly.get(model.mainlineLength) || terminalY) + cardHeight / 2 + 12,
-        );
+        const leafY = emptyTerminalCenter;
         const terminal = model.terminalOutcome(0);
         const leafClass = `book-pcb-terminal book-pcb-leaf${terminal ? ` is-${terminal.kind}` : ""}${terminal?.kind === "neutral" && ratio >= 1 ? " is-reached" : ""}`;
-        leafMarkup = `<button type="button" class="${leafClass}" data-pcb-leaf-branch="0" data-pcb-leaf-ply="${model.mainlineLength}" data-pcb-end-ply="${model.mainlineLength}" style="left:${laneX(0) - 15}px;top:${leafY}px" aria-label="Đi đến nước cuối nhánh ${model.mainlineLength}"><i class="book-pcb-led" aria-hidden="true"></i><span class="book-pcb-flag" aria-hidden="true">⚑</span></button>`;
-        traces.push(`<g class="book-pcb-trace" data-pcb-trace="root"><path d="${octilinearPath(laneX(0), startY + 14, laneX(0), leafY - 14, true)}"/></g>`);
-        if (ratio > 0) traces.push(`<g class="book-pcb-trace is-active" data-pcb-trace="root-progress"><path d="${octilinearPath(laneX(0), startY + 14, laneX(0), startY + 14 + (leafY - startY - 28) * ratio, true)}"/></g>`);
-        vias.add(laneX(0), startY + 14, currentGlobalPly > 0, 'data-pcb-via="start-output"');
-        vias.add(laneX(0), leafY - 14, ratio >= 1, 'data-pcb-via="terminal" data-pcb-branch="0"');
+        leafMarkup = `<button type="button" class="${leafClass}" data-pcb-leaf-branch="0" data-pcb-leaf-ply="${model.mainlineLength}" data-pcb-end-ply="${model.mainlineLength}" style="left:${laneX(0)}px;top:${leafY}px" aria-label="Đi đến nước cuối nhánh ${model.mainlineLength}"><i class="book-pcb-led" aria-hidden="true"></i><span class="book-pcb-flag" aria-hidden="true">⚑</span></button>`;
+        traces.push(`<g class="book-pcb-trace" data-pcb-trace="root"><path d="${octilinearPath(laneX(0), startY + 18, laneX(0), leafY - DESKTOP_TERMINAL_HEIGHT / 2, true)}"/></g>`);
+        if (ratio > 0) traces.push(`<g class="book-pcb-trace is-active" data-pcb-trace="root-progress"><path d="${octilinearPath(laneX(0), startY + 18, laneX(0), startY + 18 + (leafY - startY - 18 - DESKTOP_TERMINAL_HEIGHT / 2) * ratio, true)}"/></g>`);
+        vias.add(laneX(0), startY + 18, currentGlobalPly > 0, 'data-pcb-via="start-output"');
+        vias.add(laneX(0), leafY - DESKTOP_TERMINAL_HEIGHT / 2, ratio >= 1, 'data-pcb-via="terminal" data-pcb-branch="0"');
         choices = "";
       }
       const start = `<button type="button" class="book-pcb-terminal book-pcb-start" data-pcb-start style="left:${startX}px;top:${startY}px" aria-label="Về nước đầu">▶</button>`;
@@ -450,17 +593,19 @@
       if (!root) {
         focusY += (leafY - focusY) * (currentGlobalPly / mainlineLength);
       } else {
-        const previous = nodes.filter((node) => node.branch === model.branchId && node.globalPly <= currentGlobalPly)
+        const branchChoices = nodes.flatMap((node) => node.choices)
+          .filter((choice) => choice.branch === model.branchId);
+        const previous = branchChoices.filter((choice) => choice.globalPly <= currentGlobalPly)
           .sort((a, b) => b.globalPly - a.globalPly)[0];
-        const next = nodes.filter((node) => node.branch === model.branchId && node.globalPly > currentGlobalPly)
+        const next = branchChoices.filter((choice) => choice.globalPly > currentGlobalPly)
           .sort((a, b) => a.globalPly - b.globalPly)[0];
         if (previous && next) {
           const ratio = (currentGlobalPly - previous.globalPly) / Math.max(1, next.globalPly - previous.globalPly);
-          focusY = previous.y + (next.y - previous.y) * ratio;
-        } else if (previous) focusY = previous.y;
+          focusY = previous.top + (next.top - previous.top) * ratio;
+        } else if (previous) focusY = previous.top;
         else if (next) {
           const progress = Math.max(0, Math.min(1, currentGlobalPly / Math.max(1, next.globalPly)));
-          focusY = startY + 28 + (next.y - startY - 28) * progress;
+          focusY = startY + 28 + (next.top - startY - 28) * progress;
         }
       }
       return {
@@ -498,22 +643,30 @@
       canvas.dataset.baseHeight = String(layout.height);
       canvas.dataset.focusX = String(layout.focusX);
       canvas.dataset.focusY = String(layout.focusY);
+      canvas.dataset.focusMain = String(model.desktop ? layout.focusY : layout.focusX);
+      canvas.dataset.focusCross = String(model.desktop ? layout.focusX : layout.focusY);
       canvas.dataset.currentGlobalPly = String(model.currentGlobalPly);
+      canvas.dataset.cameraReady = "false";
       canvas.innerHTML = `<div class="book-pcb-content${model.desktop ? " is-desktop" : " is-mobile"}" style="width:${layout.width}px;height:${layout.height}px">${layout.html}</div>`;
       syncCamera();
-      requestAnimationFrame(center);
+      contentBounds = measureContentBounds();
+      if (contentBounds) {
+        Object.entries(contentBounds).forEach(([key, value]) => { canvas.dataset[`content${key[0].toUpperCase()}${key.slice(1)}`] = String(value); });
+      }
+      scheduleCenter();
     }
 
     zoomOut?.addEventListener("click", () => setZoom(-ZOOM_STEP));
     zoomIn?.addEventListener("click", () => setZoom(ZOOM_STEP));
     zoomLevel?.addEventListener("click", () => {
       setZoomTo(1);
-      requestAnimationFrame(center);
+      scheduleCenter();
     });
     scroll?.addEventListener("wheel", (event) => {
       if (!event.deltaY) return;
       event.preventDefault();
       if (!model?.desktop) return;
+      cancelAutoFocus();
       const bounds = scroll.getBoundingClientRect();
       setZoomTo(zoom + (event.deltaY > 0 ? -ZOOM_STEP : ZOOM_STEP), {
         x: event.clientX - bounds.left,
@@ -522,9 +675,11 @@
     }, { passive: false });
     scroll?.addEventListener("pointerdown", (event) => {
       if (event.pointerType !== "touch" && event.button !== 0) return;
+      scroll.classList.add("is-manipulating");
       if (event.pointerType === "touch") {
         pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
         if (pointers.size >= 2) {
+          cancelAutoFocus();
           const [first, second] = [...pointers.values()];
           pinch = {
             distance: Math.hypot(first.x - second.x, first.y - second.y),
@@ -544,6 +699,7 @@
             panX,
             panY,
             moved: false,
+            focusCancelled: false,
             targetWasButton: Boolean(event.target.closest("button")),
           };
         }
@@ -555,6 +711,7 @@
           panX,
           panY,
           moved: false,
+          focusCancelled: false,
           targetWasButton: Boolean(event.target.closest("button")),
         };
       }
@@ -565,7 +722,7 @@
     scroll?.addEventListener("pointermove", (event) => {
       if (event.pointerType === "touch" && pointers.has(event.pointerId)) {
         pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-        if (pinch && pointers.size >= 2) {
+      if (pinch && pointers.size >= 2) {
           const [first, second] = [...pointers.values()];
           const distance = Math.hypot(first.x - second.x, first.y - second.y);
           if (pinch.distance > 0) {
@@ -575,8 +732,8 @@
             const centerY = (first.y + second.y) / 2 - bounds.top;
             const initialX = (pinch.centerX - bounds.left - pinch.panX) / pinch.zoom;
             const initialY = (pinch.centerY - bounds.top - pinch.panY) / pinch.zoom;
-            panX = clampPan(centerX - initialX * zoom, canvasWidth(), scroll.clientWidth);
-            panY = clampPan(centerY - initialY * zoom, canvasHeight(), scroll.clientHeight);
+            panX = clampPan(centerX - initialX * zoom, "x", CAMERA_PADDING, true);
+            panY = clampPan(centerY - initialY * zoom, "y", CAMERA_PADDING, true);
             syncCamera();
           }
           return;
@@ -586,10 +743,14 @@
       const deltaX = event.clientX - drag.x;
       const deltaY = event.clientY - drag.y;
       if (!drag.moved && Math.hypot(deltaX, deltaY) <= 4) return;
+      if (!drag.focusCancelled) {
+        cancelAutoFocus();
+        drag.focusCancelled = true;
+      }
       drag.moved = true;
       scroll.classList.add("is-dragging");
-      panX = clampPan(drag.panX + deltaX, canvasWidth(), scroll.clientWidth);
-      panY = clampPan(drag.panY + deltaY, canvasHeight(), scroll.clientHeight);
+      panX = clampPan(drag.panX + deltaX, "x", CAMERA_PADDING, true);
+      panY = clampPan(drag.panY + deltaY, "y", CAMERA_PADDING, true);
       syncCamera();
       event.preventDefault();
     });
@@ -603,7 +764,7 @@
           if (lastTap && now - lastTap.time < 320
             && Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 24) {
             setZoomTo(1);
-            requestAnimationFrame(center);
+            scheduleCenter();
             lastTap = null;
           } else {
             lastTap = { time: now, x: event.clientX, y: event.clientY };
@@ -615,6 +776,7 @@
       }
       drag = null;
       scroll?.classList.remove("is-dragging");
+      if (!pointers.size) scroll?.classList.remove("is-manipulating");
     };
     scroll?.addEventListener("pointerup", stopDrag);
     scroll?.addEventListener("pointercancel", stopDrag);
@@ -622,7 +784,7 @@
     scroll?.addEventListener("dblclick", (event) => {
       if (event.target.closest("button")) return;
       setZoomTo(1);
-      requestAnimationFrame(center);
+      scheduleCenter();
     });
     canvas?.addEventListener("click", (event) => {
       const recentDrag = suppressedDragClick;
