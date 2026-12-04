@@ -2317,7 +2317,8 @@ button.opening-menu-arrow {
     gap: 3px;
   }
   .view-reader.is-book-viewer .book-pcb-zoom button,
-  .view-reader.is-book-viewer .book-pcb-close {
+  .view-reader.is-book-viewer .book-pcb-close,
+  .view-reader.is-book-viewer .book-pcb-export {
     width: 32px;
     height: 32px;
     padding: 0;
@@ -2327,6 +2328,15 @@ button.opening-menu-arrow {
     color: #ffe2a4;
     font-size: 16px;
   }
+  .view-reader.is-book-viewer .book-pcb-export {
+    flex: 0 0 44px;
+    width: 44px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .view-reader.is-book-viewer .book-pcb-export:disabled { opacity: .5; cursor: wait; }
   .view-reader.is-book-viewer .book-pcb-zoom button { display: none; }
   .view-reader.is-book-viewer .book-pcb-zoom output {
     min-width: 36px;
@@ -3476,7 +3486,7 @@ button.opening-menu-arrow {
   }
   .view-reader.is-book-viewer .book-pcb-header h3 {
     flex: 1 1 auto;
-    min-width: max-content;
+    min-width: 0;
     margin: 0;
     color: #f4d18c;
     font-size: 11px;
@@ -3523,6 +3533,19 @@ button.opening-menu-arrow {
     font-size: 27px;
     line-height: 1;
   }
+  .view-reader.is-book-viewer .book-pcb-export {
+    flex: 0 0 38px;
+    width: 38px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid #8a6537;
+    border-radius: 6px;
+    background: #35251a;
+    color: #ffe2a4;
+    font-size: 10px;
+    font-weight: 700;
+  }
+  .view-reader.is-book-viewer .book-pcb-export:disabled { opacity: .5; }
   .view-reader.is-book-viewer .book-pcb-scroll {
     flex: 1 1 0;
     min-width: 0;

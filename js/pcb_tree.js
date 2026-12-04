@@ -18,7 +18,7 @@
   const DESKTOP_MIN_ROUTE_ANGLE = 30;
   const DESKTOP_MAX_ROUTE_ANGLE = 55;
 
-  function create({ canvas, scroll, zoomOut, zoomIn, zoomLevel, onStart, onJump }) {
+  function create({ canvas, scroll, zoomOut, zoomIn, zoomLevel, exportButton, getExportMetadata, onStart, onJump }) {
     let zoom = 1;
     let model = null;
     let drag = null;
@@ -218,6 +218,224 @@
       const element = document.createElement("span");
       element.textContent = String(value ?? "");
       return element.innerHTML;
+    }
+
+    function exportTree() {
+      if (!model) throw new Error("Sơ đồ biến trận chưa sẵn sàng.");
+      const nodes = [];
+      const addNode = (node) => {
+        if (nodes.length >= 12000) {
+          throw new Error("Cây có hơn 12.000 nút; hãy chọn một ván nhỏ hơn để xuất PNG.");
+        }
+        node.children = [];
+        nodes.push(node);
+        return node;
+      };
+      const makeMove = (branch, localPly, globalPly, notation) => addNode({
+        type: "move",
+        branch,
+        localPly,
+        globalPly,
+        notation: notation || "–",
+      });
+      const makeTerminal = (branch, globalPly) => addNode({
+        type: "terminal",
+        branch,
+        globalPly,
+        outcome: model.terminalOutcome(branch),
+      });
+      const makeChoice = (choice) => {
+        const branch = choice.continuation;
+        const branchMoves = model.branches[branch] || [];
+        const node = makeMove(branch, choice.ply, choice.globalPly, choice.notation);
+        node.isBranchChoice = true;
+        let cursor = node;
+        const lastStraightPly = choice.child ? choice.child.step - 1 : branchMoves.length;
+        for (let localPly = choice.ply + 1; localPly <= lastStraightPly; localPly += 1) {
+          const next = makeMove(
+            branch,
+            localPly,
+            model.branchOriginPly(branch) + localPly,
+            model.notationForMove(branch, localPly),
+          );
+          cursor.children = [next];
+          cursor = next;
+        }
+        if (choice.child) {
+          cursor.children = choice.child.choices.map(makeChoice);
+        } else {
+          cursor.children = [makeTerminal(
+            branch,
+            model.branchOriginPly(branch) + branchMoves.length + 1,
+          )];
+        }
+        return node;
+      };
+
+      const start = addNode({ type: "start", branch: 0, globalPly: 0 });
+      let cursor = start;
+      const mainline = model.branches[0] || [];
+      const firstForkStep = model.root?.step ?? mainline.length + 1;
+      for (let localPly = 1; localPly < firstForkStep; localPly += 1) {
+        const next = makeMove(0, localPly, localPly, model.notationForMove(0, localPly));
+        cursor.children = [next];
+        cursor = next;
+      }
+      if (model.root) {
+        cursor.children = model.root.choices.map(makeChoice);
+      } else {
+        cursor.children = [makeTerminal(0, mainline.length + 1)];
+      }
+
+      let leafIndex = 0;
+      const rowGap = 74;
+      const topPadding = 70;
+      const place = (node) => {
+        if (!node.children.length) {
+          node.y = topPadding + leafIndex * rowGap;
+          leafIndex += 1;
+          return node.y;
+        }
+        const childY = node.children.map(place);
+        node.y = childY.reduce((sum, value) => sum + value, 0) / childY.length;
+        return node.y;
+      };
+      place(start);
+
+      const columnGap = 176;
+      const leftPadding = 38;
+      const rightPadding = 44;
+      const cardWidth = 146;
+      const cardHeight = 48;
+      const xFor = (node) => leftPadding + node.globalPly * columnGap;
+      const maxPly = Math.max(0, ...nodes.map((node) => node.globalPly));
+      const width = Math.ceil(leftPadding + maxPly * columnGap + cardWidth / 2 + rightPadding);
+      const height = Math.ceil(topPadding * 2 + Math.max(0, leafIndex - 1) * rowGap);
+      const maxDimension = 16000;
+      const maxPixels = 40000000;
+      const scale = Math.min(
+        1.5,
+        maxDimension / width,
+        maxDimension / height,
+        Math.sqrt(maxPixels / (width * height)),
+      );
+      if (scale < 0.35) {
+        throw new Error("Sơ đồ quá lớn để xuất PNG rõ nét trong một ảnh; hãy chọn ván có ít nhánh hơn.");
+      }
+      const moveCount = nodes.filter((node) => node.type === "move").length;
+      if (moveCount !== model.expectedMoveCount) {
+        throw new Error(`Sơ đồ xuất thiếu nước đi (${moveCount}/${model.expectedMoveCount}).`);
+      }
+
+      const branchPalette = ["#c2410c", "#0f766e", "#6d28d9", "#1d4ed8", "#be123c", "#a16207"];
+      const branchColor = (branch) => branchPalette[Math.abs(Number(branch) || 0) % branchPalette.length];
+      const forkColor = (node) => {
+        const alternate = node.children.find((child) => child.isBranchChoice && child.branch !== node.branch);
+        const choice = alternate || node.children.find((child) => child.isBranchChoice) || node.children[0];
+        return branchColor(choice?.branch ?? node.branch);
+      };
+      const accentColor = (node) => {
+        if (node.isBranchChoice) return branchColor(node.branch);
+        return node.children.length > 1 ? forkColor(node) : null;
+      };
+      const edges = [];
+      nodes.forEach((node) => node.children.forEach((child) => {
+        const fromX = node.type === "start" ? xFor(node) + 22 : xFor(node) + cardWidth / 2;
+        const toX = child.type === "terminal" ? xFor(child) - 12 : xFor(child) - cardWidth / 2;
+        const midX = (fromX + toX) / 2;
+        const stroke = child.isBranchChoice ? branchColor(child.branch)
+          : node.children.length > 1 ? forkColor(node) : "#334155";
+        const strokeWidth = child.isBranchChoice || node.children.length > 1 ? 3.2 : 2;
+        edges.push(`<path d="M ${fromX} ${node.y} C ${midX} ${node.y}, ${midX} ${child.y}, ${toX} ${child.y}" stroke="${stroke}" stroke-width="${strokeWidth}"/>`);
+      }));
+      const marks = nodes.map((node) => {
+        const x = xFor(node);
+        if (node.type === "start") {
+          const accent = node.children.length > 1 ? forkColor(node) : "#334155";
+          const strokeWidth = node.children.length > 1 ? 3.5 : 1.8;
+          return `<circle cx="${x}" cy="${node.y}" r="22" fill="#ffffff" stroke="${accent}" stroke-width="${strokeWidth}"/><text x="${x}" y="${node.y + 6}" text-anchor="middle" class="start">▶</text>`;
+        }
+        if (node.type === "terminal") {
+          return `<circle cx="${x}" cy="${node.y}" r="15" fill="#ffffff" stroke="#334155" stroke-width="1.8"/><text x="${x}" y="${node.y + 6}" text-anchor="middle" class="flag">⚑</text>`;
+        }
+        const moveNumber = Math.ceil(node.globalPly / 2);
+        const turnLabel = node.globalPly % 2 ? `${moveNumber}.` : `${moveNumber}...`;
+        const left = x - cardWidth / 2;
+        const top = node.y - cardHeight / 2;
+        const accent = accentColor(node);
+        const stroke = accent || "#111827";
+        const strokeWidth = accent ? 4 : 1.5;
+        return `<g><rect x="${left}" y="${top}" width="${cardWidth}" height="${cardHeight}" rx="9" fill="#ffffff" stroke="${stroke}" stroke-width="${strokeWidth}"/><text x="${left + 11}" y="${top + 17}" class="number">${esc(turnLabel)}</text><text x="${left + 11}" y="${top + 37}" class="notation">${esc(node.notation)}</text></g>`;
+      });
+      const title = String(getExportMetadata?.()?.title || "Ván cờ");
+      const regularNode = nodes.find((node) => node.type === "move" && !node.isBranchChoice && node.children.length <= 1);
+      const branchNode = nodes.find((node) => node.type === "move" && accentColor(node));
+      const samplePoint = (node, color) => ({
+        x: Math.round((xFor(node) - cardWidth / 2 + 28) * scale),
+        y: Math.round((node.y - cardHeight / 2) * scale),
+        color,
+      });
+      const styleSamples = {
+        background: { x: 1, y: 1, color: "#ffffff" },
+        regular: regularNode ? samplePoint(regularNode, "#111827") : null,
+        branch: branchNode ? samplePoint(branchNode, accentColor(branchNode)) : null,
+      };
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#ffffff"/><style>text{font-family:Arial,sans-serif}.title{fill:#111827;font-size:22px;font-weight:700}.number{fill:#475569;font-size:11px}.notation{fill:#111827;font-size:16px;font-weight:700}.start,.flag{fill:#111827;font-size:20px;font-weight:700}</style><text x="${leftPadding}" y="29" class="title">${esc(title)} · Sơ đồ biến trận (${moveCount} nước)</text><g fill="none" stroke-linecap="round">${edges.join("")}</g>${marks.join("")}</svg>`;
+      return {
+        svg,
+        width,
+        height,
+        scale,
+        moveCount,
+        title,
+        styleSamples,
+      };
+    }
+
+    async function downloadFullPng() {
+      const diagram = exportTree();
+      const outputWidth = Math.ceil(diagram.width * diagram.scale);
+      const outputHeight = Math.ceil(diagram.height * diagram.scale);
+      const svgUrl = URL.createObjectURL(new Blob([diagram.svg], { type: "image/svg+xml;charset=utf-8" }));
+      try {
+        const image = new Image();
+        image.src = svgUrl;
+        await image.decode();
+        const output = document.createElement("canvas");
+        output.width = outputWidth;
+        output.height = outputHeight;
+        const context = output.getContext("2d");
+        if (!context) throw new Error("Trình duyệt không tạo được vùng đệm ảnh PNG.");
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, outputWidth, outputHeight);
+        context.drawImage(image, 0, 0, outputWidth, outputHeight);
+        const blob = await new Promise((resolve) => output.toBlob(resolve, "image/png"));
+        if (!blob) throw new Error("Trình duyệt không mã hóa được ảnh PNG.");
+        const metadata = getExportMetadata?.() || {};
+        const safePart = (value) => String(value || "")
+          .normalize("NFKC")
+          .replace(/[^\p{L}\p{N}-]+/gu, "-")
+          .replace(/^-+|-+$/gu, "")
+          .slice(0, 48) || "van-co";
+        const timestamp = new Date();
+        const pad = (value) => String(value).padStart(2, "0");
+        const stamp = `${timestamp.getFullYear()}${pad(timestamp.getMonth() + 1)}${pad(timestamp.getDate())}_${pad(timestamp.getHours())}${pad(timestamp.getMinutes())}${pad(timestamp.getSeconds())}`;
+        const code = String(metadata.slug || metadata.id || diagram.title.match(/\bVÁN\s*([\w-]+)/iu)?.[1] || "van-co");
+        const fileName = `so-do-bien-tran-${safePart(diagram.title)}-${safePart(code)}-${stamp}.png`;
+        const downloadUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = downloadUrl;
+        link.download = fileName;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+        if (exportButton) {
+          exportButton.dataset.exportMoveCount = String(diagram.moveCount);
+          exportButton.dataset.exportScale = String(diagram.scale);
+          exportButton.dataset.exportStyleSamples = JSON.stringify(diagram.styleSamples);
+        }
+      } finally {
+        URL.revokeObjectURL(svgUrl);
+      }
     }
 
     function roundedPath(points, maxRadius = 3) {
@@ -676,6 +894,7 @@
       canvas.dataset.focusCross = String(model.desktop ? layout.focusX : layout.focusY);
       canvas.dataset.currentGlobalPly = String(model.currentGlobalPly);
       canvas.dataset.cameraReady = "false";
+      if (exportButton) exportButton.disabled = false;
       canvas.innerHTML = `<div class="book-pcb-content${model.desktop ? " is-desktop" : " is-mobile"}" style="width:${layout.width}px;height:${layout.height}px">${layout.html}</div>`;
       syncCamera();
       contentBounds = measureContentBounds();
@@ -690,6 +909,17 @@
     zoomLevel?.addEventListener("click", () => {
       setZoomTo(1);
       scheduleCenter();
+    });
+    exportButton?.addEventListener("click", async () => {
+      if (exportButton.disabled) return;
+      exportButton.disabled = true;
+      try {
+        await downloadFullPng();
+      } catch (error) {
+        window.alert(`Không thể xuất sơ đồ PNG: ${error.message || error}`);
+      } finally {
+        exportButton.disabled = false;
+      }
     });
     scroll?.addEventListener("wheel", (event) => {
       if (!event.deltaY) return;

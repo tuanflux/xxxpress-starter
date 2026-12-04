@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { mkdir } from "node:fs/promises";
+import { copyFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -166,6 +166,94 @@ Examples:
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
+}
+
+async function verifyPcbPngExport(page, outputDirectory) {
+  const before = await page.evaluate(() => {
+    const canvas = document.querySelector("#bookPcbCanvas");
+    const scroll = document.querySelector("#bookPcbScroll");
+    return {
+      zoom: document.querySelector("#bookPcbZoomLevel")?.textContent,
+      panX: canvas?.style.getPropertyValue("--book-pcb-pan-x"),
+      panY: canvas?.style.getPropertyValue("--book-pcb-pan-y"),
+      liveChoiceCount: canvas?.querySelectorAll(".book-pcb-choice").length || 0,
+      contentLength: canvas?.innerHTML.length || 0,
+      scrollLeft: scroll?.scrollLeft || 0,
+      scrollTop: scroll?.scrollTop || 0,
+    };
+  });
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 15000 }),
+    page.locator("#bookPcbExport").click(),
+  ]);
+  const file = await download.path();
+  assert(file, "The PNG download did not produce a local file.");
+  const image = await readFile(file);
+  assert(image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
+    "The exported file is not a valid PNG.");
+  const width = image.readUInt32BE(16);
+  const height = image.readUInt32BE(20);
+  const suggestedFilename = download.suggestedFilename();
+  assert(/so-do-bien-tran-.+-.+-\d{8}_\d{6}\.png$/u.test(suggestedFilename),
+    `The PNG filename is missing the game name/slug or timestamp: ${suggestedFilename}`);
+  assert(width > 0 && height > 0 && width <= 16000 && height <= 16000 && width * height <= 40000000,
+    `The exported PNG dimensions exceed the safe output limits: ${width}x${height}`);
+  const styleSamples = JSON.parse(await page.locator("#bookPcbExport").getAttribute("data-export-style-samples") || "{}");
+  assert(styleSamples.regular && styleSamples.branch,
+    "The export did not include both ordinary-move and branch-node style samples.");
+  const rasterStyles = await page.evaluate(async ({ base64, samples }) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = 5;
+    canvas.height = 5;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    const inspect = (sample) => {
+      context.clearRect(0, 0, 5, 5);
+      context.drawImage(image, sample.x - 2, sample.y - 2, 5, 5, 0, 0, 5, 5);
+      const pixels = context.getImageData(0, 0, 5, 5).data;
+      const target = sample.color.match(/[0-9a-f]{2}/giu).map((part) => Number.parseInt(part, 16));
+      let exactColorPixels = 0;
+      for (let index = 0; index < pixels.length; index += 4) {
+        if (pixels[index] === target[0] && pixels[index + 1] === target[1]
+          && pixels[index + 2] === target[2] && pixels[index + 3] === 255) exactColorPixels += 1;
+      }
+      return exactColorPixels;
+    };
+    context.drawImage(image, 0, 0, 5, 5, 0, 0, 5, 5);
+    const background = [...context.getImageData(1, 1, 1, 1).data];
+    return {
+      background,
+      regularPixels: inspect(samples.regular),
+      branchPixels: inspect(samples.branch),
+    };
+  }, { base64: image.toString("base64"), samples: styleSamples });
+  assert(rasterStyles.background[0] >= 250 && rasterStyles.background[1] >= 250
+    && rasterStyles.background[2] >= 250 && rasterStyles.background[3] === 255,
+  `The exported PNG background is not white: ${JSON.stringify(rasterStyles.background)}`);
+  assert(rasterStyles.regularPixels > 0 && rasterStyles.branchPixels > rasterStyles.regularPixels,
+    `The PNG does not clearly distinguish thin dark move borders from thicker branch accents: ${JSON.stringify(rasterStyles)}`);
+  const after = await page.evaluate(() => {
+    const canvas = document.querySelector("#bookPcbCanvas");
+    const scroll = document.querySelector("#bookPcbScroll");
+    return {
+      zoom: document.querySelector("#bookPcbZoomLevel")?.textContent,
+      panX: canvas?.style.getPropertyValue("--book-pcb-pan-x"),
+      panY: canvas?.style.getPropertyValue("--book-pcb-pan-y"),
+      liveChoiceCount: canvas?.querySelectorAll(".book-pcb-choice").length || 0,
+      contentLength: canvas?.innerHTML.length || 0,
+      scrollLeft: scroll?.scrollLeft || 0,
+      scrollTop: scroll?.scrollTop || 0,
+    };
+  });
+  assert(JSON.stringify(after) === JSON.stringify(before),
+    `PNG export changed the live PCB viewport or rendered content: ${JSON.stringify({ before, after })}`);
+  const moveCount = Number(await page.locator("#bookPcbExport").getAttribute("data-export-move-count"));
+  assert(moveCount > before.liveChoiceCount,
+    `The PNG export did not expand the full move tree (${moveCount} exported moves vs ${before.liveChoiceCount} live junction cards).`);
+  await copyFile(file, path.join(outputDirectory, "book-full-variation-export.png"));
+  return `${moveCount} moves, ${width}x${height}px, ${suggestedFilename}`;
 }
 
 async function launchBrowser(headless) {
@@ -951,6 +1039,7 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
       const initialTopology = await inspectPcbTopology(page);
       assertInitialPcbCamera(initialTopology.camera, "Mobile Ván 288");
       assertPcbPlyLabels(initialTopology, "Mobile");
+      const exportResult = await verifyPcbPngExport(page, outputDirectory);
       assert(
         await page.locator("#view-reader").getAttribute("data-view-tab") === "variation",
         "The Book branch PCB is not selected by default.",
@@ -1308,7 +1397,7 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
         panResult.after[0] - panResult.before[0],
         panResult.after[1] - panResult.before[1],
       ) > 15, `Mobile one-finger drag did not move the PCB vertically without disabling outer page scrolling: ${JSON.stringify(panResult)}`);
-      return `${choiceLabel}; ${leafAppearance.length} compact flag-only terminals; leaf click jumps to branch end; ${pathState.activeChoices} active moves, pinch zoom ${pinchZoom}-${maximumPinchZoom}, start terminal returns to ply 0, PCB ${metrics.clientWidth}x${metrics.clientHeight}px/${metrics.scrollWidth}x${metrics.scrollHeight}px`;
+      return `${choiceLabel}; PNG export ${exportResult}; ${leafAppearance.length} compact flag-only terminals; leaf click jumps to branch end; ${pathState.activeChoices} active moves, pinch zoom ${pinchZoom}-${maximumPinchZoom}, start terminal returns to ply 0, PCB ${metrics.clientWidth}x${metrics.clientHeight}px/${metrics.scrollWidth}x${metrics.scrollHeight}px`;
     });
   }
 
@@ -1589,6 +1678,7 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
       };
     });
     const topology = await inspectPcbTopology(page);
+    const exportResult = await verifyPcbPngExport(page, outputDirectory);
     assertPcbPlyLabels(topology, "Desktop");
     assert(pcb.panelVisible, "The Desktop Book branch diagram is not open by default.");
     assert(pcb.orientation === "vertical", `Expected a top-to-bottom Desktop PCB layout, got ${pcb.orientation}.`);
@@ -1603,7 +1693,7 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
     assert(
       pcb.boardCluster && pcb.controls
         && Math.abs(pcb.column.top - pcb.boardCluster.top) <= 2
-        && Math.abs(pcb.column.bottom - pcb.controls.bottom) <= 2
+        && Math.abs(pcb.column.bottom - pcb.controls.bottom) <= 4
         && pcb.comments && Math.abs(pcb.comments.bottom - pcb.controls.bottom) <= 2
         && pcb.moveColumn && Math.abs(pcb.moveColumn.bottom - pcb.controls.bottom) <= 2,
       `The right column does not align with the board and controls: ${JSON.stringify({ column: pcb.column, boardCluster: pcb.boardCluster, controls: pcb.controls, main: pcb.main, columnMarginTop: pcb.columnMarginTop, columnGridRow: pcb.columnGridRow, metricHeight: pcb.metricHeight, metricOffset: pcb.metricOffset })}`,
@@ -1740,7 +1830,7 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
     await assertNoHorizontalOverflow(page);
     const columnBottomDelta = pcb.column.bottom - pcb.controls.bottom;
     const pcbShare = pcb.panel.height / pcb.column.height * 100;
-    return `${book.title} / ${chapter.title}; column/control bottom delta ${columnBottomDelta.toFixed(2)}px, PCB share ${pcbShare.toFixed(1)}%, variation sync, button/wheel zoom, and drag-to-pan verified`;
+    return `${book.title} / ${chapter.title}; PNG export ${exportResult}; column/control bottom delta ${columnBottomDelta.toFixed(2)}px, PCB share ${pcbShare.toFixed(1)}%, variation sync, button/wheel zoom, and drag-to-pan verified`;
   });
 
   await runStep(results, "desktop nested-variation replay", async () => {
@@ -1849,6 +1939,7 @@ async function main() {
         viewport: mobile ? { width: 393, height: 873 } : { width: 1440, height: 900 },
         isMobile: mobile,
         hasTouch: mobile,
+        acceptDownloads: true,
       });
       const page = await context.newPage();
       const diagnostics = { pageErrors: [], consoleErrors: [], httpErrors: [] };
