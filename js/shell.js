@@ -76,6 +76,7 @@
     librarySidebarToggle: document.getElementById("librarySidebarToggle"),
     gameSearch: document.getElementById("gameSearch"),
     readerBreadcrumb: document.getElementById("readerBreadcrumb"),
+    libraryDrawerBreadcrumb: document.getElementById("libraryDrawerBreadcrumb"),
     topicTitle: document.getElementById("topicTitle"),
     navLinks: document.querySelectorAll(".nav-links a"),
     nav: document.querySelector(".site-nav"),
@@ -457,16 +458,21 @@
   }
 
   function renderLibraryBreadcrumb(path) {
-    if (!els.readerBreadcrumb) return;
+    if (!els.readerBreadcrumb && !els.libraryDrawerBreadcrumb) return;
     if (!path?.book || !path.chapter) {
-      els.readerBreadcrumb.innerHTML = "";
+      if (els.readerBreadcrumb) els.readerBreadcrumb.innerHTML = "";
+      if (els.libraryDrawerBreadcrumb) els.libraryDrawerBreadcrumb.innerHTML = "";
       return;
     }
-    const items = path.categories.map((category) => ({
+    const items = [{
+      title: "Tủ sách",
+      href: "#/ky-pho",
+      kind: "shelf",
+    }, ...path.categories.map((category) => ({
       title: category.title,
       href: `#/ky-pho/muc/${encodeURIComponent(category.slug)}`,
       kind: "category",
-    }));
+    }))];
     items.push({
       title: path.book.title,
       href: `#/ky-pho/${encodeURIComponent(path.book.slug)}/${encodeURIComponent(path.chapter.slug)}`,
@@ -479,11 +485,13 @@
       kind: "chapter",
     });
     if (path.game) items.push({ title: path.game.title, href: "", kind: "game" });
-    els.readerBreadcrumb.innerHTML = items.map((item, index) =>
+    const markup = items.map((item, index) =>
       `${index ? `<span class="reader-crumb-separator reader-crumb-separator-${item.kind}" aria-hidden="true">›</span>` : ""}${item.href
         ? `<a class="reader-crumb reader-crumb-${item.kind}" href="${item.href}"${item.mobileHref ? ` data-mobile-href="${item.mobileHref}"` : ""}>${escapeHtml(item.title)}</a>`
         : `<strong class="reader-crumb reader-crumb-${item.kind}" aria-current="page">${escapeHtml(item.title)}</strong>`}`
     ).join("");
+    if (els.readerBreadcrumb) els.readerBreadcrumb.innerHTML = markup;
+    if (els.libraryDrawerBreadcrumb) els.libraryDrawerBreadcrumb.innerHTML = markup;
   }
 
   function renderLibraryTree() {
@@ -1203,6 +1211,7 @@
   });
   els.gameSearch?.addEventListener("input", renderLibraryTree);
   els.librarySidebarToggle?.addEventListener("click", () => {
+    if (els.reader?.classList.contains("is-book-viewer")) return;
     const sidebar = els.librarySidebarToggle.closest(".sidebar");
     const collapsed = sidebar.classList.toggle("tree-collapsed");
     els.librarySidebarToggle.textContent = collapsed ? "Mở cây thư viện" : "Đóng cây thư viện";
@@ -1403,12 +1412,14 @@
     openMatchPage(matchState.page + 1);
   });
 
-  els.readerBreadcrumb?.addEventListener("click", (event) => {
+  const handleLibraryBreadcrumbClick = (event) => {
     const link = event.target.closest?.("a[data-mobile-href]");
     if (!link || !window.matchMedia("(max-width: 900px)").matches) return;
     event.preventDefault();
     location.hash = link.dataset.mobileHref;
-  });
+  };
+  els.readerBreadcrumb?.addEventListener("click", handleLibraryBreadcrumbClick);
+  els.libraryDrawerBreadcrumb?.addEventListener("click", handleLibraryBreadcrumbClick);
   window.addEventListener("hashchange", route);
   loadMenu();
   loadOpeningTree();

@@ -1159,12 +1159,7 @@
       variationTab.setAttribute("aria-disabled", String(variationTab.disabled));
       variationTab.classList.toggle("has-attention", forkCount > 0 && selectedTab !== "variation");
     }
-    if (isBookViewer) {
-      if (!largeScreenQuery.matches && selectedTab === "comments" && !hasComment) {
-        setMobileTab("variation");
-      }
-      return;
-    }
+    if (isBookViewer) return;
     if (largeScreenQuery.matches) return;
     if (selectedTab === "comments" && !hasComment || selectedTab === "variation" && forkCount === 0) {
       setMobileTab(defaultMobileTab());
@@ -1352,14 +1347,14 @@
 
   function pcbChoiceWidth(notation) {
     const mobile = !largeScreenQuery.matches;
-    const fontSize = mobile ? 11 : 15;
+    const fontSize = mobile ? 12.5 : 18;
     const family = getComputedStyle(document.body).fontFamily;
     const context = document.createElement("canvas").getContext("2d");
-    if (!context) return Math.max(mobile ? 62 : 76, 56 + [...String(notation)].length * fontSize);
+    if (!context) return Math.max(mobile ? 44 : 56, (mobile ? 12 : 16) + [...String(notation)].length * fontSize);
     context.font = `700 ${fontSize}px ${family}`;
     const contentWidth = context.measureText(String(notation)).width;
-    const chromeWidth = mobile ? 41 : 52;
-    return Math.max(mobile ? 62 : 76, Math.ceil(chromeWidth + contentWidth));
+    const chromeWidth = mobile ? 12 : 16;
+    return Math.max(mobile ? 44 : 56, Math.ceil(chromeWidth + contentWidth));
   }
 
   function branchTerminalOutcome(id, lastPly) {
@@ -1676,7 +1671,10 @@
     if (els.gameTitle) els.gameTitle.textContent = "Chưa chọn ván";
     if (els.gameMeta) els.gameMeta.textContent = "";
     if (els.moveCounter) els.moveCounter.textContent = "0 / 0";
-    if (els.gameList) els.gameList.innerHTML = "";
+    if (els.gameList) {
+      els.gameList.innerHTML = "";
+      els.gameList.hidden = true;
+    }
     if (els.matchInfo) {
       els.matchInfo.innerHTML = "";
       els.matchInfo.hidden = true;
@@ -1752,6 +1750,10 @@
           return;
         }
         loadGame(index);
+        if (isBookViewer && !largeScreenQuery.matches) {
+          setLibraryDrawerOpen(false);
+          setMobileTab("variation");
+        }
       });
     });
   }
@@ -1771,6 +1773,7 @@
       DhtmlXQ_title: game.title,
       _mainMoves: game.totalMainMoves,
     }));
+    if (els.gameList) els.gameList.hidden = false;
     gameIndex = -1;
     if (els.gameTitle) els.gameTitle.textContent = payload?.title || "Chưa chọn ván";
     renderGameList();
@@ -1983,7 +1986,7 @@
   els.librarySidebarToggle?.addEventListener("click", () => {
     setLibraryDrawerOpen(false);
     if (isBookViewer && !largeScreenQuery.matches) {
-      setMobileTab("comments");
+      setMobileTab("variation");
     }
   });
   document.addEventListener("pointerdown", (ev) => {
@@ -1991,14 +1994,14 @@
     if (els.librarySidebar?.contains(ev.target) || els.libraryDrawerTrigger?.contains(ev.target)) return;
     setLibraryDrawerOpen(false);
     if (isBookViewer && !largeScreenQuery.matches) {
-      setMobileTab("comments");
+      setMobileTab("variation");
     }
   });
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && els.reader?.classList.contains("is-library-drawer-open")) {
       setLibraryDrawerOpen(false);
       if (isBookViewer && !largeScreenQuery.matches) {
-        setMobileTab("comments");
+        setMobileTab("variation");
       }
     }
   });

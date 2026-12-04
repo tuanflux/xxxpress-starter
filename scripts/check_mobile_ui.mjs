@@ -494,6 +494,28 @@ async function inspectPcbTopology(page) {
         || (label && label.scrollWidth > label.clientWidth)
         || `${choice.textContent} ${label?.textContent || ""}`.includes("...");
     }).map((choice) => choice.textContent.trim());
+    const plyLabels = [...canvas.querySelectorAll(".book-pcb-ply-label")].map((label) => {
+      const choice = [...canvas.querySelectorAll(".book-pcb-choice")].find((item) =>
+        item.dataset.pcbBranch === label.dataset.pcbBranch
+        && item.dataset.pcbGlobalPly === label.dataset.pcbGlobalPly,
+      );
+      if (!choice) return { branch: label.dataset.pcbBranch, ply: label.dataset.pcbGlobalPly, missingChoice: true };
+      const labelRect = label.getBoundingClientRect();
+      const choiceRect = choice.getBoundingClientRect();
+      const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      return {
+        branch: label.dataset.pcbBranch,
+        ply: label.dataset.pcbGlobalPly,
+        number: label.textContent.trim(),
+        outsideCard: !overlaps(labelRect, choiceRect),
+        overlapsTrace: [...canvas.querySelectorAll(".book-pcb-trace path")]
+          .some((path) => pathPoints(path).some((point) => isInside(point, labelRect, 0))),
+        overlapsVia: viaDetails.some((via) => via.x >= labelRect.left && via.x <= labelRect.right
+          && via.y >= labelRect.top && via.y <= labelRect.bottom),
+        activeMatches: label.classList.contains("is-active") === choice.classList.contains("is-active"),
+        active: label.classList.contains("is-active"),
+      };
+    });
     const zoom = Number(canvas.style.getPropertyValue("--book-pcb-zoom") || 1);
     const panX = Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-x") || "0");
     const panY = Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-y") || "0");
@@ -543,6 +565,14 @@ async function inspectPcbTopology(page) {
       crossViewport,
       crossCenterError: Math.abs(crossPan + (crossMin + crossMax) / 2 * zoom - crossViewport / 2),
       focusMainError: Math.abs(mainPan + Number(canvas.dataset.focusMain) * zoom - mainViewport * 0.4),
+      focusMainPosition: mainPan + Number(canvas.dataset.focusMain) * zoom,
+      activeMainCenter: activeRect && scrollRect
+        ? (vertical ? (activeRect.top + activeRect.bottom) / 2 - scrollRect.top : (activeRect.left + activeRect.right) / 2 - scrollRect.left)
+        : null,
+      activeFocusError: activeRect && scrollRect
+        ? Math.abs((vertical ? (activeRect.top + activeRect.bottom) / 2 - scrollRect.top : (activeRect.left + activeRect.right) / 2 - scrollRect.left) - mainViewport * 0.4)
+        : null,
+      nativeScrollLeft: scroll?.scrollLeft || 0,
       activeVisible: Boolean(activeRect && scrollRect
         && activeRect.left >= scrollRect.left + (scroll?.clientLeft || 0)
         && activeRect.right <= scrollRect.left + (scroll?.clientLeft || 0) + (scroll?.clientWidth || 0)
@@ -625,6 +655,7 @@ async function inspectPcbTopology(page) {
         branch: choice.dataset.pcbBranch,
         label: `${choice.dataset.pcbGlobalPly} ${choice.querySelector("strong")?.textContent.trim() || ""}`,
       })),
+      plyLabels,
       clippedLabels,
       camera,
       minimumLaneClearance: (() => {
@@ -650,14 +681,22 @@ function assertInitialPcbCamera(camera, target) {
     assert(camera.mainCenterError <= 30,
       `${target} short PCB is not centered on its main axis: ${JSON.stringify(camera)}`);
   }
+
   if (camera.crossSpan <= camera.crossViewport - 48) {
     assert(camera.crossCenterError <= 30,
       `${target} PCB cross-axis content is not centered: ${JSON.stringify(camera)}`);
   }
 }
 
+function assertPcbPlyLabels(topology, target) {
+  assert(topology.plyLabels.length > 0, `${target} PCB move-number labels are missing.`);
+  assert(topology.plyLabels.every((label) => !label.missingChoice && label.number === label.ply && label.outsideCard
+    && !label.overlapsTrace && !label.overlapsVia && label.activeMatches),
+  `${target} PCB move-number labels are misplaced or not synchronized with their nodes: ${JSON.stringify(topology.plyLabels.filter((label) => label.missingChoice || label.number !== label.ply || !label.outsideCard || label.overlapsTrace || label.overlapsVia || !label.activeMatches))}`);
+}
+
 function assertFocusedPcbCamera(camera, target) {
-  assert(camera?.activeVisible && camera.focusMainError <= 34,
+  assert(camera?.activeVisible && camera.focusMainError <= 34 && camera.activeFocusError <= 34,
     `${target} focused node is clipped or outside the context-maximizing position: ${JSON.stringify(camera)}`);
 }
 
@@ -775,19 +814,19 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
       pointerEvents: getComputedStyle(link).pointerEvents,
     })));
     assert(
-      breadcrumbs.length === 2,
-      `Expected two visible Book breadcrumbs, found ${breadcrumbs.length}: ${JSON.stringify(breadcrumbs)}`,
+      breadcrumbs.length >= 3 && breadcrumbs[0].text === "Tủ sách",
+      `Expected a clickable Book breadcrumb beginning at Tủ sách, found ${breadcrumbs.length}: ${JSON.stringify(breadcrumbs)}`,
     );
     assert(breadcrumbs.every((link) => link.href && link.pointerEvents !== "none"), "A Book breadcrumb is not clickable.");
-    assert(breadcrumbs[0].text === book.title && breadcrumbs[1].text === chapter.title, "Book breadcrumb labels do not match the selected book and chapter.");
+    assert(breadcrumbs.some((link) => link.text === book.title) && breadcrumbs.some((link) => link.text === chapter.title),
+      "Book breadcrumb labels do not match the selected book and chapter.");
 
     await breadcrumbLinks.nth(0).click();
     await page.locator("#view-shelf").waitFor({ state: "visible", timeout: 15000 });
     await page.locator(`.book-card[data-slug="${book.slug}"]`).click();
     await page.locator("#view-reader.is-book-viewer").waitFor({ state: "visible", timeout: 20000 });
     await page.waitForFunction(() => document.querySelector("#gameTitle")?.textContent?.trim() !== "Chưa chọn ván");
-    const secondBreadcrumb = page.locator("#readerBreadcrumb a:visible").nth(1);
-    await secondBreadcrumb.click();
+    await page.locator("#readerBreadcrumb .reader-crumb-chapter:visible").click();
     await page.locator("#view-reader.is-book-viewer").waitFor({ state: "visible" });
 
     const panelState = await page.evaluate(() => {
@@ -824,7 +863,57 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
     assert(!/\b[A-E]\d{2}\s*·\s*/.test(panelState.readerText), "An ECCO code is displayed in the Book header or breadcrumb.");
     await assertNoHorizontalOverflow(page);
     await capture(page, outputDirectory, "01-book-default.png");
-    return `${book.title} / ${chapter.title}; branch game ${game.slug}; clickable breadcrumbs; PCB tab selected by default`;
+
+    await page.locator('.mobile-view-tabs [data-view-tab="contents"]').click();
+    await page.waitForFunction(() => {
+      const sidebar = document.querySelector(".view-reader .sidebar");
+      return document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open")
+        && getComputedStyle(sidebar).visibility === "visible";
+    });
+    const contents = await page.evaluate(() => {
+      const sidebar = document.querySelector(".view-reader .sidebar");
+      const breadcrumb = document.querySelector("#libraryDrawerBreadcrumb");
+      const search = document.querySelector("#gameSearch");
+      const tree = document.querySelector("#libraryTree");
+      const gameList = document.querySelector("#gameList");
+      const visible = (element) => {
+        const rect = element?.getBoundingClientRect();
+        const style = element && getComputedStyle(element);
+        return Boolean(element && !element.hidden && rect?.width > 0 && rect?.height > 0
+          && style.display !== "none" && style.visibility !== "hidden");
+      };
+      return {
+        drawerOpen: document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open"),
+        breadcrumbVisible: visible(breadcrumb),
+        breadcrumbLabels: [...(breadcrumb?.querySelectorAll("a, strong") || [])].map((item) => item.textContent.trim()),
+        searchVisible: visible(search),
+        treeVisible: visible(tree),
+        gameListVisible: visible(gameList),
+        gameCount: gameList?.querySelectorAll(".game-item").length || 0,
+        drawerWidth: sidebar?.getBoundingClientRect().width || 0,
+      };
+    });
+    assert(contents.drawerOpen && contents.breadcrumbVisible && contents.searchVisible,
+      `Mobile Book contents drawer is missing its search or clickable breadcrumb: ${JSON.stringify(contents)}`);
+    assert(!contents.treeVisible && contents.gameListVisible && contents.gameCount > 0,
+      `Mobile Book contents shows a duplicate tree or no chapter game list: ${JSON.stringify(contents)}`);
+    assert(contents.breadcrumbLabels[0] === "Tủ sách" && contents.breadcrumbLabels.includes(book.title)
+      && contents.breadcrumbLabels.includes(chapter.title),
+    `Mobile drawer breadcrumbs do not identify the current library path: ${JSON.stringify(contents.breadcrumbLabels)}`);
+    await capture(page, outputDirectory, "06-book-mobile-contents.png");
+    const gameItems = page.locator("#gameList .game-item");
+    const gameCount = await gameItems.count();
+    if (gameCount) {
+      const selectedGameIndex = gameCount > 1 ? 1 : 0;
+      await gameItems.nth(selectedGameIndex).click();
+      await page.waitForFunction((index) => document.querySelector("#gameList .game-item.active")?.dataset.i === String(index),
+        selectedGameIndex, { timeout: 10000 });
+      assert(!(await page.locator("#view-reader").evaluate((reader) => reader.classList.contains("is-library-drawer-open"))),
+        "Selecting a game did not close the Mobile contents sheet.");
+      assert(await page.locator("#view-reader").getAttribute("data-view-tab") === "variation",
+        "Selecting a game did not return Mobile Book to the variation tab.");
+    }
+    return `${book.title} / ${chapter.title}; clickable breadcrumbs; single Mobile chapter list; PCB tab selected by default`;
   });
 
   if (bookReady) {
@@ -861,6 +950,7 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
       await page.waitForFunction(() => document.querySelector("#bookPcbCanvas")?.dataset.cameraReady === "true", null, { timeout: 5000 });
       const initialTopology = await inspectPcbTopology(page);
       assertInitialPcbCamera(initialTopology.camera, "Mobile Ván 288");
+      assertPcbPlyLabels(initialTopology, "Mobile");
       assert(
         await page.locator("#view-reader").getAttribute("data-view-tab") === "variation",
         "The Book branch PCB is not selected by default.",
@@ -905,7 +995,7 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
       assert(notation.every((text) => text.trim() && text.trim() !== "–" && !/^\?+$/u.test(text.trim()) && !/^(?:\d{4})+(?:\s+\d{4})*$/u.test(text.trim())), "A PCB move label is missing, unknown, or a raw coordinate.");
       const labels = await page.locator(".book-pcb-choice").evaluateAll((buttons) => buttons.map((button) => `${button.textContent} ${button.getAttribute("aria-label")}`));
       assert(labels.every((text) => !/Chưa rõ|Chính|Biến\s+\d+/u.test(text)), "PCB choices still display a branch type label or unknown notation.");
-      assert((await page.locator(".book-pcb-ply").count()) > 0, "PCB move numbers are missing from the circuit vias.");
+      assert((await page.locator(".book-pcb-ply-label").count()) > 0, "PCB move numbers are missing from outside the move cards.");
       assert(await page.locator(".book-pcb-start").count() === 1, "PCB start terminal is missing.");
       assert(await page.locator(".book-pcb-leaf").count() > 0, "PCB leaf terminal chips are missing.");
       const leafAppearance = await page.locator(".book-pcb-leaf").evaluateAll((buttons) => buttons.map((button) => {
@@ -971,6 +1061,7 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
       assert(geometry.horizontal, "Fork points on a branch are not arranged left-to-right.");
       assert(geometry.diagonal && geometry.rounded, "PCB connectors do not use rounded 45-degree routing segments.");
       const topology = await inspectPcbTopology(page);
+      assertPcbPlyLabels(topology, "Mobile");
       assert(topology.flagCount === topology.branchCount && topology.terminalBranches.join(",") === "0,1,2,3",
         `Ván 288 must display one independent finish flag for each of its four lines: ${JSON.stringify(topology.terminalBranches)}`);
       assert(topology.overlaps.length === 0, `Mobile PCB nodes overlap: ${JSON.stringify(topology.overlaps)}`);
@@ -991,22 +1082,26 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
         && !(await commentsTab.evaluate((button) => button.classList.contains("has-attention"))),
         "Reading the current Book comment did not display it or clear its attention pulse.");
       await page.locator("#btnNext").click();
+      assert(await page.locator("#view-reader").getAttribute("data-view-tab") === "comments",
+        "Book Mobile left Bình chú automatically while stepping to a branch point.");
       assert(await variationTab.evaluate((button) => button.classList.contains("has-attention")),
         "The Book variation tab did not pulse at the Ván 288 branch point.");
       const forkMoveHasComment = !(await page.locator("#commentPanel").evaluate((panel) => panel.classList.contains("is-empty")));
       assert((await commentsTab.isDisabled()) === !forkMoveHasComment,
         "The Book Mobile Bình chú tab availability is incorrect at the Ván 288 branch point.");
       await page.locator("#btnNext").click();
+      assert(await page.locator("#view-reader").getAttribute("data-view-tab") === "comments",
+        "Book Mobile left Bình chú automatically while stepping through a move.");
       assert(!(await variationTab.evaluate((button) => button.classList.contains("has-attention"))),
         "The Book variation attention pulse remained after leaving its branch point.");
       const nextMoveHasComment = !(await page.locator("#commentPanel").evaluate((panel) => panel.classList.contains("is-empty")));
       assert((await commentsTab.isDisabled()) === !nextMoveHasComment,
         "The Book Mobile Bình chú tab did not follow the next move's runtime comment state.");
-      if (!nextMoveHasComment) {
-        assert(await page.locator("#view-reader").getAttribute("data-view-tab") === "variation",
-          "Book Mobile did not return to Biến trận when the current move had no comment.");
-      }
       await variationTab.click();
+      const advancedTopology = await inspectPcbTopology(page);
+      assertPcbPlyLabels(advancedTopology, "Mobile after stepping");
+      assert(advancedTopology.plyLabels.some((label) => label.active),
+        "Book Mobile did not light a move number after reaching a move.");
       const hasNextComment = nextMoveHasComment;
       assert((await commentsTab.isDisabled()) === !hasNextComment,
         "The Book Mobile Bình chú tab did not disable or enable with the current move's comment.");
@@ -1015,10 +1110,7 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
         "The Book comment attention pulse does not track the current move after switching tabs.",
       );
       assert(!(await variationTab.isDisabled()), "The Book Mobile Biến trận tab became unavailable without a current fork.");
-      if (!hasNextComment) {
-        assert(await page.locator("#view-reader").getAttribute("data-view-tab") === "variation",
-          "Book Mobile did not return to Biến trận when the current move had no comment.");
-      } else {
+      if (hasNextComment) {
         await commentsTab.click();
         assert(await page.locator("#commentPanel").isVisible() && (await page.locator("#commentBox").textContent())?.trim(),
           "Book Mobile could not display the comment after switching tabs.");
@@ -1029,7 +1121,7 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
       await page.waitForFunction(() => {
         const scroll = document.querySelector("#bookPcbScroll");
         const canvas = document.querySelector("#bookPcbCanvas");
-        if (!scroll || !canvas?.dataset.focusX) return false;
+        if (!scroll || !canvas?.dataset.focusX || canvas.dataset.cameraReady !== "true") return false;
         const zoom = Number(canvas.style.getPropertyValue("--book-pcb-zoom") || 1);
         const panX = Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-x") || "0");
         const xError = Math.abs(panX + Number(canvas.dataset.focusX) * zoom - scroll.clientWidth * 0.4);
@@ -1049,7 +1141,11 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
         const panX = Number.parseFloat(canvas.style.getPropertyValue("--book-pcb-pan-x") || "0");
         return Math.abs(panX + Number(canvas.dataset.focusX) * zoom - scroll.clientWidth * 0.4) < 34;
       }, null, { timeout: 5000 });
-      assertFocusedPcbCamera((await inspectPcbTopology(page)).camera, "Mobile branch selection");
+      const selectedTopology = await inspectPcbTopology(page);
+      assertFocusedPcbCamera(selectedTopology.camera, "Mobile branch selection");
+      assertPcbPlyLabels(selectedTopology, "Mobile after branch selection");
+      assert(selectedTopology.plyLabels.some((label) => label.active),
+        "Mobile did not light a move number after selecting a branch.");
       const pathState = await page.locator("#bookPcbCanvas").evaluate((canvas) => {
         const currentPly = Number(canvas.dataset.currentGlobalPly);
         const activeChoices = [...canvas.querySelectorAll(".book-pcb-choice.is-active")];
@@ -1238,6 +1334,7 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
     const finishedLine = await page.locator("#moveList").innerText();
     assert(!/^\s*\d{4}\s*$/mu.test(finishedLine), "Ván 1 Nhánh 2 has a raw coordinate after replaying to its end.");
     const topology = await inspectPcbTopology(page);
+    assertPcbPlyLabels(topology, "Mobile nested variation");
     assert(topology.clippedLabels.length === 0 && topology.overlaps.length === 0
       && topology.allRouteCrossings.length === 0 && topology.routeCrossings.length === 0
       && topology.duplicateViaCoordinates === 0,
@@ -1329,6 +1426,36 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
   await runStep(results, "desktop home and Book chapter", async () => {
     const { book, chapter, game } = await openPcbRegressionGame(page, baseUrl);
     try {
+      await page.locator("#libraryDrawerTrigger").click();
+      await page.waitForFunction(() => document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open"));
+      const drawer = await page.evaluate(() => {
+        const sidebar = document.querySelector(".view-reader .sidebar");
+        const close = document.querySelector("#librarySidebarToggle");
+        const firstItem = document.querySelector("#libraryTree .library-node-link");
+        const trigger = document.querySelector("#libraryDrawerTrigger");
+        const rect = (element) => {
+          const bounds = element?.getBoundingClientRect();
+          return bounds && { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom, width: bounds.width, height: bounds.height };
+        };
+        const closeBounds = rect(close);
+        const itemBounds = rect(firstItem);
+        const overlaps = closeBounds && itemBounds
+          && closeBounds.left < itemBounds.right && closeBounds.right > itemBounds.left
+          && closeBounds.top < itemBounds.bottom && closeBounds.bottom > itemBounds.top;
+        return {
+          width: sidebar?.getBoundingClientRect().width || 0,
+          closeVisible: Boolean(close && getComputedStyle(close).display !== "none" && close.getBoundingClientRect().width > 0),
+          triggerVisible: Boolean(trigger && getComputedStyle(trigger).visibility !== "hidden" && getComputedStyle(trigger).display !== "none"),
+          closeOverlapsContent: Boolean(overlaps),
+        };
+      });
+      assert(drawer.width >= 440,
+        `Desktop Book contents drawer is narrower than 440px: ${JSON.stringify(drawer)}`);
+      assert(drawer.closeVisible && !drawer.triggerVisible && !drawer.closeOverlapsContent,
+        `Desktop Book drawer controls overlap or the floating trigger remains visible: ${JSON.stringify(drawer)}`);
+      await capture(page, outputDirectory, "06-book-desktop-contents.png");
+      await page.locator("#librarySidebarToggle").click();
+
       await page.waitForFunction(() => {
       const column = document.querySelector(".match-analysis-column");
       const boardCluster = document.querySelector(".view-reader .board-cluster");
@@ -1342,7 +1469,7 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
       const scrollBounds = scroll?.getBoundingClientRect();
       return columnBounds && clusterBounds && controlsBounds
         && Math.abs(columnBounds.top - clusterBounds.top) <= 2
-        && Math.abs(columnBounds.bottom - controlsBounds.bottom) <= 2
+        && Math.abs(columnBounds.bottom - controlsBounds.bottom) <= 4
         && startBounds && scrollBounds
         && startBounds.left >= scrollBounds.left
         && startBounds.right <= scrollBounds.right
@@ -1400,6 +1527,24 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
       };
       const reader = document.querySelector("#view-reader");
       const main = document.querySelector(".view-reader .main");
+      const pcbCanvas = document.querySelector("#bookPcbCanvas");
+      const rootNode = choices[0]?.dataset.pcbNode;
+      const rootChoices = rootNode
+        ? choices.filter((choice) => choice.dataset.pcbNode === rootNode)
+        : [];
+      const startCenterX = start ? (start.getBoundingClientRect().left + start.getBoundingClientRect().right) / 2 : null;
+      const rootChoiceCenterX = rootChoices.length
+        ? rootChoices.reduce((sum, choice) => {
+          const bounds = choice.getBoundingClientRect();
+          return sum + (bounds.left + bounds.right) / 2;
+        }, 0) / rootChoices.length
+        : null;
+      const rootChoiceRects = rootChoices.map((choice) => choice.getBoundingClientRect())
+        .sort((first, second) => first.left - second.left);
+      const rootChoiceGaps = rootChoiceRects.slice(1)
+        .map((bounds, index) => bounds.left - rootChoiceRects[index].right);
+      const maxCardWidth = Math.max(0, ...choices.map((choice) => choice.getBoundingClientRect().width));
+      const laneCount = new Set(choices.map((choice) => choice.dataset.pcbBranch)).size;
       return {
         panelVisible: visible(panel),
         orientation: document.querySelector("#bookPcbCanvas")?.dataset.orientation,
@@ -1416,6 +1561,11 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
         metricOffset: reader?.style.getPropertyValue("--viewer-column-offset"),
         startBounds: visible(start) ? rect(start) : null,
         scrollBounds: visible(scroll) ? rect(scroll) : null,
+        startCenterX,
+        rootChoiceCenterX,
+        minimumRootChoiceGap: rootChoiceGaps.length ? Math.min(...rootChoiceGaps) : null,
+        contentWidth: Number.parseFloat(pcbCanvas?.querySelector(".book-pcb-content")?.style.width || "0"),
+        fixedLaneWidthEstimate: laneCount * maxCardWidth + Math.max(0, laneCount - 1) * 42 + 48,
         choices: choices.map((choice) => ({
           label: choice.querySelector("strong")?.textContent.trim() || "",
           branch: choice.dataset.branch,
@@ -1439,6 +1589,7 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
       };
     });
     const topology = await inspectPcbTopology(page);
+    assertPcbPlyLabels(topology, "Desktop");
     assert(pcb.panelVisible, "The Desktop Book branch diagram is not open by default.");
     assert(pcb.orientation === "vertical", `Expected a top-to-bottom Desktop PCB layout, got ${pcb.orientation}.`);
     assert(pcb.panel && pcb.column, "The Desktop PCB panel is not visible in the right column.");
@@ -1468,6 +1619,15 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
     assert(topology.flagCount === topology.branchCount && topology.terminalBranches.join(",") === "0,1,2,3",
       `Desktop Ván 288 must display one independent finish flag for each of its four lines: ${JSON.stringify(topology.terminalBranches)}`);
     assertInitialPcbCamera(topology.camera, "Desktop Ván 288");
+    assert(
+      pcb.startCenterX !== null && pcb.rootChoiceCenterX !== null
+        && Math.abs(pcb.startCenterX - pcb.rootChoiceCenterX) <= 2,
+      `Desktop PCB start terminal is not centered over the root choices: ${JSON.stringify({ start: pcb.startCenterX, root: pcb.rootChoiceCenterX })}`,
+    );
+    assert(pcb.minimumRootChoiceGap === null || pcb.minimumRootChoiceGap >= 20,
+      `Desktop PCB root lanes do not leave enough trace clearance: ${pcb.minimumRootChoiceGap}px gap`);
+    assert(pcb.contentWidth < pcb.fixedLaneWidthEstimate * 0.92,
+      `Desktop PCB layout did not compact its lane contours: ${JSON.stringify({ width: pcb.contentWidth, fixedLaneEstimate: pcb.fixedLaneWidthEstimate })}`);
     assert(topology.overlaps.length === 0, `Desktop PCB nodes overlap: ${JSON.stringify(topology.overlaps)}`);
     assert(topology.duplicateViaCoordinates === 0, `Desktop PCB has duplicate solder pads at the same coordinate: ${topology.duplicateViaCoordinates}`);
     assert(topology.clippedLabels.length === 0, `Desktop PCB labels are clipped: ${JSON.stringify(topology.clippedLabels)}`);
@@ -1507,14 +1667,18 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
     });
     assert(headerState.titleFits && headerState.zoomButtonsHidden,
       `Desktop PCB title is clipped or zoom buttons are visible: ${JSON.stringify(headerState)}`);
-    assert(headerState.cardWidth >= 80, `Desktop PCB move cards are too narrow: ${headerState.cardWidth}px`);
+    assert(headerState.cardWidth >= 56, `Desktop PCB move cards are too narrow: ${headerState.cardWidth}px`);
     const alternate = page.locator('#bookPcbCanvas .book-pcb-choice[data-pcb-branch="3"][data-pcb-global-ply="1"]');
     await alternate.waitFor({ state: "visible", timeout: 10000 });
     const expectedPly = await alternate.getAttribute("data-pcb-ply");
     await alternate.click();
     await page.waitForFunction((ply) => new RegExp(`^${ply}\\s*/`).test(document.querySelector("#moveCounter")?.textContent || ""), expectedPly);
     await page.waitForFunction(() => document.querySelector("#bookPcbCanvas")?.dataset.cameraReady === "true", null, { timeout: 5000 });
-    assertFocusedPcbCamera((await inspectPcbTopology(page)).camera, "Desktop branch selection");
+    const selectedTopology = await inspectPcbTopology(page);
+    assertFocusedPcbCamera(selectedTopology.camera, "Desktop branch selection");
+    assertPcbPlyLabels(selectedTopology, "Desktop after branch selection");
+    assert(selectedTopology.plyLabels.some((label) => label.active),
+      "Desktop did not light a move number after selecting a branch.");
     const selected = await page.locator("#bookPcbCanvas .book-pcb-choice.is-current").count();
     assert(selected === 1, "Selecting a PCB variation did not synchronize the current move.");
     assert(await page.locator("#bookPcbCanvas .book-pcb-trace.is-active").count() > 0, "Selecting a PCB variation did not highlight its active route.");

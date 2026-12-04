@@ -1247,7 +1247,44 @@ button.opening-menu-arrow {
   color: var(--muted);
   font-size: 13px;
 }
+.library-drawer-header { display: none; }
 .library-sidebar-toggle { display: none; }
+.view-reader.is-book-viewer .library-drawer-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 12px;
+}
+.view-reader.is-book-viewer .library-drawer-header h2 {
+  min-width: 0;
+  margin: 0;
+  color: #f0d7aa;
+  font-size: 19px;
+  line-height: 1.3;
+}
+.view-reader.is-book-viewer .library-sidebar-toggle {
+  display: grid;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #6a4b30;
+  border-radius: 50%;
+  background: #2a1e16;
+  color: var(--ink);
+  font-size: 0;
+  cursor: pointer;
+}
+.view-reader.is-book-viewer .library-sidebar-toggle::before {
+  content: "×";
+  font-size: 28px;
+  line-height: 1;
+}
 .reader-breadcrumb {
   display: flex;
   flex-wrap: wrap;
@@ -1835,6 +1872,31 @@ button.opening-menu-arrow {
     visibility: visible;
     pointer-events: auto;
   }
+  .view-reader.is-book-viewer .sidebar {
+    width: min(500px, 44vw);
+    min-width: min(440px, 92vw);
+    padding: 16px;
+  }
+  .view-reader.is-book-viewer .sidebar .brand,
+  .view-reader.is-book-viewer .sidebar .back-shelf { display: none; }
+  .view-reader.is-book-viewer .library-drawer-header { display: flex; }
+  .view-reader.is-book-viewer .library-drawer-header h2 { font-size: 19px; }
+  .view-reader.is-book-viewer .library-drawer-header { margin-bottom: 12px; }
+  .view-reader.is-book-viewer .library-drawer-breadcrumb { margin: 0 0 10px; }
+  .view-reader.is-book-viewer .library-drawer-trigger { transition: visibility .2s; }
+  .view-reader.is-book-viewer.is-library-drawer-open .library-drawer-trigger {
+    display: none !important;
+    pointer-events: none;
+  }
+  .view-reader.is-book-viewer .library-sidebar-toggle { display: grid; }
+  .view-reader.is-book-viewer #gameList { display: none !important; }
+  .view-reader.is-book-viewer .library-node-link,
+  .view-reader.is-book-viewer .library-game {
+    padding-top: 8px;
+    padding-bottom: 8px;
+    line-height: 1.4;
+  }
+  .view-reader.is-book-viewer .library-game { margin-block: 3px; }
   .view-reader:not(.is-match-viewer).is-library-drawer-open::before {
     position: fixed;
     z-index: 100;
@@ -2186,7 +2248,6 @@ button.opening-menu-arrow {
     background: #0009;
     content: "";
   }
-  .view-reader .library-sidebar-toggle { display: block; }
   .view-reader #gameList { display: none !important; }
   .view-reader .library-tree { font-size: 14px; }
   .view-reader .library-node-link,
@@ -2304,6 +2365,13 @@ button.opening-menu-arrow {
     transform: translate(var(--book-pcb-pan-x, 0px), var(--book-pcb-pan-y, 0px)) scale(var(--book-pcb-zoom, 1));
     transform-origin: top left;
     transition: transform 200ms ease;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .view-reader.is-book-viewer .book-pcb-content,
+  .view-reader.is-book-viewer .book-pcb-content * {
+    -webkit-user-select: none;
+    user-select: none;
   }
   .view-reader.is-book-viewer .book-pcb-scroll.is-manipulating .book-pcb-content {
     transition: none;
@@ -2332,7 +2400,7 @@ button.opening-menu-arrow {
     z-index: 1;
     display: flex;
     width: max-content;
-    min-width: 76px;
+    min-width: 56px;
     max-width: none;
     height: 56px;
     align-items: center;
@@ -2348,24 +2416,30 @@ button.opening-menu-arrow {
     transform: translate(-50%, -50%);
     box-sizing: border-box;
   }
-  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-choice .book-pcb-ply {
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-ply-label {
+    position: absolute;
+    z-index: 4;
     display: grid;
-    width: 30px;
-    height: 30px;
-    flex: 0 0 30px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 2px;
     place-items: center;
-    border: 1px solid #8e6d3e;
-    border-radius: 50%;
-    color: #b79767;
-    font-size: 12px;
+    border: 1px solid #9a783f;
+    border-radius: 4px;
+    background: #21170d;
+    color: #f4d28c;
+    font-size: 11px;
     font-weight: 700;
     line-height: 1;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 5px #000b;
   }
   .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-choice strong {
     flex: 0 0 auto;
     min-width: max-content;
-    color: #d4bd96;
-    font-size: 15px;
+    color: #f4dfaa;
+    font-size: 18px;
     line-height: 1;
     white-space: nowrap;
     overflow: visible;
@@ -2379,8 +2453,13 @@ button.opening-menu-arrow {
     box-shadow: 0 0 12px #dca84b66, inset 0 0 12px #f4c66b22;
   }
   .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-choice.is-active strong,
-  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-choice.is-active .book-pcb-ply {
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-ply-label.is-active {
     color: #ffe2a4;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-ply-label.is-active {
+    border-color: #ffd477;
+    background: #614516;
+    filter: drop-shadow(0 0 5px #ffbd36);
   }
   .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-choice.is-current {
     outline: 1px solid #ffd477;
@@ -3018,7 +3097,7 @@ button.opening-menu-arrow {
     height: min(82dvh, 760px);
     max-height: 84dvh;
     flex: 0 0 auto;
-    padding: 56px 14px 14px;
+    padding: 14px;
     overflow: hidden;
     border: 1px solid #6a4b30;
     border-radius: 16px;
@@ -3036,13 +3115,11 @@ button.opening-menu-arrow {
   }
   .view-reader.is-book-viewer.is-library-drawer-open .sidebar {
     z-index: 120;
+    visibility: visible;
+    pointer-events: auto;
     transform: translate(-50%, -50%);
   }
   .view-reader.is-book-viewer .library-sidebar-toggle {
-    position: absolute;
-    z-index: 1;
-    top: 8px;
-    right: 8px;
     display: grid;
     width: 40px;
     min-height: 40px;
@@ -3052,25 +3129,42 @@ button.opening-menu-arrow {
     border-radius: 50%;
     font-size: 0;
   }
-  .view-reader.is-book-viewer .library-sidebar-toggle::before {
-    color: var(--ink);
-    content: "×";
-    font-size: 30px;
-    line-height: 1;
-  }
   .view-reader.is-book-viewer .sidebar .brand,
   .view-reader.is-book-viewer .sidebar .back-shelf { display: none; }
+  .view-reader.is-book-viewer .library-drawer-header { margin-bottom: 6px; }
   .view-reader.is-book-viewer .sidebar .search {
     flex: 0 0 auto;
     width: 100%;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
-  .view-reader.is-book-viewer .sidebar .library-tree {
+  .view-reader.is-book-viewer .library-drawer-breadcrumb {
+    flex: 0 0 auto;
+    min-height: 28px;
+    margin: 0 0 8px;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .view-reader.is-book-viewer .sidebar .library-tree { display: none !important; }
+  .view-reader.is-book-viewer #gameList:not([hidden]) {
+    display: flex !important;
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  .view-reader.is-book-viewer #gameList .game-item {
+    flex: 0 0 auto;
+    padding: 11px 12px;
+    line-height: 1.4;
+    text-align: left;
+  }
+  .view-reader.is-book-viewer #gameList .game-item strong {
+    display: block;
+    line-height: 1.4;
+  }
+  .view-reader.is-book-viewer #gameList .game-item small { margin-top: 4px; }
   .mobile-view-tabs button.has-attention:not(.is-selected) { animation: mobile-tab-pulse 1.9s ease-in-out infinite; }
   .mobile-view-tabs button:disabled { opacity: .42; cursor: default; }
   @keyframes mobile-tab-pulse {
@@ -3475,7 +3569,7 @@ button.opening-menu-arrow {
     position: absolute;
     flex: 0 0 auto;
     width: max-content;
-    min-width: 62px;
+    min-width: 44px;
     max-width: none;
     height: 34px;
     display: flex;
@@ -3495,25 +3589,30 @@ button.opening-menu-arrow {
     opacity: .7;
     box-shadow: inset 0 0 10px #0005;
   }
-  .view-reader.is-book-viewer .book-pcb-choice .book-pcb-ply {
-    flex: 0 0 24px;
-    width: 24px;
-    height: 24px;
+  .view-reader.is-book-viewer .book-pcb-ply-label {
+    position: absolute;
+    z-index: 4;
     display: grid;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 2px;
     place-items: center;
-    border: 1px solid #8e6d3e;
-    border-radius: 50%;
-    overflow: hidden;
-    color: #b79767;
-    font-size: 8px;
+    border: 1px solid #9a783f;
+    border-radius: 4px;
+    background: #21170d;
+    color: #f4d28c;
+    font-size: 9px;
     font-weight: 700;
     line-height: 1;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 4px #000b;
   }
   .view-reader.is-book-viewer .book-pcb-choice strong {
     flex: 0 0 auto;
     min-width: max-content;
-    color: #d4bd96;
-    font-size: 11px;
+    color: #f4dfaa;
+    font-size: 12.5px;
     line-height: 1;
     white-space: nowrap;
     text-align: center;
@@ -3533,10 +3632,11 @@ button.opening-menu-arrow {
   }
   .view-reader.is-book-viewer .book-pcb-choice.is-active span,
   .view-reader.is-book-viewer .book-pcb-choice.is-active strong { color: #ffe2a4; }
-  .view-reader.is-book-viewer .book-pcb-choice.is-active .book-pcb-ply {
+  .view-reader.is-book-viewer .book-pcb-ply-label.is-active {
     border-color: #ffd477;
     background: #614516;
     color: #fff1bd;
+    filter: drop-shadow(0 0 4px #ffbd36);
   }
   .view-reader.is-book-viewer .book-pcb-terminal {
     position: absolute;

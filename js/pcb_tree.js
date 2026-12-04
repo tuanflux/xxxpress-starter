@@ -48,7 +48,7 @@
         bounds.maxX = Math.max(bounds.maxX, right);
         bounds.maxY = Math.max(bounds.maxY, bottom);
       };
-      content.querySelectorAll(".book-pcb-start, .book-pcb-choice, .book-pcb-leaf").forEach((element) => {
+      content.querySelectorAll(".book-pcb-start, .book-pcb-choice, .book-pcb-ply-label, .book-pcb-leaf").forEach((element) => {
         const rect = element.getBoundingClientRect();
         include(
           (rect.left - contentRect.left) / zoom,
@@ -143,6 +143,12 @@
       requestAnimationFrame(() => {
         if (generation !== focusGeneration) return;
         scroll?.classList.remove("is-manipulating");
+        if (scroll) {
+          scroll.style.scrollBehavior = "auto";
+          scroll.scrollLeft = 0;
+          scroll.scrollTop = 0;
+          scroll.style.removeProperty("scroll-behavior");
+        }
         center();
         window.setTimeout(() => {
           if (generation === focusGeneration && canvas) canvas.dataset.cameraReady = "true";
@@ -368,12 +374,15 @@
           : "";
         choice.selected = selected;
         choice.reached = reached;
-        return `<button type="button" class="book-pcb-choice${reached ? " is-active" : ""}${current ? " is-current" : ""}" data-pcb-node="${esc(node.key)}" data-pcb-branch="${choice.branch}" data-pcb-ply="${choice.ply}" data-pcb-global-ply="${choice.globalPly}" data-pcb-main="${choice.branch === node.branch}" style="left:${left}px;top:${top}px;width:${choice.width}px" aria-label="${esc(`Nước ${choice.globalPly} · ${choice.notation}`)}"><span class="book-pcb-ply">${choice.globalPly}</span><strong>${esc(choice.notation)}</strong></button>${terminalHtml}`;
+        const labelLeft = vertical ? left - choice.width / 2 - 2 : left - 2;
+        const labelTop = vertical ? top - DESKTOP_CARD_HEIGHT / 2 - 8 : top - MOBILE_CARD_HEIGHT / 2 - 8;
+        const plyLabel = `<span class="book-pcb-ply book-pcb-ply-label${reached ? " is-active" : ""}" data-pcb-branch="${choice.branch}" data-pcb-global-ply="${choice.globalPly}" style="left:${labelLeft}px;top:${labelTop}px" aria-hidden="true">${choice.globalPly}</span>`;
+        return `${plyLabel}<button type="button" class="book-pcb-choice${reached ? " is-active" : ""}${current ? " is-current" : ""}" data-pcb-node="${esc(node.key)}" data-pcb-branch="${choice.branch}" data-pcb-ply="${choice.ply}" data-pcb-global-ply="${choice.globalPly}" data-pcb-main="${choice.branch === node.branch}" style="left:${left}px;top:${top}px;width:${choice.width}px" aria-label="${esc(`Nước ${choice.globalPly} · ${choice.notation}`)}"><strong>${esc(choice.notation)}</strong></button>${terminalHtml}`;
       }).join("")).join("");
     }
 
     function renderMobile(nodes, root, active, currentGlobalPly) {
-      const laneGap = MOBILE_CARD_HEIGHT + 26;
+      const laneGap = MOBILE_CARD_HEIGHT + 20;
       const minZoomWidth = (scroll?.clientWidth || 0) / MIN_ZOOM;
       const horizontalMargin = Math.max(24, (minZoomWidth - 62) / 2);
       const verticalMargin = 24;
@@ -462,19 +471,31 @@
     }
 
     function renderDesktop(nodes, root, active, currentGlobalPly) {
-      const maxCardWidth = Math.max(76, ...nodes.flatMap((node) => node.choices.map((choice) => choice.width)));
-      const widthOfLane = maxCardWidth + 42;
       const cardHeight = DESKTOP_CARD_HEIGHT;
       const viewportWidth = Math.max(260, (scroll?.clientWidth || 390) / zoom);
       const viewportHeight = Math.max(200, (scroll?.clientHeight || 500) / zoom);
-      const laneValue = (id) => model.lanes.get(id) ?? 0;
-      const lanes = [...model.lanes.values(), 0];
-      const minLane = Math.min(...lanes);
-      const maxLane = Math.max(...lanes);
-      const cardWidth = maxCardWidth;
-      const laneSpan = (maxLane - minLane) * widthOfLane;
-      const laneOffset = Math.max(24, (viewportWidth - (laneSpan + cardWidth)) / 2);
-      const laneX = (id) => laneOffset + cardWidth / 2 + (laneValue(id) - minLane) * widthOfLane;
+      const laneWidths = new Map([...model.lanes.keys()].map((id) => [id, 56]));
+      nodes.forEach((node) => node.choices.forEach((choice) => {
+        laneWidths.set(choice.branch, Math.max(laneWidths.get(choice.branch) || 56, choice.width));
+      }));
+      const laneEntries = [...model.lanes.entries()]
+        .sort((first, second) => first[1] - second[1] || first[0] - second[0]);
+      const laneCenters = new Map();
+      const firstWidth = laneWidths.get(laneEntries[0]?.[0]) || 56;
+      laneCenters.set(laneEntries[0]?.[0], firstWidth / 2);
+      for (let index = 1; index < laneEntries.length; index += 1) {
+        const [previousId] = laneEntries[index - 1];
+        const [laneId] = laneEntries[index];
+        const previousCenter = laneCenters.get(previousId);
+        const previousWidth = laneWidths.get(previousId) || 56;
+        const laneWidth = laneWidths.get(laneId) || 56;
+        laneCenters.set(laneId, previousCenter + previousWidth / 2 + laneWidth / 2 + 24);
+      }
+      const lastLaneId = laneEntries[laneEntries.length - 1]?.[0];
+      const treeWidth = (laneCenters.get(lastLaneId) || firstWidth / 2)
+        + (laneWidths.get(lastLaneId) || firstWidth) / 2;
+      const laneOffset = Math.max(24, (viewportWidth - treeWidth) / 2);
+      const laneX = (id) => laneOffset + (laneCenters.get(id) ?? firstWidth / 2);
       const yByPly = mainAxisPositions(
         nodes,
         root ? 20 + 18 + DESKTOP_START_GAP + DESKTOP_CARD_HEIGHT / 2 : 62,
@@ -491,6 +512,9 @@
       const lastY = Math.max(62, ...yByPly.values());
       const terminalY = Math.max(lastY + 62, 148);
       model.terminalY = terminalY;
+      const startX = root?.choices.length
+        ? root.choices.reduce((sum, choice) => sum + laneX(choice.branch), 0) / root.choices.length
+        : laneX(0);
       const branchTerminalsBottom = nodes.reduce((bottom, node) => node.choices
         .filter((choice) => !choice.child)
         .reduce((furthest) => {
@@ -501,25 +525,31 @@
       const emptyTerminalCenter = startY + 18 + DESKTOP_CARD_HEIGHT + DESKTOP_TERMINAL_HEIGHT / 2;
       const mainlineTerminalBottom = !root ? emptyTerminalCenter + DESKTOP_TERMINAL_HEIGHT / 2 : 0;
       const height = Math.max(viewportHeight, root ? 0 : terminalY + 40, branchTerminalsBottom, mainlineTerminalBottom);
-      const width = Math.max(viewportWidth, laneOffset + laneSpan + cardWidth + 24);
+      const width = Math.max(viewportWidth, laneOffset + treeWidth + 24);
       const choices = renderChoices(nodes, active, currentGlobalPly, laneX, true);
       const traces = [];
       const vias = createViaRegistry();
       if (root) {
-        const rootX = laneX(root.branch);
+        const rootX = startX;
         const rootY = root.y - cardHeight / 2;
         const rootOutputY = root.choices.length > 1 ? root.forkY : rootY;
         const progress = Math.max(0, Math.min(1, currentGlobalPly / Math.max(1, root.globalPly)));
-        const path = octilinearPath(rootX, startY + 18, rootX, rootOutputY, true);
+        const path = startX === rootX
+          ? octilinearPath(rootX, startY + 18, rootX, rootOutputY, true)
+          : `M ${startX} ${startY + 18} L ${rootX} ${rootOutputY}`;
         traces.push(`<g class="book-pcb-trace" data-pcb-trace="root"><path d="${path}"/></g>`);
-        if (progress > 0) traces.push(`<g class="book-pcb-trace is-active" data-pcb-trace="root-progress"><path d="${octilinearPath(rootX, startY + 18, rootX, startY + 18 + (rootOutputY - startY - 18) * progress, true)}"/></g>`);
-        vias.add(rootX, startY + 18, currentGlobalPly > 0, 'data-pcb-via="start-output"');
+        if (progress > 0) {
+          const progressX = startX + (rootX - startX) * progress;
+          const progressY = startY + 18 + (rootOutputY - startY - 18) * progress;
+          traces.push(`<g class="book-pcb-trace is-active" data-pcb-trace="root-progress"><path d="M ${startX} ${startY + 18} L ${progressX} ${progressY}"/></g>`);
+        }
+        vias.add(startX, startY + 18, currentGlobalPly > 0, 'data-pcb-via="start-output"');
         if (root.choices.length <= 1) {
           vias.add(rootX, rootY, currentGlobalPly >= root.globalPly, `data-pcb-via="choice-input" data-pcb-branch="${root.branch}" data-pcb-global-ply="${root.globalPly}"`);
         }
       }
       nodes.forEach((node) => {
-        const parentX = laneX(node.branch);
+        const parentX = node === root ? startX : laneX(node.branch);
         const forkY = node.forkY;
         const choicesX = node.choices.map((choice) => laneX(choice.branch));
         if (choicesX.length > 1) {
@@ -573,7 +603,6 @@
           }
         });
       });
-      const startX = laneX(0);
       let leafMarkup = "";
       if (!root) {
         const ratio = Math.max(0, Math.min(1, currentGlobalPly / mainlineLength));
@@ -611,7 +640,7 @@
       return {
         width,
         height,
-        focusX: currentLaneX,
+        focusX: currentGlobalPly === 0 ? startX : currentLaneX,
         focusY,
         html: `<svg class="book-pcb-wires" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${traces.join("")}${vias.markup()}</svg>${start}${choices}${leafMarkup}`,
       };
