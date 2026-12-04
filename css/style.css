@@ -2202,6 +2202,290 @@ button.opening-menu-arrow {
   }
 }
 
+@media (min-width: 901px) {
+  .view-reader.is-book-viewer .match-analysis-column {
+    display: grid;
+    grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+  .view-reader.is-book-viewer .match-analysis-header,
+  .view-reader.is-book-viewer .analysis-empty,
+  .view-reader.is-book-viewer #aiSheet,
+  .view-reader.is-book-viewer #matchInfo {
+    display: none !important;
+  }
+  .view-reader.is-book-viewer #bookPcbOverlay {
+    position: relative;
+    z-index: 1;
+    grid-row: 1;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    padding: 10px;
+    overflow: hidden;
+    border: 1px solid #76562f;
+    border-radius: 12px;
+    background: linear-gradient(145deg, #211710, #17110d);
+    box-shadow: inset 0 0 22px #8a5d241c;
+  }
+  .view-reader.is-book-viewer #bookPcbOverlay[hidden] { display: none !important; }
+  .view-reader.is-book-viewer .book-pcb-header {
+    display: flex;
+    min-height: 42px;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    background: #211710;
+    opacity: 1;
+  }
+  .view-reader.is-book-viewer .book-pcb-header h3 {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    color: #f4d18c;
+    font-size: clamp(11px, 1vw, 13px);
+    letter-spacing: .04em;
+    white-space: nowrap;
+  }
+  .view-reader.is-book-viewer .book-pcb-zoom {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 3px;
+  }
+  .view-reader.is-book-viewer .book-pcb-zoom button,
+  .view-reader.is-book-viewer .book-pcb-close {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid #8a6537;
+    border-radius: 6px;
+    background: #35251a;
+    color: #ffe2a4;
+    font-size: 16px;
+  }
+  .view-reader.is-book-viewer .book-pcb-zoom button { display: none; }
+  .view-reader.is-book-viewer .book-pcb-zoom output {
+    min-width: 36px;
+    color: #d7bc8d;
+    font-size: 10px;
+    text-align: center;
+    cursor: pointer;
+  }
+  .view-reader.is-book-viewer .book-pcb-close { display: none; }
+  .view-reader.is-book-viewer .book-pcb-scroll {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    cursor: grab;
+    scroll-behavior: smooth;
+    overscroll-behavior: contain;
+    scrollbar-color: #76562f #1b130e;
+    touch-action: none;
+  }
+  .view-reader.is-book-viewer .book-pcb-scroll.is-dragging {
+    cursor: grabbing;
+    user-select: none;
+  }
+  .view-reader.is-book-viewer .book-pcb-canvas {
+    position: relative;
+    min-width: 100%;
+    min-height: 100%;
+    isolation: isolate;
+  }
+  .view-reader.is-book-viewer .book-pcb-content {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform: translate(var(--book-pcb-pan-x, 0px), var(--book-pcb-pan-y, 0px)) scale(var(--book-pcb-zoom, 1));
+    transform-origin: top left;
+    transition: transform 200ms ease;
+  }
+  .view-reader.is-book-viewer .book-pcb-scroll.is-manipulating .book-pcb-content {
+    transition: none;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-wires {
+    position: absolute;
+    z-index: 3;
+    inset: 0;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-via {
+    fill: #24190f;
+    stroke: #e0a750;
+    stroke-width: 2.4;
+    vector-effect: non-scaling-stroke;
+    filter: drop-shadow(0 0 1px #e0a750);
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-via.is-active {
+    fill: #3a260d;
+    stroke: #ffe083;
+    filter: drop-shadow(0 0 4px #ffbd36);
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-choice {
+    position: absolute;
+    z-index: 1;
+    display: flex;
+    width: max-content;
+    min-width: 76px;
+    max-width: none;
+    height: 56px;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 7px;
+    overflow: visible;
+    border: 1px solid #72532e;
+    border-radius: 7px;
+    background: linear-gradient(110deg, #352719, #211710);
+    color: #c7a779;
+    opacity: .7;
+    box-shadow: inset 0 0 10px #0005;
+    transform: translate(-50%, -50%);
+    box-sizing: border-box;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-choice .book-pcb-ply {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    place-items: center;
+    border: 1px solid #8e6d3e;
+    border-radius: 50%;
+    color: #b79767;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-choice strong {
+    flex: 0 0 auto;
+    min-width: max-content;
+    color: #d4bd96;
+    font-size: 15px;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-choice.is-active {
+    border-color: #efbd5d;
+    background: linear-gradient(110deg, #73501f, #382817);
+    color: #ffe2a4;
+    opacity: 1;
+    box-shadow: 0 0 12px #dca84b66, inset 0 0 12px #f4c66b22;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-choice.is-active strong,
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-choice.is-active .book-pcb-ply {
+    color: #ffe2a4;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-choice.is-current {
+    outline: 1px solid #ffd477;
+    outline-offset: 2px;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-terminal {
+    position: absolute;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #9a713b;
+    background: #251b12;
+    color: #e7bd72;
+    transform: translate(-50%, -50%);
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-start {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 7px;
+    font-size: 13px;
+    box-shadow: 0 0 8px #d99a3b44, inset 0 0 5px #d99a3b22;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-leaf {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 50%;
+    color: #94703b;
+    cursor: pointer;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-led {
+    width: 5px;
+    height: 5px;
+    flex: 0 0 5px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-flag {
+    font-size: 17px;
+    line-height: 1;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-leaf.is-win { color: #22c55e; }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-leaf.is-draw { color: #38bdf8; }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-leaf.is-loss { color: #ef4444; }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-leaf.is-win,
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-leaf.is-draw,
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-leaf.is-loss,
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-leaf.is-reached {
+    box-shadow: 0 0 8px currentColor, inset 0 0 5px currentColor;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-trace {
+    color: #805c32;
+    opacity: .58;
+    filter: drop-shadow(0 0 2px #ac743333);
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-trace path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-via {
+    fill: #24190f;
+    stroke: #e0a750;
+    stroke-width: 1.8;
+    vector-effect: non-scaling-stroke;
+    filter: drop-shadow(0 0 1px #e0a750);
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-via.is-active {
+    fill: #3a260d;
+    stroke: #ffe083;
+    filter: drop-shadow(0 0 4px #ffbd36);
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-trace circle {
+    fill: #24190f;
+    stroke: currentColor;
+    stroke-width: 2;
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-trace.is-active {
+    color: #ffd35f;
+    opacity: 1;
+    filter: drop-shadow(0 0 5px #ffbd36);
+  }
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-start,
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-leaf,
+  .view-reader.is-book-viewer .book-pcb-content.is-desktop .book-pcb-choice { cursor: pointer; }
+  .view-reader.is-book-viewer #commentPanel {
+    grid-row: 2;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    align-self: stretch;
+  }
+  .view-reader.is-book-viewer #commentPanel .comment-box {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+}
+
 @media (max-width: 900px) {
   .view-reader .book-ply-progress { display: none !important; }
   .view-reader:not(.is-match-viewer) .reader-board-header {
@@ -2979,9 +3263,9 @@ button.opening-menu-arrow {
   .view-reader.is-book-viewer .book-mobile-comment-slot {
     display: flex;
     flex-direction: column;
-    flex: 1 1 0;
+    flex: 0 0 min(42vh, 340px);
     width: 100%;
-    min-height: 0;
+    min-height: 240px;
     margin-top: 5px;
     overflow: hidden;
   }
@@ -2993,6 +3277,10 @@ button.opening-menu-arrow {
     max-height: none;
     margin: 0;
     overflow: hidden;
+  }
+  .view-reader.is-book-viewer[data-view-tab="variation"] .book-mobile-comment-slot .comment-panel,
+  .view-reader.is-book-viewer[data-view-tab="contents"] .book-mobile-comment-slot .comment-panel {
+    display: none;
   }
   .view-reader.is-book-viewer .book-mobile-comment-slot .comment-panel h3 {
     flex: 0 0 auto;
@@ -3034,8 +3322,12 @@ button.opening-menu-arrow {
     font: inherit;
     font-size: 15px;
     font-weight: 700;
+    white-space: nowrap;
   }
-  .view-reader.is-book-viewer .mobile-view-tabs button[data-view-tab="comments"],
+  .view-reader.is-book-viewer .mobile-view-tabs button:disabled {
+    opacity: .48;
+    cursor: not-allowed;
+  }
   .view-reader.is-book-viewer .mobile-view-tabs button[data-view-tab="moves"] { display: none; }
   .view-reader.is-book-viewer .mobile-view-tabs button.is-selected {
     border-color: #e2b15a;
@@ -3062,21 +3354,22 @@ button.opening-menu-arrow {
     -webkit-overflow-scrolling: touch;
   }
   .view-reader.is-book-viewer .book-pcb-overlay:not([hidden]) {
-    --book-pcb-top: calc(env(safe-area-inset-top) + 60px);
-    position: fixed;
-    z-index: 60;
-    top: var(--book-pcb-top, calc(env(safe-area-inset-top) + 60px));
-    right: 8px;
-    bottom: calc(74px + env(safe-area-inset-bottom));
-    left: 8px;
+    position: relative;
+    inset: auto;
     display: flex;
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
     flex-direction: column;
-    min-height: 150px;
+    min-height: 240px;
     padding: 10px;
     border: 1px solid #8a6537;
     border-radius: 12px;
-    background: linear-gradient(145deg, #211710f5, #120e0bf7);
-    box-shadow: 0 14px 42px #000b, inset 0 0 24px #8a5d241c;
+    background: linear-gradient(145deg, #211710, #120e0b);
+    box-shadow: inset 0 0 24px #8a5d241c;
+  }
+  .view-reader.is-book-viewer[data-view-tab="contents"] .book-mobile-comment-slot .book-pcb-overlay:not([hidden]) {
+    display: none !important;
   }
   .view-reader.is-book-viewer .book-pcb-header {
     flex: 0 0 auto;
@@ -3085,16 +3378,15 @@ button.opening-menu-arrow {
     gap: 7px;
     min-height: 38px;
     margin-bottom: 8px;
+    background: #211710;
   }
   .view-reader.is-book-viewer .book-pcb-header h3 {
     flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
+    min-width: max-content;
     margin: 0;
     color: #f4d18c;
-    font-size: 12px;
+    font-size: 11px;
     letter-spacing: .04em;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
   .view-reader.is-book-viewer .book-pcb-zoom {
@@ -3114,6 +3406,8 @@ button.opening-menu-arrow {
     font-size: 17px;
     line-height: 1;
   }
+  .view-reader.is-book-viewer .book-pcb-zoom button,
+  .view-reader.is-book-viewer .book-pcb-close { display: none; }
   .view-reader.is-book-viewer .book-pcb-zoom button:disabled {
     opacity: .45;
   }
@@ -3122,6 +3416,7 @@ button.opening-menu-arrow {
     color: #d7bc8d;
     font-size: 10px;
     text-align: center;
+    cursor: pointer;
   }
   .view-reader.is-book-viewer .book-pcb-close {
     flex: 0 0 36px;
@@ -3138,28 +3433,33 @@ button.opening-menu-arrow {
     flex: 1 1 0;
     min-width: 0;
     min-height: 0;
-    overflow: auto;
+    overflow: hidden;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     scroll-behavior: smooth;
+    touch-action: auto;
   }
   .view-reader.is-book-viewer .book-pcb-canvas {
     position: relative;
     min-width: 100%;
     min-height: 100%;
     isolation: isolate;
+    touch-action: none;
   }
   .view-reader.is-book-viewer .book-pcb-content {
     position: absolute;
     top: 0;
     left: 0;
-    transform: scale(var(--book-pcb-zoom, 1));
+    transform: translate(var(--book-pcb-pan-x, 0px), var(--book-pcb-pan-y, 0px)) scale(var(--book-pcb-zoom, 1));
     transform-origin: top left;
-    transition: transform 160ms ease;
+    transition: transform 200ms ease;
+  }
+  .view-reader.is-book-viewer .book-pcb-scroll.is-manipulating .book-pcb-content {
+    transition: none;
   }
   .view-reader.is-book-viewer .book-pcb-wires {
     position: absolute;
-    z-index: -1;
+    z-index: 3;
     inset: 0;
     overflow: visible;
     pointer-events: none;
@@ -3176,7 +3476,7 @@ button.opening-menu-arrow {
     flex: 0 0 auto;
     width: max-content;
     min-width: 62px;
-    max-width: 120px;
+    max-width: none;
     height: 34px;
     display: flex;
     flex-direction: row;
@@ -3184,20 +3484,21 @@ button.opening-menu-arrow {
     justify-content: flex-start;
     gap: 5px;
     padding: 3px 5px;
-    overflow: hidden;
+    overflow: visible;
     border: 1px solid #72532e;
     border-radius: 7px;
     background: linear-gradient(110deg, #352719, #211710);
     color: #c7a779;
     text-align: left;
     transform: translateY(-50%);
+    box-sizing: border-box;
     opacity: .7;
     box-shadow: inset 0 0 10px #0005;
   }
   .view-reader.is-book-viewer .book-pcb-choice .book-pcb-ply {
-    flex: 0 0 20px;
-    width: 20px;
-    height: 20px;
+    flex: 0 0 24px;
+    width: 24px;
+    height: 24px;
     display: grid;
     place-items: center;
     border: 1px solid #8e6d3e;
@@ -3209,14 +3510,15 @@ button.opening-menu-arrow {
     line-height: 1;
   }
   .view-reader.is-book-viewer .book-pcb-choice strong {
-    min-width: 0;
-    overflow: hidden;
+    flex: 0 0 auto;
+    min-width: max-content;
     color: #d4bd96;
     font-size: 11px;
     line-height: 1;
-    text-overflow: ellipsis;
     white-space: nowrap;
     text-align: center;
+    overflow: visible;
+    text-overflow: clip;
   }
   .view-reader.is-book-viewer .book-pcb-choice.is-active {
     border-color: #efbd5d;
@@ -3303,10 +3605,22 @@ button.opening-menu-arrow {
     opacity: .58;
     filter: drop-shadow(0 0 2px #ac743333);
   }
+  .view-reader.is-book-viewer .book-pcb-via {
+    fill: #24190f;
+    stroke: #e0a750;
+    stroke-width: 1.8;
+    vector-effect: non-scaling-stroke;
+    filter: drop-shadow(0 0 1px #e0a750);
+  }
+  .view-reader.is-book-viewer .book-pcb-via.is-active {
+    fill: #3a260d;
+    stroke: #ffe083;
+    filter: drop-shadow(0 0 4px #ffbd36);
+  }
   .view-reader.is-book-viewer .book-pcb-trace path {
     fill: none;
     stroke: currentColor;
-    stroke-width: 2;
+    stroke-width: 2.6;
     stroke-linecap: round;
     stroke-linejoin: round;
   }

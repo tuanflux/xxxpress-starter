@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Xiangqi Viewer — DhtmlXQ</title>
-  <link rel="stylesheet" href="css/style.css?v=33" />
+  <link rel="stylesheet" href="css/style.css?v=40" />
   <link rel="stylesheet" href="css/board-renderer.css?v=3" />
   <link rel="stylesheet" href="css/eval-analysis.css?v=4" />
 </head>
@@ -292,6 +292,20 @@
               <div id="commentBox" class="comment-box"></div>
             </div>
             <div id="matchInfo" class="match-info-panel" hidden></div>
+            <section id="bookPcbOverlay" class="book-pcb-overlay" role="dialog" aria-modal="true" aria-labelledby="bookPcbTitle" hidden>
+              <header class="book-pcb-header">
+                <h3 id="bookPcbTitle">SƠ ĐỒ BIẾN TRẬN</h3>
+                <div class="book-pcb-zoom" role="group" aria-label="Thu phóng sơ đồ">
+                  <button id="bookPcbZoomOut" type="button" aria-label="Thu nhỏ sơ đồ">−</button>
+                  <output id="bookPcbZoomLevel" aria-live="polite">100%</output>
+                  <button id="bookPcbZoomIn" type="button" aria-label="Phóng to sơ đồ">+</button>
+                </div>
+                <button id="bookPcbClose" class="book-pcb-close" type="button" aria-label="Đóng sơ đồ rẽ nhánh">×</button>
+              </header>
+              <div id="bookPcbScroll" class="book-pcb-scroll" aria-label="Sơ đồ các nhánh kỳ phổ">
+                <div id="bookPcbCanvas" class="book-pcb-canvas"></div>
+              </div>
+            </section>
           </div>
           <div class="sheet-moves">
             <h3>Kỳ phổ</h3>
@@ -301,20 +315,6 @@
           </div>
         </section>
       </div>
-      <section id="bookPcbOverlay" class="book-pcb-overlay" role="dialog" aria-modal="true" aria-labelledby="bookPcbTitle" hidden>
-        <header class="book-pcb-header">
-          <h3 id="bookPcbTitle">Sơ đồ mạch rẽ nhánh</h3>
-          <div class="book-pcb-zoom" role="group" aria-label="Thu phóng sơ đồ">
-            <button id="bookPcbZoomOut" type="button" aria-label="Thu nhỏ sơ đồ">−</button>
-            <output id="bookPcbZoomLevel" aria-live="polite">100%</output>
-            <button id="bookPcbZoomIn" type="button" aria-label="Phóng to sơ đồ">+</button>
-          </div>
-          <button id="bookPcbClose" class="book-pcb-close" type="button" aria-label="Đóng sơ đồ rẽ nhánh">×</button>
-        </header>
-        <div id="bookPcbScroll" class="book-pcb-scroll" aria-label="Sơ đồ các nhánh kỳ phổ">
-          <div id="bookPcbCanvas" class="book-pcb-canvas"></div>
-        </div>
-      </section>
     </div>
   </div>
 
@@ -322,7 +322,8 @@
 
   <script src="js/board-renderer.js?v=3"></script>
   <script src="js/eval-analysis.js?v=6"></script>
-  <script src="js/app.js?v=26"></script>
+  <script src="js/pcb_tree.js?v=11"></script>
+  <script src="js/app.js?v=35"></script>
   <script src="js/shell.js?v=11"></script>
 </body>
 </html>

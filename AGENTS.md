@@ -1,5 +1,13 @@
+# BẮT BUỘC — BẢO MẬT TUYỆT ĐỐI & QUYỀN SỞ HỮU Ý TƯỞNG
+
+- **Quyền sở hữu độc quyền:** Toàn bộ ý tưởng sản phẩm, kiến trúc hệ thống, thiết kế giao diện/UX, thuật toán, cấu trúc dữ liệu, quy trình vận hành, tài liệu và mã nguồn của dự án này thuộc quyền sở hữu duy nhất của chủ dự án.
+- **Cấm chia sẻ tuyệt đối:** Không được tiết lộ, trích dẫn, tái sử dụng, suy diễn lại hoặc chia sẻ bất kỳ ý tưởng, thông tin, mã nguồn, cấu hình, tài liệu hay nội dung nào của dự án cho bất kỳ cá nhân, tổ chức, dự án khác hoặc bên thứ ba nào dưới mọi hình thức.
+- **Giới hạn phạm vi ghi nhớ:** Mọi ngữ cảnh trao đổi và ghi nhớ chỉ được phép phục vụ riêng cho chủ dự án trong phạm vi phiên làm việc và tài khoản Gemini cá nhân của chủ dự án; tuyệt đối không mang nội dung, ý tưởng hay thiết kế đặc thù của dự án này sang không gian làm việc, dự án hoặc người dùng khác.
+- **Bảo vệ thông tin nhạy cảm:** Tuyệt đối không đưa bí mật triển khai (API key, token, mật khẩu, chuỗi kết nối DB, dữ liệu nội bộ, cấu hình hạ tầng riêng) vào mã nguồn commit, tài liệu, ví dụ mẫu hay log chia sẻ ra ngoài.
+
 # BẮT BUỘC — GATE TRƯỚC KHI LÀM VIỆC
 
+- Tuân thủ tuyệt đối mục **BẢO MẬT TUYỆT ĐỐI & QUYỀN SỞ HỮU Ý TƯỞNG** ở trên trong suốt phiên làm việc.
 - Mỗi AI Agent khi bắt đầu phiên mới phải đọc **toàn bộ** `docs/chesspress_technical_spec.md` và đối chiếu nhanh với code/config liên quan trước khi đề xuất hoặc chỉnh sửa code.
 - Trước khi thực hiện thay đổi, xác nhận với người dùng bằng tiếng Việt rằng đã đọc đặc tả; liệt kê các file/module bị ảnh hưởng và ràng buộc kỹ thuật liên quan.
 - `docs/chesspress_technical_spec.md` là Single Source of Truth kỹ thuật. `docs/chesspress_system_overview.md` chỉ là tài liệu tổng quan/tham khảo lịch sử, không dùng làm căn cứ kỹ thuật.
