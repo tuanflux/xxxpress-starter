@@ -1,4 +1,4 @@
-import "../js/eval-analysis.js?v=7";
+import "/js/eval-analysis.js?v=7";
 
 (() => {
   "use strict";
@@ -109,6 +109,8 @@ import "../js/eval-analysis.js?v=7";
     $("#match-preview-unscored").hidden = false;
     $("#match-preview-unscored").textContent = "Đang tải dữ liệu…";
     renderMetadata(game);
+    $("#match-preview-trash").hidden = !Number.isInteger(Number(selectedGame.game_id));
+    $("#match-preview-promote").hidden = !Number.isInteger(Number(selectedGame.game_id));
     const issues = Array.isArray(game.hygiene_issues) ? game.hygiene_issues : [];
     const issueBanner = $("#match-preview-issues");
     issueBanner.textContent = issues.map((issue) =>
@@ -139,6 +141,10 @@ import "../js/eval-analysis.js?v=7";
     }
   }
 
+  function openBySlug(slug, api) {
+    return open({ slug }, api);
+  }
+
   function moveBy(step) {
     if (!current) return;
     const count = renderer.parseMoves(current.DhtmlXQ_movelist).length;
@@ -146,8 +152,14 @@ import "../js/eval-analysis.js?v=7";
     renderAt(Math.max(0, Math.min(count, index + step)));
   }
 
-  $("#match-drawer-close").addEventListener("click", close);
-  backdrop.addEventListener("click", close);
+  function closeFromUi() {
+    close();
+    if (location.pathname.startsWith("/admin/preview/")) {
+      window.AdminRouter?.navigate("/admin/games");
+    }
+  }
+  $("#match-drawer-close").addEventListener("click", closeFromUi);
+  backdrop.addEventListener("click", closeFromUi);
   document.querySelectorAll("[data-preview-step]").forEach((button) => {
     button.addEventListener("click", () => {
       const step = Number(button.dataset.previewStep);
@@ -179,7 +191,7 @@ import "../js/eval-analysis.js?v=7";
     if (!drawer.classList.contains("open")) return;
     if (event.key === "Escape") {
       event.preventDefault();
-      close();
+      closeFromUi();
       return;
     }
     if (event.target.matches("input, textarea, select, [contenteditable='true']")) return;
@@ -194,13 +206,14 @@ import "../js/eval-analysis.js?v=7";
 
   window.MatchPreview = {
     open,
+    openBySlug,
     close,
     setActions({ onTrash, onPromote, onError }) {
       $("#match-preview-trash").addEventListener("click", async () => {
         if (!game) return;
         try {
           await onTrash(game.game_id);
-          close();
+          closeFromUi();
         } catch (error) {
           onError(error);
         }

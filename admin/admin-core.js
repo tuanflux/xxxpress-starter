@@ -88,6 +88,18 @@ function wireCommonDialogs() {
 export function initializeAdminTabs(modules) {
   wireCommonDialogs();
   const services = {};
+  const routePaths = {
+    books: "/admin/books",
+    crawl: "/admin/crawl/01xq",
+    library: "/admin/library",
+    games: "/admin/games",
+  };
+  let applyRoute = () => {};
+  const navigate = (path, { replace = false } = {}) => {
+    if (replace) history.replaceState({}, "", path);
+    else history.pushState({}, "", path);
+    applyRoute();
+  };
   const context = {
     $,
     api,
@@ -99,6 +111,7 @@ export function initializeAdminTabs(modules) {
     openDialog,
     closeDialog,
     publishAdminEvent,
+    navigate,
     state,
     services,
   };
@@ -107,14 +120,69 @@ export function initializeAdminTabs(modules) {
     services[module.name] = module.init(context);
   }
 
-  document.querySelectorAll(".tab").forEach((button) => {
-    button.addEventListener("click", () => {
-      document.querySelectorAll(".tab,.panel").forEach((item) => item.classList.remove("active"));
-      button.classList.add("active");
-      $(`#${button.dataset.tab}-panel`)?.classList.add("active");
-      Promise.resolve(services[button.dataset.tab]?.activate?.()).catch((error) => {
-        notify(`#${button.dataset.tab}-message`, error.message || String(error), true);
+  function parseRoute() {
+    const path = location.pathname.replace(/\/$/, "") || "/";
+    if (path === "/admin/books") return { tab: "books", canonical: path };
+    if (path === "/admin/crawl" || path === "/admin/crawl/01xq") {
+      return { tab: "crawl", source: "01xq", canonical: "/admin/crawl/01xq" };
+    }
+    if (path === "/admin/crawl/kydao") return { tab: "crawl", source: "kydao", canonical: path };
+    if (path === "/admin/library") return { tab: "library", canonical: path };
+    if (path === "/admin/games") return { tab: "games", canonical: path };
+    const preview = path.match(/^\/admin\/preview\/([a-z0-9]{8})$/);
+    if (preview) return { tab: "games", previewSlug: preview[1], canonical: path };
+    if (path === "/admin/preview") return { tab: "games", canonical: "/admin/games" };
+    return { tab: "books", canonical: "/admin/books" };
+  }
+
+  applyRoute = () => {
+    const route = parseRoute();
+    if (location.pathname !== route.canonical) history.replaceState({}, "", route.canonical);
+    document.querySelectorAll(".tabs > [data-tab]").forEach((button) => {
+      button.classList.toggle("active", button.dataset.tab === route.tab);
+    });
+    document.querySelectorAll(".crawl-subtab").forEach((button) => {
+      button.classList.toggle("active", button.dataset.crawlSource === (route.source || "01xq"));
+    });
+    document.querySelector(".crawl-subtabs").hidden = route.tab !== "crawl";
+    for (const [id, active] of [
+      ["pgn-panel", route.tab === "books"],
+      ["crawler-panel", route.tab === "crawl" && route.source === "01xq"],
+      ["kydao-panel", route.tab === "crawl" && route.source === "kydao"],
+      ["library-panel", route.tab === "library"],
+      ["matches-panel", route.tab === "games"],
+    ]) {
+      $(`#${id}`).classList.toggle("active", active);
+    }
+    const serviceName = {
+      books: "pgn", crawl: route.source === "kydao" ? "kydao" : "crawler",
+      library: "library", games: "matches",
+    }[route.tab];
+    Promise.resolve(services[serviceName]?.activate?.()).catch((error) => {
+      notify(`#${serviceName}-message`, error.message || String(error), true);
+    });
+    if (route.previewSlug) {
+      window.MatchPreview.openBySlug(route.previewSlug, api).catch((error) => {
+        notify("#matches-message", error.message || String(error), true);
       });
+    } else {
+      window.MatchPreview.close();
+    }
+  };
+
+  window.AdminRouter = { navigate };
+  document.querySelectorAll(".tabs > [data-tab]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const current = parseRoute();
+      const path = button.dataset.tab === "crawl" && current.tab === "crawl"
+        ? routePaths.crawl.replace("/01xq", current.source === "kydao" ? "/kydao" : "/01xq")
+        : routePaths[button.dataset.tab];
+      navigate(path);
     });
   });
+  document.querySelectorAll(".crawl-subtab").forEach((button) => {
+    button.addEventListener("click", () => navigate(`/admin/crawl/${button.dataset.crawlSource}`));
+  });
+  window.addEventListener("popstate", applyRoute);
+  applyRoute();
 }

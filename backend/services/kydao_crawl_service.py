@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -49,7 +50,12 @@ def _player_rows(engine: Engine) -> list[dict[str, Any]]:
         ]
 
 
-def player_roster(engine: Engine | None = None) -> list[dict[str, Any]]:
+def player_roster(
+    engine: Engine | None = None,
+    directory_filter: str = "vietnam",
+) -> list[dict[str, Any]]:
+    if directory_filter not in {"vietnam", "champions", "all"}:
+        raise ValueError("Unsupported Kydao directory filter")
     engine = engine or get_engine()
     rows = _player_rows(engine)
     chosen = [
@@ -70,6 +76,28 @@ def player_roster(engine: Engine | None = None) -> list[dict[str, Any]]:
                 """)
             ).mappings()
         }
+        checkpoints = conn.execute(
+            text("""
+                SELECT player_id,status,expected_games,games_processed
+                FROM kydao_crawl_players
+                WHERE scope='directory' AND directory_filter=:directory_filter
+                  AND player_id IS NOT NULL
+                ORDER BY CASE status
+                    WHEN 'in_progress' THEN 0
+                    WHEN 'pending' THEN 1
+                    ELSE 2
+                END, updated_at DESC
+            """),
+            {"directory_filter": directory_filter},
+        ).mappings()
+        crawl_status: dict[int, dict[str, Any]] = {}
+        for checkpoint in checkpoints:
+            player_id = int(checkpoint["player_id"])
+            crawl_status.setdefault(player_id, {
+                "status": str(checkpoint["status"]),
+                "expected_games": checkpoint["expected_games"],
+                "games_processed": int(checkpoint["games_processed"] or 0),
+            })
     return [
         {
             "id": int(row["id"]),
@@ -79,6 +107,9 @@ def player_roster(engine: Engine | None = None) -> list[dict[str, Any]]:
             "aliases": row.get("aliases") if isinstance(row.get("aliases"), list) else [],
             "name_verified": bool(row.get("name_verified")),
             "games_count": counts.get(int(row["id"]), 0),
+            "crawl_status": crawl_status.get(int(row["id"]), {}).get("status", "not_crawled"),
+            "crawl_expected_games": crawl_status.get(int(row["id"]), {}).get("expected_games"),
+            "crawl_games_processed": crawl_status.get(int(row["id"]), {}).get("games_processed", 0),
         }
         for row in chosen
     ]
@@ -251,6 +282,70 @@ def _save_checkpoint(
         )
 
 
+def _save_sync_new_checkpoint(
+    engine: Engine,
+    page: int,
+    stats: dict[str, int],
+    *,
+    started_at: str,
+    max_pages: int,
+    consecutive_known: int,
+    running: bool,
+    stop_reason: str | None = None,
+) -> None:
+    meta = {
+        "last_run_at": started_at,
+        "finished_at": None if running else datetime.now(timezone.utc).isoformat(),
+        "running": running,
+        "new_games": stats["imported"],
+        "duplicates": stats["skipped_existing"],
+        "errors": stats["failed"],
+        "pages_scanned": stats["pages_scanned"],
+        "stopped_page": page or None,
+        "max_pages": max_pages,
+        "consecutive_known": consecutive_known,
+        "stop_reason": stop_reason,
+    }
+    with engine.begin() as conn:
+        conn.execute(
+            text("""
+                INSERT INTO kydao_crawl_state (
+                    state_key,scope,directory_filter,directory_page,directory_index,
+                    current_player_id,current_player_name,completed,meta,updated_at
+                ) VALUES (
+                    'sync-new','selected','vietnam',:page,0,NULL,NULL,:completed,
+                    CAST(:meta AS jsonb),now()
+                )
+                ON CONFLICT (state_key) DO UPDATE SET
+                    scope=EXCLUDED.scope,
+                    directory_filter=EXCLUDED.directory_filter,
+                    directory_page=EXCLUDED.directory_page,
+                    directory_index=EXCLUDED.directory_index,
+                    current_player_id=NULL,
+                    current_player_name=NULL,
+                    completed=EXCLUDED.completed,
+                    meta=EXCLUDED.meta,
+                    updated_at=now()
+            """),
+            {
+                "page": max(1, page),
+                "completed": not running,
+                "meta": json.dumps(meta),
+            },
+        )
+
+
+def sync_new_checkpoint(engine: Engine | None = None) -> dict[str, Any]:
+    engine = engine or get_engine()
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT meta,updated_at FROM kydao_crawl_state WHERE state_key='sync-new'")
+        ).mappings().one_or_none()
+    if row is None:
+        return {"meta": {}}
+    return {"meta": row["meta"], "updated_at": row["updated_at"].isoformat()}
+
+
 def run_kydao_crawl(
     mode: str,
     options: dict[str, Any],
@@ -279,12 +374,15 @@ def run_kydao_crawl(
     filter_players = bool(options.get("filter_players", True))
     requested_ids = options.get("player_ids")
     if requested_ids is None:
-        requested_ids = [int(player["id"]) for player in player_roster(engine)]
-    target_ids, target_keys, player_index = _target_keys(
-        engine,
-        [int(value) for value in requested_ids],
-        [str(value) for value in options.get("player_names", [])],
-    )
+        requested_ids = [int(player["id"]) for player in player_roster(engine)] if filter_players else []
+    if filter_players:
+        target_ids, target_keys, player_index = _target_keys(
+            engine,
+            [int(value) for value in requested_ids],
+            [str(value) for value in options.get("player_names", [])],
+        )
+    else:
+        target_ids, target_keys, player_index = set(), set(), {}
     if filter_players and not target_ids and not target_keys:
         raise ValueError("Player filtering is enabled but no target players were selected")
 
@@ -336,8 +434,21 @@ def run_kydao_crawl(
     if mode == "sync-new" and known_limit < 1:
         raise ValueError("consecutive_known must be at least one")
     stop_after_page = False
+    stop_reason = "max_pages"
+    sync_started_at = datetime.now(timezone.utc).isoformat()
     profile_urls: dict[str, str] = {}
     exhausted_players: set[str] = set()
+
+    if mode == "sync-new":
+        _save_sync_new_checkpoint(
+            engine,
+            0,
+            stats,
+            started_at=sync_started_at,
+            max_pages=int(options.get("max_pages", 100)),
+            consecutive_known=known_limit,
+            running=True,
+        )
 
     for player_name, page in page_specs:
         if stop_event.is_set():
@@ -371,7 +482,16 @@ def run_kydao_crawl(
             except Exception as exc:
                 stats["failed"] += 1
                 emit(f"ERROR: game list page={page}: {exc}")
-                _save_checkpoint(engine, mode, page, stats)
+                stop_reason = "list_page_error"
+                if mode == "sync-new":
+                    _save_sync_new_checkpoint(
+                        engine, page, stats, started_at=sync_started_at,
+                        max_pages=int(options.get("max_pages", 100)),
+                        consecutive_known=known_limit, running=False,
+                        stop_reason=stop_reason,
+                    )
+                else:
+                    _save_checkpoint(engine, mode, page, stats)
                 break
         stats["pages_scanned"] += 1
         stats["listings_seen"] += len(listings)
@@ -395,13 +515,14 @@ def run_kydao_crawl(
                 if mode == "sync-new" and consecutive_existing >= known_limit:
                     emit(f"Stopping after {consecutive_existing} consecutive known matching games.")
                     stop_after_page = True
+                    stop_reason = "consecutive_known"
                     break
                 continue
             consecutive_existing = 0
-            stage_raw_listing(engine, listing)
             stage = "fetch_detail"
             retry_count = 0
             try:
+                stage_raw_listing(engine, listing)
                 detail, retry_count = retry_fetch(lambda: client.fetch_detail(listing))
                 stage = "resolve_player"
                 detail["red_player_id"] = resolve_player_id(detail.get("red_player_raw"), player_index)
@@ -431,10 +552,30 @@ def run_kydao_crawl(
                     retry_count,
                 )
                 emit(f"ERROR: {source_ref}: {exc}")
-        _save_checkpoint(engine, mode, page, stats, player_name)
+        if mode == "sync-new":
+            _save_sync_new_checkpoint(
+                engine, page, stats, started_at=sync_started_at,
+                max_pages=int(options.get("max_pages", 100)),
+                consecutive_known=known_limit, running=True,
+            )
+        else:
+            _save_checkpoint(engine, mode, page, stats, player_name)
         emit(f"checkpoint saved at {label}")
         if stop_after_page or stop_event.is_set():
+            if stop_event.is_set() and not stop_after_page:
+                stop_reason = "stopped"
             break
+    if mode == "sync-new":
+        _save_sync_new_checkpoint(
+            engine,
+            page if "page" in locals() else 0,
+            stats,
+            started_at=sync_started_at,
+            max_pages=int(options.get("max_pages", 100)),
+            consecutive_known=known_limit,
+            running=False,
+            stop_reason=stop_reason,
+        )
     return stats
 
 

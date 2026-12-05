@@ -2,9 +2,9 @@ import "/js/board-renderer.js?v=4";
 import {
   addMove, createTree, deleteBranch, indexTree, listNags, moveNumberLabel, pathToNode,
   promoteMove, renderTree,
-} from "./editor-tree.js";
-import { createBoardEditor, notation, parseFen } from "./editor-board.js";
-import { createEnginePanel } from "./editor-engine.js";
+} from "/admin-assets/editor/editor-tree.js";
+import { createBoardEditor, notation, parseFen } from "/admin-assets/editor/editor-board.js";
+import { createEnginePanel } from "/admin-assets/editor/editor-engine.js";
 
 const $ = (selector) => document.querySelector(selector);
 const gameIdMatch = window.location.pathname.match(/^\/admin\/editor\/(\d+)\/?$/);

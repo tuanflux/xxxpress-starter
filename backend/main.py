@@ -1018,6 +1018,18 @@ app.include_router(admin_page_router)
 app.include_router(editor_router)
 app.include_router(editor_page_router)
 app.include_router(kydao_admin_router)
+
+
+@app.get("/admin/{admin_path:path}", include_in_schema=False)
+def admin_studio_fallback(admin_path: str) -> FileResponse:
+    if os.path.splitext(admin_path)[1].lower() in {
+        ".css", ".js", ".map", ".png", ".jpg", ".jpeg", ".gif", ".svg",
+        ".ico", ".woff", ".woff2", ".ttf", ".wav", ".mp3",
+    }:
+        raise HTTPException(status_code=404, detail="Admin asset not found")
+    return FileResponse(ROOT / "admin" / "index.html")
+
+
 app.mount("/css", StaticFiles(directory=ROOT / "css"), name="css")
 app.mount("/js", StaticFiles(directory=ROOT / "js"), name="js")
 app.mount("/sounds", StaticFiles(directory=ROOT / "sounds"), name="sounds")

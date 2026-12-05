@@ -1,4 +1,4 @@
-import { $, api, escapeHtml, formatDate, notify, publishAdminEvent, state } from "../admin-core.js";
+import { $, api, escapeHtml, formatDate, notify, publishAdminEvent, state } from "/admin-assets/admin-core.js?v=2";
 
 export function initImportTab() {
   const categorySelect = $("#category-select"), bookSelect = $("#book-select"), chapterSelect = $("#chapter-select");

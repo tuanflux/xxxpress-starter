@@ -170,6 +170,74 @@ small,
   font-size: 17px;
 }
 
+.player-info {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.player-info small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.player-crawl-badge {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  color: #d7c6a9;
+  background: #44392c;
+  border: 1px solid #66543d;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.player-crawl-badge.in_progress {
+  color: #f3d28e;
+  background: #47391f;
+  border-color: #9a773b;
+}
+
+.player-crawl-badge.completed {
+  color: #b7dfbc;
+  background: #203b2a;
+  border-color: #39744c;
+}
+
+.player-crawl-badge.pending {
+  color: #d7c6a9;
+}
+
+.rolling-options {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.rolling-options[hidden] {
+  display: none;
+}
+
+.quick-player-limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quick-player-limits .button {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+
+.console-card #kydao-checkpoint {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
 .player-row strong small {
   display: inline;
   margin-left: 8px;
