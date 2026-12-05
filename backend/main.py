@@ -26,6 +26,7 @@ from backend.importers.event_translator import translate_round
 from backend.importers.opening_translator import OPENING_GROUPS
 from backend.admin import page_router as admin_page_router, router as admin_router
 from backend.api.admin_editor import page_router as editor_page_router, router as editor_router
+from backend.api.admin_kydao import router as kydao_admin_router
 from backend.services.game_evaluator import selected_game_evaluator
 from backend.services.pikafish_engine import engine as pikafish_engine
 
@@ -1016,6 +1017,7 @@ app.include_router(admin_router)
 app.include_router(admin_page_router)
 app.include_router(editor_router)
 app.include_router(editor_page_router)
+app.include_router(kydao_admin_router)
 app.mount("/css", StaticFiles(directory=ROOT / "css"), name="css")
 app.mount("/js", StaticFiles(directory=ROOT / "js"), name="js")
 app.mount("/admin-assets", StaticFiles(directory=ROOT / "admin"), name="admin-assets")

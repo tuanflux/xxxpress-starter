@@ -257,8 +257,12 @@ def sync_players(engine: Engine) -> list[dict[str, Any]]:
     apply_schema(engine)
     report: list[dict[str, Any]] = []
     with engine.begin() as conn:
-        rows = conn.execute(text("SELECT id, name, aliases FROM players ORDER BY id")).mappings().all()
+        rows = conn.execute(
+            text("SELECT id, name, aliases, name_verified FROM players ORDER BY id")
+        ).mappings().all()
         for row in rows:
+            if row["name_verified"] is True:
+                continue
             zh = chinese_key(str(row["name"] or ""), row["aliases"])
             info = translate(zh)
             aliases = list(row["aliases"]) if isinstance(row["aliases"], list) else []

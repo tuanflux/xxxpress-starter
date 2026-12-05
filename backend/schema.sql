@@ -176,6 +176,58 @@ CREATE INDEX IF NOT EXISTS raw_01xq_games_comm_id_idx ON raw_01xq_games (comm_id
 CREATE INDEX IF NOT EXISTS raw_01xq_games_status_idx ON raw_01xq_games (convert_status);
 CREATE INDEX IF NOT EXISTS games_hygiene_status_idx ON games (hygiene_status) WHERE source_type = '01xq';
 
+CREATE TABLE IF NOT EXISTS raw_kydao_games (
+    source_ref TEXT PRIMARY KEY,
+    game_json JSONB NOT NULL,
+    convert_status TEXT NOT NULL DEFAULT 'pending',
+    convert_error TEXT,
+    fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    converted_at TIMESTAMPTZ,
+    CONSTRAINT raw_kydao_convert_status_chk CHECK (convert_status IN ('pending', 'converted', 'failed', 'duplicate'))
+);
+
+CREATE INDEX IF NOT EXISTS raw_kydao_games_status_idx ON raw_kydao_games (convert_status);
+ALTER TABLE raw_kydao_games DROP CONSTRAINT IF EXISTS raw_kydao_convert_status_chk;
+ALTER TABLE raw_kydao_games ADD CONSTRAINT raw_kydao_convert_status_chk
+    CHECK (convert_status IN ('pending', 'converted', 'failed', 'duplicate'));
+
+CREATE TABLE IF NOT EXISTS kydao_crawl_state (
+    state_key TEXT PRIMARY KEY,
+    scope TEXT NOT NULL CHECK (scope IN ('directory', 'selected')),
+    directory_filter TEXT NOT NULL CHECK (directory_filter IN ('vietnam', 'champions', 'all')),
+    directory_page INTEGER NOT NULL DEFAULT 1,
+    directory_index INTEGER NOT NULL DEFAULT 0,
+    current_player_id TEXT,
+    current_player_name TEXT,
+    completed BOOLEAN NOT NULL DEFAULT FALSE,
+    meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS kydao_crawl_players (
+    scope TEXT NOT NULL CHECK (scope IN ('directory', 'selected')),
+    directory_filter TEXT NOT NULL CHECK (directory_filter IN ('vietnam', 'champions', 'all')),
+    kydao_player_id TEXT NOT NULL,
+    profile_url TEXT NOT NULL,
+    player_name TEXT NOT NULL,
+    nickname TEXT,
+    player_id BIGINT REFERENCES players(id) ON DELETE SET NULL,
+    expected_games INTEGER,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'in_progress', 'completed')),
+    last_game_page INTEGER NOT NULL DEFAULT 0,
+    games_processed INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (scope, directory_filter, kydao_player_id)
+);
+
+CREATE INDEX IF NOT EXISTS kydao_crawl_players_status_idx
+    ON kydao_crawl_players (scope, directory_filter, status, updated_at);
+
+CREATE UNIQUE INDEX IF NOT EXISTS games_kydao_source_ref_uidx
+    ON games (source_ref)
+    WHERE source_type = 'kydao' AND source_ref IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS crawler_state (
     source_name TEXT PRIMARY KEY,
     newest_id BIGINT,

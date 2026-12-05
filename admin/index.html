@@ -22,6 +22,7 @@
       <button class="tab" data-tab="crawler">02 · Cập nhật Ván Đấu</button>
       <button class="tab" data-tab="library">03 · Quản lý Menu &amp; Ván cờ</button>
       <button class="tab" data-tab="matches">04 · Kho Ván Đấu (01xq)</button>
+      <button class="tab" data-tab="kydao">05 · Kydao.net</button>
     </nav>
 
     <section class="panel active" id="pgn-panel">
@@ -60,6 +61,31 @@
           <button class="button danger full" id="stop-crawler" disabled>Dừng an toàn</button>
         </div>
         <article class="card console-card"><div class="card-heading"><div><h3>Console</h3><small id="crawler-summary">Chưa có tác vụ</small></div><button class="button small quiet" id="clear-log">Xóa log</button></div><div id="crawler-console" class="console" aria-live="polite"><div class="console-line muted">Nhật ký crawl sẽ xuất hiện tại đây.</div></div></article>
+      </div>
+    </section>
+    <section class="panel" id="kydao-panel">
+      <div class="section-heading"><div><p class="eyebrow">KYDAO.NET</p><h2>Crawler ván đấu Kydao.net</h2></div><span class="status-pill" id="kydao-status">Đang kết nối…</span></div>
+      <div class="crawler-layout">
+        <div class="crawler-controls">
+          <article class="card">
+            <h3>Danh bạ kỳ thủ Kydao.net</h3>
+            <label>Chế độ<select id="kydao-mode"><option value="by-players">Chỉ kỳ thủ được chọn</option><option value="directory">Cào tuần tự toàn bộ danh bạ</option></select></label>
+            <div class="form-grid">
+              <label>Tab danh bạ<select id="kydao-directory-filter"><option value="vietnam">Việt Nam</option><option value="champions">Kỳ vương</option><option value="all">Tất cả</option></select></label>
+              <label>Giới hạn trang danh bạ<input id="kydao-directory-max-pages" type="number" min="0" max="5000" value="0"><small>0 = đi hết danh bạ</small></label>
+            </div>
+            <div id="kydao-player-options">
+              <label>Tìm trong danh sách kỳ thủ<input id="kydao-player-search" type="search" placeholder="Tên Việt, chữ Hán hoặc Pinyin"></label>
+              <div id="kydao-player-picker" class="players-list"><div class="empty-state">Đang tải danh sách kỳ thủ…</div></div>
+              <label>Tên kỳ thủ khác<input id="kydao-player-names" placeholder="Có thể nhập nhiều tên, cách nhau bằng dấu phẩy"></label>
+              <label>Giới hạn trang ván mỗi kỳ thủ<input id="kydao-player-max-pages" type="number" min="0" max="5000" value="0"><small>0 = lấy toàn bộ trang của từng hồ sơ</small></label>
+            </div>
+            <label>Giãn cách request (giây)<input id="kydao-min-delay" type="number" min="0" max="60" step="0.5" value="1"></label>
+            <label class="check"><input id="kydao-reset-checkpoint" type="checkbox"> Xóa checkpoint và bắt đầu lại từ trang 1</label>
+            <div class="action-row"><button class="button primary" id="kydao-start">Chạy tiếp từ checkpoint</button><button class="button secondary" id="kydao-preview">Xem trước trang ván 1</button><button class="button danger" id="kydao-stop" disabled>Dừng an toàn</button></div>
+          </article>
+        </div>
+        <article class="card console-card"><div class="card-heading"><div><h3>Tiến độ &amp; console</h3><small id="kydao-summary">Chưa có tác vụ</small></div><button class="button small quiet" id="kydao-clear-log">Xóa log</button></div><div id="kydao-checkpoint" class="empty-state">Đang tải checkpoint…</div><div id="kydao-console" class="console" aria-live="polite"><div class="console-line muted">Nhật ký Kydao.net sẽ xuất hiện tại đây.</div></div><div id="kydao-preview-result" class="preview-wrap"></div></article>
       </div>
     </section>
     <section class="panel" id="library-panel">
@@ -241,6 +267,6 @@
     <div class="modal-actions"><span id="log-status"></span><button class="button secondary" id="copy-import-log">Copy toàn bộ log</button></div>
     <div id="log-content" class="pipeline-steps"></div>
   </dialog>
-  <script type="module" src="/admin-assets/admin.js?v=12"></script>
+  <script type="module" src="/admin-assets/admin.js?v=14"></script>
 </body>
 </html>

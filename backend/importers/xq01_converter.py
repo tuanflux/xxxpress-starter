@@ -234,7 +234,7 @@ def upsert_player(conn: Connection, name: str) -> int | None:
     found = conn.execute(
         text(
             """
-            SELECT id, slug FROM players
+            SELECT id, slug, name_verified FROM players
             WHERE aliases @> CAST(:alias AS jsonb) OR name = :zh
             ORDER BY id
             LIMIT 1
@@ -253,6 +253,21 @@ def upsert_player(conn: Connection, name: str) -> int | None:
     }
     if found is not None:
         fields["id"] = found["id"]
+        if found["name_verified"] is True:
+            conn.execute(
+                text(
+                    """
+                    UPDATE players
+                    SET aliases = CASE
+                        WHEN aliases @> CAST(:alias AS jsonb) THEN aliases
+                        ELSE aliases || CAST(:alias AS jsonb)
+                    END
+                    WHERE id = :id
+                    """
+                ),
+                {"id": found["id"], "alias": alias},
+            )
+            return int(found["id"])
         if PUBLIC_SLUG.fullmatch(found["slug"] or ""):
             fields["slug"] = found["slug"]
         conn.execute(

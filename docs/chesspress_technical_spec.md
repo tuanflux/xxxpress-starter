@@ -88,12 +88,15 @@ backend/
   db.py                            # dotenv, SQLAlchemy engine, schema application
   schema.sql                       # schema idempotent, ALTERs, indexes, seed taxonomy
   api/admin_editor.py              # editor APIs and editor page/asset routes
+  api/admin_kydao.py               # separate Kydao crawler Admin API
   crawlers/xq01_crawler.py          # 01xq HTTP crawler, CLI modes, staging and cursor logic
+  crawlers/kydao_crawler.py         # Kydao directory/game fetch, HTML parsing and raw staging
   crawlers/README.md               # crawler invocation/filter/whitelist documentation
   data/kythu.json                  # sole 01xq player whitelist source
   data/*_dict.json                 # event/opening/name mapping resources referenced by code
   importers/
     xq01_converter.py              # raw 01xq staging -> normalized games and entities
+    kydao_converter.py             # Kydao Base64/move conversion -> normalized games
     ccbridge_pgn_parser.py         # PGN parsing, variations/comments and board setup
     pgn_book_importer.py           # parsed PGN -> games and book/chapter associations
     dhtmlxq_json_importer.py        # DhtmlXQ JSON import code
@@ -106,6 +109,8 @@ backend/
     fix_player_names.py             # player-name maintenance utility
     prune_unknown_games.py          # unknown-game maintenance utility
   services/
+    kydao_crawl_service.py          # Kydao list-page crawl modes, import orchestration and status
+    kydao_directory_service.py      # Kydao player-directory crawl, player upsert and checkpoints
     pikafish_engine.py              # UCI process lifecycle and direct FEN analysis
     game_evaluator.py               # batch match evaluation and summary metrics
   unittest/                         # importer/converter unit-test support
@@ -119,6 +124,7 @@ admin/
   tabs/
     tab-import.js                    # PGN import/history UI
     tab-crawler.js                   # crawler controls/status UI
+    tab-kydao.js                     # Kydao directory/game crawl controls and checkpoint UI
     tab-library.js                   # book/library management UI
     tab-matches.js                   # 01xq match hygiene/filter/evaluation UI
   editor/
@@ -165,10 +171,13 @@ Column lists below describe the final schema after all `ALTER TABLE` statements 
 | `chapter_games` | `chapter_id BIGINT NOT NULL FK -> chapters.id ON DELETE CASCADE`; `game_id BIGINT NOT NULL FK -> games.id ON DELETE CASCADE`; `sort_order INTEGER NOT NULL` | Composite PK `(chapter_id,game_id)`; index `chapter_games_game_idx(game_id)`. |
 | `pgn_import_logs` | `id BIGSERIAL*`; `game_id BIGINT FK -> games.id ON DELETE SET NULL`; `chapter_id BIGINT FK -> chapters.id ON DELETE SET NULL`; `category_name TEXT NOT NULL`; `book_name TEXT NOT NULL`; `chapter_name TEXT NOT NULL`; `filename TEXT NOT NULL`; `title TEXT NOT NULL`; `status TEXT NOT NULL`; `main_moves_count INTEGER NOT NULL`; `variations_count INTEGER NOT NULL`; `viewer_url TEXT NOT NULL`; `pipeline_log JSONB NOT NULL`; `created_at TIMESTAMPTZ NOT NULL` | Check `status IN ('success','error')`. Indexes on `game_id`, `(chapter_id,created_at DESC)`, `(created_at DESC)`. |
 | `raw_01xq_games` | `source_id BIGINT*`; `comm_id TEXT`; `game_json JSONB NOT NULL`; `analysis_json JSONB`; `convert_status TEXT NOT NULL`; `convert_error TEXT`; `fetched_at TIMESTAMPTZ NOT NULL`; `converted_at TIMESTAMPTZ` | Check `convert_status IN ('pending','converted','failed','skipped')`. Indexes on `comm_id`, `convert_status`. |
+| `raw_kydao_games` | `source_ref TEXT*`; `game_json JSONB NOT NULL`; `convert_status TEXT NOT NULL`; `convert_error TEXT`; `fetched_at TIMESTAMPTZ NOT NULL`; `converted_at TIMESTAMPTZ` | Check `convert_status IN ('pending','converted','failed','duplicate')`; index on `convert_status`. The opaque Kydao game ID is the source key. |
+| `kydao_crawl_state` | `state_key TEXT*`; `scope TEXT NOT NULL`; `directory_filter TEXT NOT NULL`; `directory_page INTEGER NOT NULL`; `directory_index INTEGER NOT NULL`; `current_player_id TEXT`; `current_player_name TEXT`; `completed BOOLEAN NOT NULL`; `meta JSONB NOT NULL`; `updated_at TIMESTAMPTZ NOT NULL` | Scope is `directory` or `selected`; directory filter is `vietnam`, `champions` or `all`. Stores directory cursor and target signature. |
+| `kydao_crawl_players` | `scope TEXT NOT NULL`; `directory_filter TEXT NOT NULL`; `kydao_player_id TEXT NOT NULL`; `profile_url TEXT NOT NULL`; `player_name TEXT NOT NULL`; `nickname TEXT`; `player_id BIGINT FK -> players.id ON DELETE SET NULL`; `expected_games INTEGER`; `status TEXT NOT NULL`; `last_game_page INTEGER NOT NULL`; `games_processed INTEGER NOT NULL`; `updated_at TIMESTAMPTZ NOT NULL` | Composite PK `(scope,directory_filter,kydao_player_id)`; status is `pending`, `in_progress` or `completed`; index on `(scope,directory_filter,status,updated_at)`. |
 | `ignored_01xq_games` | `source_game_id BIGINT*`; `reason TEXT NOT NULL`; `rejected_at TIMESTAMPTZ NOT NULL` | Primary key prevents duplicate blacklist entries. |
 | `crawler_state` | `source_name TEXT*`; `newest_id BIGINT`; `oldest_id BIGINT`; `last_run_at TIMESTAMPTZ`; `meta JSONB NOT NULL` | Primary key `source_name`; `meta` stores crawler progress, including per-player cursors. |
 
-Common defaults include empty descriptions, active/published flags, JSONB empty arrays/objects, and timestamps set to `now()` as declared in SQL. Indexes on `games`: `games_title_idx(title)`, `games_played_year_idx(played_year)`, `games_event_idx(event_id)`, `games_red_player_idx(red_player_id)`, `games_black_player_idx(black_player_id)`, `games_excitement_idx(excitement)`, partial `games_deleted_at_idx(deleted_at) WHERE deleted_at IS NOT NULL`, and partial `games_hygiene_status_idx(hygiene_status) WHERE source_type='01xq'`. Several FK indexes are declared separately as above; there are no additional constraints unless listed in `schema.sql`.
+Common defaults include empty descriptions, active/published flags, JSONB empty arrays/objects, and timestamps set to `now()` as declared in SQL. Indexes on `games`: `games_title_idx(title)`, `games_played_year_idx(played_year)`, `games_event_idx(event_id)`, `games_red_player_idx(red_player_id)`, `games_black_player_idx(black_player_id)`, `games_excitement_idx(excitement)`, partial `games_deleted_at_idx(deleted_at) WHERE deleted_at IS NOT NULL`, partial `games_hygiene_status_idx(hygiene_status) WHERE source_type='01xq'`, and partial unique `games_kydao_source_ref_uidx(source_ref) WHERE source_type='kydao' AND source_ref IS NOT NULL`. Several FK indexes are declared separately as above; there are no additional constraints unless listed in `schema.sql`.
 
 ### 4.3 Logical separation and flow
 
@@ -180,6 +189,15 @@ Common defaults include empty descriptions, active/published flags, JSONB empty 
 4. `game_hygiene.py`/Admin scans update `games.hygiene_status` and `games.hygiene_issues`. Admin trash/restore/purge separately manage soft deletion and the 01xq blacklist.
 5. Optional batch evaluation stores red-perspective analysis in `games.ai_analysis`, with summary fields in `games.excitement` and `games.volatility`.
 6. `/api/matches` and its filters expose list summaries; `/api/matches/{slug}` supplies move data to public Viewer/Quick Preview.
+
+**Kho Ván Đấu / kydao.net**
+
+1. `kydao_crawler.py` fetches the `/van-dau?page=N` listing or the `/ky-thu`, `/ky-thu/ky-vuong`, and `/ky-thu/tat-ca` directories and stages listing/detail payloads in the separate `raw_kydao_games` table. Directory profile pages use `/ky-thu/<name>/<id>` or `/ky-vuong/<name>/<id>` and paginate games with `?page=N`.
+2. Directory parsing separates a leading quoted nickname (straight or curly quotes) from the clean player name. Player upsert matches names/aliases and reuses an existing `players.id`; it fills an empty nickname and an empty country only when the corresponding source supplies a value. It does not replace existing identity fields.
+3. `kydao_converter.py` removes the opaque `source_ref` inserted into Base64 `strMoveList` at the `StartBoard` salt offset, verifies the bytes at that offset, decodes UTF-8, and converts Vietnamese move notation to the same four-digit DhtmlXQ coordinates/initial-position slots used by the internal format. If the offset is absent, it falls back to removing the source ID by value. Source-piece selection checks legal source/destination moves and notation hints, including disambiguation for multiple Advisors/Elephants with matching paths.
+4. The converter maps raw player names through database and `kythu.json` names/aliases, preferring a unique verified player mapping. Verified player names are not overwritten by 01xq translation/conversion: the translator skips `name_verified` rows, and the 01xq converter only adds the source alias when an existing match is verified.
+5. Imported rows share `games`, `players`, and `events` with other sources but use `source_type='kydao'`; the opaque game ID is stored as `source_ref` and protected by a source-specific unique index. Kydao raw staging and crawl checkpoints are separate from 01xq staging/state.
+6. `kydao_crawl_state` stores a directory cursor per selected/directory scope and directory filter. `kydao_crawl_players` stores each source profile, internal player link, expected/processed game counts, status, and last completed game page. A stopped/failed run resumes from persisted directory/player checkpoints; known `source_ref` values are skipped before fetching game detail pages.
 
 **Thư viện Sách**
 
@@ -274,7 +292,13 @@ FastAPI routes are registered in `backend/main.py`, `backend/admin.py` (router p
 
 Crawler admin jobs run in a single daemon thread and use PostgreSQL advisory lock `73190421`; Compose does not define a separate worker service.
 
-### 5.4 Editor API and non-API routes
+### 5.4 Kydao Admin API (`backend/api/admin_kydao.py`)
+
+All routes use the `/api/admin/kydao` prefix. `POST /start` accepts `mode` (`sync-new`, `backfill`, `by-players`, `directory`), page/delay limits, `directory_filter` (`vietnam`, `champions`, `all`), optional internal `player_ids` or `player_names`, player-filter control, and `reset_checkpoint`; it starts the single in-process crawler job and returns 409 if another Kydao job is running. `POST /preview` is restricted to page one and performs a read-only listing/player-map/detail preview. `GET /players` returns the default target roster. `GET /status?after=N` returns job state and log entries. `GET /checkpoint?scope=directory|selected&directory_filter=...` returns persistent directory/player progress. `POST /stop` requests cooperative stop.
+
+The `sync-new` and `backfill` modes use the game-list endpoint; filtered listings are checked against selected names/aliases and known source references before detail fetch. `by-players` discovers selected profiles from the directory and scans their profile game pages. `directory` walks a chosen directory tab sequentially and crawls each listed player's games. A page limit of zero means unbounded for the directory/profile crawl modes. These are Admin-only routes; no separate Kydao public API is added.
+
+### 5.5 Editor API and non-API routes
 
 | Method and path | Inputs | Response | Side effects/errors |
 |---|---|---|---|
@@ -398,6 +422,8 @@ Mode-specific validation is performed before execution. Normal request delay is 
 
 `by-players` whitelist source is only `backend/data/kythu.json`, a JSON array with usable `zh`; fields used include `zh`, `pinyin`, `vi`, `nickname`. Name matching normalizes whitespace/case across Chinese, Vietnamese and Pinyin names. `--only-nicknamed` selects entries with a non-empty nickname. Search uses the entry's Chinese name. PostgreSQL `players` is not used as the target whitelist, though conversion can create an opponent absent from whitelist to satisfy game-player relations.
 
+When matching whitelist names, `xq01_crawler.py` also checks each entry's optional `aliases` array for whitelist filtering and player resolution. `player_translator.sync_players()` skips rows with `name_verified=true`; `xq01_converter.upsert_player()` preserves verified player identity fields and adds a missing source alias instead of replacing the row.
+
 Dedup/staging:
 
 - Before fetch, check staged `source_id`/`comm_id`, normalized 01xq `games`, and ignored source IDs.
@@ -409,7 +435,18 @@ Dedup/staging:
 
 Short draws are controlled by two separate features: crawler `--min-draw-ply` (0 disables) and Admin archive filter `exclude_short_draws`, which excludes draws below the current `<40` boundary; tests cover 39 versus 40. These settings are not interchangeable.
 
-### 7.2 Import/export paths
+### 7.2 kydao.net crawler and converter
+
+The Kydao source adapter is independent of `xq01_crawler.py`:
+
+- Listing URL: `https://kydao.net/van-dau?page={page}`. Player directories are `/ky-thu?page=N` (Vietnam), `/ky-thu/ky-vuong?page=N` (champions), and `/ky-thu/tat-ca?page=N` (all). Directory profile links use `/ky-thu/<name>/<id>` or `/ky-vuong/<name>/<id>`; profile game listings paginate with `?page=N`. The crawler parses these pages locally and can fall back to `iframe#game` on legacy detail pages.
+- `source_ref` is the opaque game ID from the source URL, not an incrementing integer. `raw_kydao_games` is keyed by this value; raw status is `pending`, `converted`, `failed`, or `duplicate`. `games` rows use `source_type='kydao'`.
+- `sync-new` scans the game listing from page 1 and stops after the configured consecutive-known threshold. `backfill` scans an explicit page range. Both can apply player filtering at listing level before fetching detail. `by-players` walks selected player profiles discovered in the directory; `directory` walks every player in a chosen directory tab. Profile/directory progress is persisted separately in the two Kydao checkpoint tables.
+- Directory records retain `nickname` separately from `clean_name`. A leading `"nickname" Name` or `“nickname” Name` is split; an unquoted label is treated as the clean name. Upsert reuses a unique database player match by normalized name/alias; it fills only empty optional identity fields and does not overwrite existing names, Pinyin or country. Newly seen players may be inserted with the clean name, nickname and source country.
+- Detail pages provide `beginFEN`, `startColor`, `strMoveList`, and a `StartBoard(game_id, salt_offset, ...)` call. The converter validates that `strMoveList[salt_offset:salt_offset+len(game_id)]` equals the source ID before removing it, then strips whitespace, restores Base64 padding and decodes UTF-8. Without an offset it falls back to removing the ID string. Vietnamese piece symbols (`X/M/P/C/S/V/T`) and `.`/`/`/`-` actions are converted to four-digit DhtmlXQ coordinates. Source selection filters by legal move and destination, and `t`/`s` hints disambiguate front/rear pieces including Advisors/Elephants.
+- Preview is read-only and restricted to the first game-list page; it resolves roster IDs and fetches at most one detail page to validate decoded move count/coordinates. The CLI and Admin UI can start real crawl modes; do not use them as a preview/test command against a production database.
+
+### 7.3 Import/export paths
 
 - Admin PGN upload accepts `.pgn` only; at most 10 files and 20 MiB total. Dry-run is default. Parser supports encoding fallbacks, variations/comments/NAGs and custom FEN; PGN book importer creates normalized games and chapter links.
 - DhtmlXQ move branches/comments are represented in structured game data and exported back to PGN by `dhtmlxq_pgn_exporter.py`.
@@ -432,6 +469,7 @@ admin/index.html
        -> tabs/tab-library.js
        -> tabs/tab-matches.js
             -> shared admin services; library service for promote flow
+       -> tabs/tab-kydao.js -> /api/admin/kydao/*
 
 admin/editor/index.html
   -> admin/editor/editor.js
@@ -448,9 +486,9 @@ index.html
   -> js/shell.js
 ```
 
-`admin-core.js` owns shared DOM/API/format/dialog utilities and state/service registry; it supplies common context to tabs and invokes tab activation. Admin tabs are separate ES modules, not independent backend services.
+`admin-core.js` owns shared DOM/API/format/dialog utilities and state/service registry; it supplies common context to tabs and invokes tab activation. Admin tabs are separate ES modules, not independent backend services. Kydao has its own UI module and FastAPI router; it does not extend the 01xq tab or crawler module.
 
-Asset versioning observed in `index.html` and `admin/index.html` uses `?v=...`. Current references in `index.html` are `style.css?v=44`, `board-renderer.css?v=3`, `eval-analysis.css?v=4`, `board-renderer.js?v=3`, `eval-analysis.js?v=6`, `pcb_tree.js?v=16`, `app.js?v=38`, and `shell.js?v=12`. Shared Admin references in `admin/index.html` are `admin.css?v=2`, `admin-wide.css?v=8`, `eval-analysis.css?v=4`, `board-renderer.css?v=3`, and `admin.js?v=12`. `admin/editor/index.html` references `editor.js?v=3` and `editor.css` without a version; `editor.js` imports `board-renderer.js?v=3` plus local Editor modules without query versions. **Cache-busting rule:** whenever static JS/CSS changes, increment its existing `?v=` or add one to an unversioned HTML/module reference, including affected imports, so browsers do not reuse stale assets. These source values do not prove what a running container serves. Compose copies static files into the image and does not bind-mount them; deploy source/static changes with `docker compose up -d --build --force-recreate backend`.
+Asset versioning observed in `index.html` and `admin/index.html` uses `?v=...`. Current references in `index.html` are `style.css?v=44`, `board-renderer.css?v=3`, `eval-analysis.css?v=4`, `board-renderer.js?v=3`, `eval-analysis.js?v=6`, `pcb_tree.js?v=16`, `app.js?v=38`, and `shell.js?v=12`. Shared Admin references in `admin/index.html` are `admin.css?v=2`, `admin-wide.css?v=8`, `eval-analysis.css?v=4`, `board-renderer.css?v=3`, and `admin.js?v=14`; `admin.js` imports `tabs/tab-kydao.js?v=2`. `admin/editor/index.html` references `editor.js?v=3` and `editor.css` without a version; `editor.js` imports `board-renderer.js?v=3` plus local Editor modules without query versions. **Cache-busting rule:** whenever static JS/CSS changes, increment its existing `?v=` or add one to an unversioned HTML/module reference, including affected imports, so browsers do not reuse stale assets. These source values do not prove what a running container serves. Compose copies static files into the image and does not bind-mount them; deploy source/static changes with `docker compose up -d --build --force-recreate backend`.
 
 ### 8.2 Public Viewer, match list and QUICK PREVIEW state
 

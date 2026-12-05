@@ -81,11 +81,21 @@ def load_whitelist(only_nicknamed: bool = False) -> list[dict[str, Any]]:
     return selected
 
 
+def _player_name_values(player: dict[str, Any]) -> tuple[Any, ...]:
+    aliases = player.get("aliases")
+    return (
+        player.get("zh"),
+        player.get("vi"),
+        player.get("pinyin"),
+        *(aliases if isinstance(aliases, list) else ()),
+    )
+
+
 def whitelist_names(players: list[dict[str, Any]]) -> set[str]:
     return {
         normalized
         for player in players
-        for value in (player.get("zh"), player.get("vi"), player.get("pinyin"))
+        for value in _player_name_values(player)
         if (normalized := normalize_player_name(value))
     }
 
@@ -100,7 +110,7 @@ def resolve_players(tokens: list[str], players: list[dict[str, Any]]) -> list[di
     by_name = {
         normalize_player_name(value): player
         for player in players
-        for value in (player.get("zh"), player.get("vi"), player.get("pinyin"))
+        for value in _player_name_values(player)
         if normalize_player_name(value)
     }
     resolved = []
