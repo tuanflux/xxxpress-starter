@@ -14,14 +14,35 @@ CREATE TABLE IF NOT EXISTS categories (
 
 CREATE TABLE IF NOT EXISTS site_menu_items (
     id BIGSERIAL PRIMARY KEY,
+    parent_id BIGINT REFERENCES site_menu_items(id) ON DELETE CASCADE,
+    source_category_id BIGINT REFERENCES categories(id) ON DELETE SET NULL,
+    is_clickable BOOLEAN NOT NULL DEFAULT TRUE,
     label TEXT NOT NULL CHECK (length(trim(label)) BETWEEN 1 AND 100),
-    href TEXT NOT NULL CHECK (length(trim(href)) BETWEEN 2 AND 500),
+    href TEXT NOT NULL,
     purpose TEXT NOT NULL DEFAULT '',
     sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0),
     is_published BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT site_menu_items_href_check CHECK (
+        (is_clickable = FALSE AND (trim(href) IN ('', '#') OR length(trim(href)) BETWEEN 2 AND 500))
+        OR (is_clickable = TRUE AND length(trim(href)) BETWEEN 2 AND 500)
+    )
 );
+
+ALTER TABLE site_menu_items ADD COLUMN IF NOT EXISTS parent_id BIGINT REFERENCES site_menu_items(id) ON DELETE CASCADE;
+ALTER TABLE site_menu_items ADD COLUMN IF NOT EXISTS source_category_id BIGINT REFERENCES categories(id) ON DELETE SET NULL;
+ALTER TABLE site_menu_items ADD COLUMN IF NOT EXISTS is_clickable BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE site_menu_items DROP CONSTRAINT IF EXISTS site_menu_items_href_check;
+ALTER TABLE site_menu_items ADD CONSTRAINT site_menu_items_href_check CHECK (
+    (is_clickable = FALSE AND (trim(href) IN ('', '#') OR length(trim(href)) BETWEEN 2 AND 500))
+    OR (is_clickable = TRUE AND length(trim(href)) BETWEEN 2 AND 500)
+);
+CREATE INDEX IF NOT EXISTS site_menu_items_parent_order_idx ON site_menu_items(parent_id,sort_order,id);
+DROP INDEX IF EXISTS site_menu_items_source_category_uidx;
+CREATE UNIQUE INDEX IF NOT EXISTS site_menu_items_source_parent_uidx
+    ON site_menu_items(source_category_id, COALESCE(parent_id, 0))
+    WHERE source_category_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS site_menu_seed_state (
     id SMALLINT PRIMARY KEY CHECK (id = 1),
@@ -29,6 +50,13 @@ CREATE TABLE IF NOT EXISTS site_menu_seed_state (
 );
 
 INSERT INTO site_menu_seed_state(id) VALUES(1) ON CONFLICT(id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS site_menu_kypho_seed_state (
+    id SMALLINT PRIMARY KEY CHECK (id = 1),
+    seeded BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+INSERT INTO site_menu_kypho_seed_state(id) VALUES(1) ON CONFLICT(id) DO NOTHING;
 
 INSERT INTO site_menu_items(label,href,purpose,sort_order,is_published)
 SELECT seed.label,seed.href,seed.purpose,seed.sort_order,TRUE
@@ -83,6 +111,11 @@ CREATE TABLE IF NOT EXISTS books (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     is_published BOOLEAN NOT NULL DEFAULT TRUE
 );
+
+ALTER TABLE site_menu_items ADD COLUMN IF NOT EXISTS source_book_id BIGINT REFERENCES books(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS site_menu_items_source_book_parent_uidx
+    ON site_menu_items(source_book_id, COALESCE(parent_id, 0))
+    WHERE source_book_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS chapters (
     id BIGSERIAL PRIMARY KEY,
@@ -345,11 +378,7 @@ VALUES
     (NULL, 'ky_pho', 'Tàn cuộc', 'tan-cuoc', '', 3),
     (NULL, 'ky_pho', 'Sát cuộc', 'sat-cuoc', '', 4),
     (NULL, 'ky_pho', 'Phi đao', 'phi-dao', '', 5)
-ON CONFLICT (slug) DO UPDATE SET
-    name = EXCLUDED.name,
-    sort_order = EXCLUDED.sort_order,
-    parent_id = EXCLUDED.parent_id,
-    is_active = TRUE;
+ON CONFLICT (slug) DO NOTHING;
 
 INSERT INTO categories (parent_id, menu_group, name, slug, description, sort_order)
 SELECT p.id, 'ky_pho', v.name, v.slug, '', v.sort_order
@@ -363,8 +392,4 @@ JOIN (
         ('Nghịch pháo', 'nghich-phao', 5)
 ) AS v(name, slug, sort_order) ON TRUE
 WHERE p.slug = 'khai-cuoc'
-ON CONFLICT (slug) DO UPDATE SET
-    name = EXCLUDED.name,
-    parent_id = EXCLUDED.parent_id,
-    sort_order = EXCLUDED.sort_order,
-    is_active = TRUE;
+ON CONFLICT (slug) DO NOTHING;

@@ -9,7 +9,7 @@ from unittest.mock import patch
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.pool import StaticPool
 
-from backend import main
+from backend import db, main
 from backend.api import admin_auth as auth_api
 from backend.api import admin_content
 from backend.services import admin_auth
@@ -44,12 +44,40 @@ class AdminAuthRouteTests(unittest.TestCase):
         @event.listens_for(self.engine, "connect")
         def register_sqlite_functions(connection, _record):
             connection.create_function("now", 0, lambda: datetime.now(timezone.utc).isoformat())
+            connection.execute("PRAGMA foreign_keys=ON")
 
         @event.listens_for(self.engine, "before_cursor_execute", retval=True)
         def remove_postgres_lock_clause(_connection, _cursor, statement, parameters, _context, _executemany):
             return re.sub(r"\s+FOR UPDATE\b", "", statement, flags=re.IGNORECASE), parameters
 
         with self.engine.begin() as conn:
+            conn.execute(text("""CREATE TABLE categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, parent_id INTEGER REFERENCES categories(id),
+                menu_group TEXT NOT NULL, name TEXT NOT NULL, slug TEXT NOT NULL UNIQUE,
+                sort_order INTEGER NOT NULL DEFAULT 0, is_active BOOLEAN NOT NULL DEFAULT TRUE,
+                is_published BOOLEAN NOT NULL DEFAULT TRUE
+            )"""))
+            conn.execute(text("""CREATE TABLE books (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category_id INTEGER NOT NULL REFERENCES categories(id),
+                title TEXT NOT NULL, slug TEXT NOT NULL UNIQUE, sort_order INTEGER NOT NULL DEFAULT 0,
+                is_published BOOLEAN NOT NULL DEFAULT TRUE
+            )"""))
+            conn.execute(text("""CREATE TABLE chapters (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                book_id INTEGER NOT NULL REFERENCES books(id),
+                title TEXT NOT NULL, slug TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0, is_published BOOLEAN NOT NULL DEFAULT TRUE
+            )"""))
+            conn.execute(text("""CREATE TABLE games (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, is_published BOOLEAN NOT NULL DEFAULT TRUE,
+                deleted_at TEXT
+            )"""))
+            conn.execute(text("""CREATE TABLE chapter_games (
+                chapter_id INTEGER NOT NULL REFERENCES chapters(id),
+                game_id INTEGER NOT NULL REFERENCES games(id), sort_order INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY(chapter_id,game_id)
+            )"""))
             conn.execute(text("""CREATE TABLE admin_users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE,
                 display_name TEXT NOT NULL, role TEXT NOT NULL, is_active BOOLEAN NOT NULL,
@@ -63,12 +91,21 @@ class AdminAuthRouteTests(unittest.TestCase):
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )"""))
             conn.execute(text("""CREATE TABLE site_menu_items (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, href TEXT NOT NULL,
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                parent_id INTEGER REFERENCES site_menu_items(id) ON DELETE CASCADE,
+                source_category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+                source_book_id INTEGER REFERENCES books(id) ON DELETE SET NULL,
+                is_clickable BOOLEAN NOT NULL DEFAULT TRUE,
+                label TEXT NOT NULL, href TEXT NOT NULL,
                 purpose TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0,
                 is_published BOOLEAN NOT NULL DEFAULT TRUE,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )"""))
+            conn.execute(text("""CREATE TABLE site_menu_kypho_seed_state (
+                id INTEGER PRIMARY KEY, seeded BOOLEAN NOT NULL DEFAULT FALSE
+            )"""))
+            conn.execute(text("INSERT INTO site_menu_kypho_seed_state(id,seeded) VALUES(1,FALSE)"))
             self.admin_id = conn.execute(text("""INSERT INTO admin_users
                 (username,display_name,role,is_active,password_hash)
                 VALUES('administrator','Administrator','admin',TRUE,:password_hash) RETURNING id"""),
@@ -234,6 +271,9 @@ class AdminAuthRouteTests(unittest.TestCase):
         self.assertEqual([item["label"] for item in public_items], ["Ván cờ"])
         self.assertNotIn("purpose", public_items[0])
         self.assertNotIn("id", public_items[0])
+        self.assertIn("depth", public_items[0])
+        self.assertIn("has_children", public_items[0])
+        self.assertIn("is_clickable", public_items[0])
 
         updated = self.request("PUT", f"/api/admin/menu-items/{first_id}", {
             "label": "Tin tức", "href": "#/tin-tuc", "purpose": "news", "sort_order": 1, "is_published": True,
@@ -245,6 +285,283 @@ class AdminAuthRouteTests(unittest.TestCase):
         self.assertEqual([item["label"] for item in self.request("GET", "/api/menu/main")["json"]["items"]], ["Tin tức"])
         self.assertEqual(self.request("DELETE", f"/api/admin/menu-items/{first_id}", cookie=self.admin_cookie)["status"], 200)
         self.assertEqual(self.request("GET", "/api/menu/main")["json"]["items"], [])
+
+    def test_hierarchical_menu_depth_cycles_holders_and_public_filtering(self):
+        invalid_holder = self.request("POST", "/api/admin/menu-items", {
+            "label": "Holder không hợp lệ", "href": "javascript:alert(1)", "is_clickable": False,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(invalid_holder["status"], 422)
+
+        root = self.request("POST", "/api/admin/menu-items", {
+            "label": "Nhóm chính", "href": "#/nhom-chinh", "sort_order": 1,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(root["status"], 201)
+        root_id = root["json"]["item"]["id"]
+
+        holder = self.request("POST", "/api/admin/menu-items", {
+            "label": "Nhóm con", "href": "", "parent_id": root_id,
+            "is_clickable": False, "sort_order": 1,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(holder["status"], 201)
+        holder_id = holder["json"]["item"]["id"]
+        self.assertEqual(holder["json"]["item"]["href"], "#")
+        self.assertEqual(holder["json"]["item"]["depth"], 1)
+
+        leaf = self.request("POST", "/api/admin/menu-items", {
+            "label": "Mục cuối", "href": "#/muc-cuoi", "parent_id": holder_id,
+            "sort_order": 1,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(leaf["status"], 201)
+        leaf_id = leaf["json"]["item"]["id"]
+        self.assertEqual(leaf["json"]["item"]["depth"], 2)
+
+        with self.engine.connect() as conn:
+            stored_href, stored_clickable = conn.execute(text(
+                "SELECT href,is_clickable FROM site_menu_items WHERE id=:id"
+            ), {"id": holder_id}).one()
+        self.assertEqual(stored_href, "#")
+        self.assertFalse(stored_clickable)
+
+        other_root = self.request("POST", "/api/admin/menu-items", {
+            "label": "Nhóm phụ", "href": "#/nhom-phu", "is_published": False,
+        }, cookie=self.admin_cookie)
+        other_root_id = other_root["json"]["item"]["id"]
+        moved_holder = self.request("PUT", f"/api/admin/menu-items/{holder_id}", {
+            "label": "Nhóm con", "href": "#", "parent_id": other_root_id,
+            "is_clickable": False, "is_published": True,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(moved_holder["status"], 200)
+        self.assertEqual(moved_holder["json"]["item"]["parent_id"], other_root_id)
+        restored_holder = self.request("PUT", f"/api/admin/menu-items/{holder_id}", {
+            "label": "Nhóm con", "href": "#", "parent_id": root_id,
+            "is_clickable": False, "is_published": True,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(restored_holder["status"], 200)
+        self.assertEqual(restored_holder["json"]["item"]["parent_id"], root_id)
+        self.assertEqual(self.request("DELETE", f"/api/admin/menu-items/{other_root_id}", cookie=self.admin_cookie)["status"], 200)
+
+        public = self.request("GET", "/api/menu/main")["json"]["items"]
+        self.assertEqual(len(public), 1)
+        self.assertTrue(public[0]["has_children"])
+        self.assertNotIn("id", public[0])
+        self.assertTrue(public[0]["children"][0]["has_children"])
+        self.assertFalse(public[0]["children"][0]["is_clickable"])
+        self.assertEqual(public[0]["children"][0]["depth"], 1)
+        self.assertEqual(public[0]["children"][0]["children"][0]["depth"], 2)
+        admin_items = self.request("GET", "/api/admin/menu-items", cookie=self.admin_cookie)["json"]["items"]
+        self.assertEqual(admin_items[0]["children"][0]["parent_id"], root_id)
+        self.assertEqual(admin_items[0]["children"][0]["children"][0]["id"], leaf_id)
+
+        self.assertEqual(self.request("PUT", f"/api/admin/menu-items/{root_id}", {
+            "label": "Nhóm chính", "href": "#/nhom-chinh", "parent_id": root_id,
+        }, cookie=self.admin_cookie)["status"], 422)
+        self.assertEqual(self.request("PUT", f"/api/admin/menu-items/{root_id}", {
+            "label": "Nhóm chính", "href": "#/nhom-chinh", "parent_id": leaf_id,
+        }, cookie=self.admin_cookie)["status"], 422)
+        too_deep = self.request("POST", "/api/admin/menu-items", {
+            "label": "Cấp bốn", "href": "#/cap-bon", "parent_id": leaf_id,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(too_deep["status"], 422)
+
+        hidden_root = self.request("PATCH", f"/api/admin/menu-items/{root_id}/publish", {
+            "is_published": False,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(hidden_root["status"], 200)
+        self.assertEqual(self.request("GET", "/api/menu/main")["json"]["items"], [])
+
+        self.request("PATCH", f"/api/admin/menu-items/{root_id}/publish", {
+            "is_published": True,
+        }, cookie=self.admin_cookie)
+        self.request("PATCH", f"/api/admin/menu-items/{holder_id}/publish", {
+            "is_published": False,
+        }, cookie=self.admin_cookie)
+        public_after_parent_hidden = self.request("GET", "/api/menu/main")["json"]["items"]
+        self.assertEqual(len(public_after_parent_hidden), 1)
+        self.assertFalse(public_after_parent_hidden[0]["has_children"])
+        self.assertEqual(public_after_parent_hidden[0]["children"], [])
+
+        deleted = self.request("DELETE", f"/api/admin/menu-items/{root_id}", cookie=self.admin_cookie)
+        self.assertEqual(deleted["status"], 200)
+        with self.engine.connect() as conn:
+            remaining = conn.execute(text("SELECT count(*) FROM site_menu_items")).scalar_one()
+        self.assertEqual(remaining, 0)
+
+    def test_holder_keeps_destination_when_clickability_changes(self):
+        created = self.request("POST", "/api/admin/menu-items", {
+            "label": "Mục chờ", "href": "#", "is_clickable": False,
+        }, cookie=self.admin_cookie)
+        item_id = created["json"]["item"]["id"]
+        held = self.request("PUT", f"/api/admin/menu-items/{item_id}", {
+            "label": "Mục chờ", "href": "#/saved-destination", "is_clickable": False,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(held["status"], 200)
+        self.assertEqual(held["json"]["item"]["href"], "#/saved-destination")
+
+        enabled = self.request("PUT", f"/api/admin/menu-items/{item_id}", {
+            "label": "Mục chờ", "href": "#/saved-destination", "is_clickable": True,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(enabled["status"], 200)
+        self.assertEqual(enabled["json"]["item"]["href"], "#/saved-destination")
+
+        with self.engine.connect() as conn:
+            stored_href, stored_clickable = conn.execute(text(
+                "SELECT href,is_clickable FROM site_menu_items WHERE id=:id"
+            ), {"id": item_id}).one()
+        self.assertEqual(stored_href, "#/saved-destination")
+        self.assertTrue(stored_clickable)
+
+    def test_kypho_category_import_preserves_source_data_and_public_tree(self):
+        with self.engine.begin() as conn:
+            root_id = conn.execute(text("""INSERT INTO site_menu_items
+                (label,href,purpose,sort_order,is_published) VALUES('Kỳ phổ','#/ky-pho','',5,TRUE)
+                RETURNING id""")).scalar_one()
+            conn.execute(text("""INSERT INTO categories
+                (id,parent_id,menu_group,name,slug,sort_order,is_active,is_published)
+                VALUES(101,NULL,'ky_pho','Khai cuộc','khai-cuoc',1,TRUE,TRUE),
+                      (102,101,'ky_pho','Pháo đầu','phao-dau',2,TRUE,FALSE)"""))
+
+        category_tree = self.request("GET", "/api/admin/menu-categories", cookie=self.admin_cookie)
+        self.assertEqual(category_tree["status"], 200)
+        categories = category_tree["json"]["categories"]
+        self.assertEqual(categories[0]["id"], 101)
+        self.assertEqual(categories[0]["href"], "#/ky-pho/muc/khai-cuoc")
+        self.assertEqual(categories[0]["children"][0]["href"], "#/ky-pho/muc/phao-dau")
+        self.assertFalse(categories[0]["is_imported"])
+
+        imported = self.request("POST", "/api/admin/menu-items/import-categories", {
+            "category_id": 101, "parent_id": root_id, "include_children": True,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(imported["status"], 201)
+        self.assertEqual(imported["json"]["imported_count"], 2)
+        item = imported["json"]["item"]
+        self.assertEqual(item["parent_id"], root_id)
+        self.assertEqual(item["href"], "#/ky-pho/muc/khai-cuoc")
+        self.assertFalse(item["children"][0]["is_published"])
+        imported_tree = self.request("GET", "/api/admin/menu-categories", cookie=self.admin_cookie)["json"]["categories"]
+        self.assertTrue(imported_tree[0]["is_imported"])
+
+        alternate_parent = self.request("POST", "/api/admin/menu-items", {
+            "label": "Menu phụ", "href": "#/menu-phu", "sort_order": 6,
+        }, cookie=self.admin_cookie)["json"]["item"]["id"]
+        copied = self.request("POST", "/api/admin/menu-items/import-categories", {
+            "category_id": 101, "parent_id": alternate_parent, "include_children": True,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(copied["status"], 201)
+        self.assertEqual(copied["json"]["imported_count"], 2)
+        self.assertEqual(copied["json"]["item"]["parent_id"], alternate_parent)
+
+        public = self.request("GET", "/api/menu/main")["json"]["items"]
+        kypho_root = next(menu_item for menu_item in public if menu_item["label"] == "Kỳ phổ")
+        self.assertEqual(kypho_root["children"][0]["href"], "#/ky-pho/muc/khai-cuoc")
+        self.assertEqual(kypho_root["children"][0]["children"], [])
+        self.assertEqual(
+            self.request("POST", "/api/admin/menu-items/import-categories", {
+                "category_id": 101, "parent_id": root_id, "include_children": True,
+            }, cookie=self.admin_cookie)["status"],
+            409,
+        )
+        with self.engine.connect() as conn:
+            source_rows = conn.execute(text(
+                "SELECT id,name,is_published FROM categories ORDER BY id"
+            )).all()
+            menu_source_rows = conn.execute(text("""SELECT source_category_id,href
+                FROM site_menu_items WHERE source_category_id IS NOT NULL ORDER BY source_category_id""")).all()
+        self.assertEqual(source_rows, [(101, "Khai cuộc", 1), (102, "Pháo đầu", 0)])
+        self.assertEqual(menu_source_rows, [
+            (101, "#/ky-pho/muc/khai-cuoc"),
+            (101, "#/ky-pho/muc/khai-cuoc"),
+            (102, "#/ky-pho/muc/phao-dau"),
+            (102, "#/ky-pho/muc/phao-dau"),
+        ])
+
+    def test_kypho_book_import_uses_public_book_route_and_parent_scoped_duplicate(self):
+        with self.engine.begin() as conn:
+            category_id = conn.execute(text("""INSERT INTO categories
+                (id,parent_id,menu_group,name,slug,sort_order,is_active,is_published)
+                VALUES(301,NULL,'ky_pho','Tàn cuộc','tan-cuoc',1,TRUE,TRUE) RETURNING id""")).scalar_one()
+            conn.execute(text("""INSERT INTO books(id,category_id,title,slug,sort_order,is_published)
+                VALUES(401,:category_id,'Sách tàn cuộc','sach-tan-cuoc',4,TRUE)"""),
+                {"category_id": category_id})
+            conn.execute(text("""INSERT INTO chapters(id,book_id,title,slug,sort_order,is_published)
+                VALUES(501,401,'Chương đầu','chuong-dau',1,TRUE)"""))
+            conn.execute(text("INSERT INTO games(id,is_published) VALUES(601,TRUE)"))
+            conn.execute(text("INSERT INTO chapter_games(chapter_id,game_id,sort_order) VALUES(501,601,1)"))
+
+        listing = self.request("GET", "/api/admin/menu-books", cookie=self.admin_cookie)
+        self.assertEqual(listing["status"], 200)
+        book = listing["json"]["books"][0]
+        self.assertEqual(book["category_name"], "Tàn cuộc")
+        self.assertEqual(book["game_count"], 1)
+        self.assertEqual(book["href"], "#/ky-pho/sach-tan-cuoc/chuong-dau")
+
+        parent_id = self.request("POST", "/api/admin/menu-items", {
+            "label": "Tàn cuộc", "href": "#/ky-pho/muc/tan-cuoc",
+        }, cookie=self.admin_cookie)["json"]["item"]["id"]
+        imported = self.request("POST", "/api/admin/menu-items/import-books", {
+            "book_id": 401, "parent_id": parent_id, "is_published": False,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(imported["status"], 201)
+        item = imported["json"]["item"]
+        self.assertEqual(item["label"], "Sách tàn cuộc")
+        self.assertEqual(item["href"], "#/ky-pho/sach-tan-cuoc/chuong-dau")
+        self.assertEqual(item["parent_id"], parent_id)
+        self.assertFalse(item["is_published"])
+
+        duplicate = self.request("POST", "/api/admin/menu-items/import-books", {
+            "book_id": 401, "parent_id": parent_id,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(duplicate["status"], 409)
+
+        alternate_parent = self.request("POST", "/api/admin/menu-items", {
+            "label": "Sách khác", "href": "#/sach-khac",
+        }, cookie=self.admin_cookie)["json"]["item"]["id"]
+        copied = self.request("POST", "/api/admin/menu-items/import-books", {
+            "book_id": 401, "parent_id": alternate_parent,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(copied["status"], 201)
+        self.assertEqual(copied["json"]["item"]["parent_id"], alternate_parent)
+
+        with self.engine.begin() as conn:
+            conn.execute(text("INSERT INTO books(id,category_id,title,slug) VALUES(402,:category_id,'Chưa sẵn sàng','chua-san-sang')"),
+                {"category_id": category_id})
+        unavailable = self.request("POST", "/api/admin/menu-items/import-books", {
+            "book_id": 402, "parent_id": parent_id,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(unavailable["status"], 409)
+        with self.engine.connect() as conn:
+            source_book = conn.execute(text("SELECT title,slug FROM books WHERE id=401")).one()
+        self.assertEqual(source_book, ("Sách tàn cuộc", "sach-tan-cuoc"))
+
+    def test_kypho_menu_seed_runs_once_and_keeps_menu_depth_limit(self):
+        with self.engine.begin() as conn:
+            conn.execute(text("""INSERT INTO site_menu_items
+                (label,href,purpose,sort_order,is_published) VALUES('Kỳ phổ','#/ky-pho','',5,TRUE)"""))
+            conn.execute(text("""INSERT INTO categories
+                (id,parent_id,menu_group,name,slug,sort_order,is_active,is_published)
+                VALUES(201,NULL,'ky_pho','Gốc','goc',1,TRUE,TRUE),
+                      (202,201,'ky_pho','Cấp hai','cap-hai',2,TRUE,FALSE),
+                      (203,202,'ky_pho','Cấp bốn','cap-bon',3,TRUE,TRUE),
+                      (204,203,'ky_pho','Ngoài giới hạn','cap-nam',4,TRUE,TRUE),
+                      (206,NULL,'ky_pho','Mục sẽ xóa','muc-se-xoa',5,TRUE,TRUE)"""))
+            db.seed_kypho_menu_once(conn)
+            conn.execute(text("DELETE FROM site_menu_items WHERE source_category_id=206"))
+            conn.execute(text("UPDATE categories SET name='Đã sửa nguồn' WHERE id=201"))
+            conn.execute(text("""INSERT INTO categories
+                (id,parent_id,menu_group,name,slug,sort_order,is_active,is_published)
+                VALUES(205,NULL,'ky_pho','Thêm sau seed','them-sau-seed',6,TRUE,TRUE)"""))
+            db.seed_kypho_menu_once(conn)
+            imported = conn.execute(text("""SELECT source_category_id,label,href,is_published
+                FROM site_menu_items WHERE source_category_id IS NOT NULL ORDER BY source_category_id""")).all()
+            seeded = conn.execute(text(
+                "SELECT seeded FROM site_menu_kypho_seed_state WHERE id=1"
+            )).scalar_one()
+            source_rows = conn.execute(text("SELECT count(*) FROM categories")).scalar_one()
+        self.assertTrue(seeded)
+        self.assertEqual(source_rows, 6)
+        self.assertEqual(imported, [
+            (201, "Gốc", "#/ky-pho/muc/goc", 1),
+            (202, "Cấp hai", "#/ky-pho/muc/cap-hai", 0),
+        ])
 
 
 if __name__ == "__main__":

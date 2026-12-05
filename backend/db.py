@@ -5,9 +5,11 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
+from urllib.parse import quote
 
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
@@ -56,12 +58,69 @@ def get_engine() -> Engine:
 
 
 def apply_schema(engine: Engine | None = None) -> None:
-    """Create tables, indexes, and the Ky pho category tree. Safe to run again."""
+    """Apply the schema and seed the Ky pho menu tree once."""
     engine = engine or get_engine()
     statements = split_sql(SCHEMA_PATH.read_text(encoding="utf-8"))
     with engine.begin() as conn:
         for statement in statements:
             conn.execute(text(statement))
+        seed_kypho_menu_once(conn)
+
+
+def seed_kypho_menu_once(conn: Connection) -> None:
+    state = conn.execute(text(
+        "SELECT seeded FROM site_menu_kypho_seed_state WHERE id=1 FOR UPDATE"
+    )).scalar_one_or_none()
+    if state is None or bool(state):
+        return
+    conn.execute(text("UPDATE site_menu_kypho_seed_state SET seeded=TRUE WHERE id=1"))
+
+    root_id = conn.execute(text("""SELECT id FROM site_menu_items
+        WHERE parent_id IS NULL AND (href='#/ky-pho' OR label='Kỳ phổ')
+        ORDER BY CASE WHEN href='#/ky-pho' THEN 0 ELSE 1 END,sort_order,id LIMIT 1""")).scalar_one_or_none()
+    if root_id is None:
+        return
+
+    categories = conn.execute(text("""SELECT id,parent_id,name,slug,sort_order,is_published
+        FROM categories WHERE menu_group='ky_pho' ORDER BY sort_order,id""")).mappings().all()
+    if not categories:
+        return
+
+    category_ids = {int(row["id"]) for row in categories}
+    children_by_parent: dict[int | None, list[dict[str, Any]]] = {}
+    for row in categories:
+        source_parent = row["parent_id"]
+        parent_id = int(source_parent) if source_parent is not None and int(source_parent) in category_ids else None
+        children_by_parent.setdefault(parent_id, []).append(dict(row))
+
+    existing = conn.execute(text("""SELECT id,source_category_id FROM site_menu_items
+        WHERE source_category_id IS NOT NULL""")).mappings().all()
+    menu_ids = {int(row["source_category_id"]): int(row["id"]) for row in existing}
+
+    def insert_branch(category: dict, menu_parent_id: int, depth: int) -> None:
+        if depth > 2:
+            return
+        source_id = int(category["id"])
+        menu_id = menu_ids.get(source_id)
+        if menu_id is None:
+            menu_id = int(conn.execute(text("""INSERT INTO site_menu_items
+                (parent_id,source_category_id,label,href,purpose,sort_order,is_published,is_clickable)
+                VALUES(:parent_id,:source_category_id,:label,:href,:purpose,:sort_order,:is_published,TRUE)
+                RETURNING id"""), {
+                "parent_id": menu_parent_id,
+                "source_category_id": source_id,
+                "label": category["name"],
+                "href": f"#/ky-pho/muc/{quote(str(category['slug']), safe='')}",
+                "purpose": f"Danh mục Kỳ phổ: {category['slug']}",
+                "sort_order": int(category["sort_order"]),
+                "is_published": bool(category["is_published"]),
+            }).scalar_one())
+            menu_ids[source_id] = menu_id
+        for child in children_by_parent.get(source_id, []):
+            insert_branch(child, menu_id, depth + 1)
+
+    for category in children_by_parent.get(None, []):
+        insert_branch(category, int(root_id), 1)
 
 
 def check_connection(engine: Engine | None = None) -> str:

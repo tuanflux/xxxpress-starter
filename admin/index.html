@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/admin-assets/admin.css?v=2">
   <link rel="stylesheet" href="/admin-assets/admin-wide.css?v=9">
   <link rel="stylesheet" href="/admin-assets/admin-routing.css?v=1">
-  <link rel="stylesheet" href="/admin-assets/cms.css?v=2">
+  <link rel="stylesheet" href="/admin-assets/cms.css?v=6">
   <link rel="stylesheet" href="/css/eval-analysis.css?v=5">
   <link rel="stylesheet" href="/css/board-renderer.css?v=5">
 </head>
@@ -202,8 +202,8 @@
       <p id="match-message" class="message" role="status"></p>
     </section>
     <section class="panel" id="site-menu-panel">
-      <div class="section-heading"><div><p class="eyebrow">PUBLIC NAVIGATION</p><h2>Quản lý Menu chính</h2></div><button id="menu-add" class="button primary" type="button">+ Thêm mục</button></div>
-      <p class="cms-source-note">Các thay đổi công khai được áp dụng ngay cho thanh điều hướng ngoài. Mục Kỳ phổ giữ riêng cây danh mục hiện có.</p>
+      <div class="section-heading"><div><p class="eyebrow">PUBLIC NAVIGATION</p><h2>Quản lý Menu chính</h2></div><div class="cms-menu-toolbar"><button id="menu-import-categories" class="button secondary" type="button">+ Thêm từ Thư viện Kỳ phổ</button><button id="menu-add" class="button primary" type="button">+ Thêm mục</button></div></div>
+      <p class="cms-source-note">Thanh điều hướng công khai chỉ lấy dữ liệu từ cây Menu chính. Nhập danh mục Kỳ phổ sẽ tạo bản sao độc lập; thao tác tại đây không sửa bảng categories.</p>
       <div id="site-menu-list" class="cms-table-wrap"><div class="empty-state">Đang tải menu…</div></div>
       <p id="site-menu-message" class="message" role="status"></p>
     </section>
@@ -332,13 +332,28 @@
       <div class="modal-heading"><div><p class="eyebrow">MAIN MENU</p><h2 id="site-menu-dialog-title">Thêm mục menu</h2></div><button class="button quiet modal-close" type="button" data-close="site-menu-dialog" aria-label="Đóng">✕</button></div>
       <input name="id" type="hidden">
       <label>Nhãn<input name="label" maxlength="100" required></label>
-      <label>Đường dẫn<input name="href" maxlength="500" placeholder="#/van-co hoặc /duong-dan" required></label>
+      <label>Menu cha<select name="parent_id"><option value="">— Menu gốc —</option></select></label>
+      <label>Đường dẫn<input name="href" maxlength="500" placeholder="#/van-co hoặc /duong-dan" aria-describedby="site-menu-href-help" required><small id="site-menu-href-help" class="cms-menu-holder-help"></small></label>
+      <label class="checkbox-label"><input name="is_clickable" type="checkbox" checked> Cho phép bấm điều hướng</label>
+      <p class="cms-menu-holder-help">Bỏ chọn để tạo mục giữ chỗ / Holder: chỉ dùng để gom nhóm submenu, không bấm chuyển trang. Không bắt buộc nhập đường dẫn đích.</p>
       <label>Mục đích<textarea name="purpose" maxlength="500"></textarea></label>
-      <label>Thứ tự<input name="sort_order" type="number" min="0" max="100000" required></label>
+      <label>Thứ tự trong cùng cấp<input name="sort_order" type="number" min="0" max="100000" required></label>
       <label class="checkbox-label"><input name="is_published" type="checkbox" checked> Công khai</label>
       <div class="modal-actions"><button class="button quiet" type="button" data-close="site-menu-dialog">Hủy</button><button class="button primary" type="submit">Lưu mục</button></div>
     </form>
   </dialog>
-  <script type="module" src="/admin-assets/admin.js?v=17"></script>
+  <dialog class="studio-modal" id="site-menu-import-dialog">
+    <form id="site-menu-import-form" class="cms-form">
+      <div class="modal-heading"><div><p class="eyebrow">KY PHO LIBRARY</p><h2>Thêm từ Thư viện Kỳ phổ</h2></div><button class="button quiet modal-close" type="button" data-close="site-menu-import-dialog" aria-label="Đóng">✕</button></div>
+      <label>Danh mục hoặc sách cần thêm<select name="library_item_id" required><option value="" selected disabled>-- Chọn Danh mục hoặc Sách --</option></select></label>
+      <div id="site-menu-category-tree" class="cms-category-tree" aria-label="Cây danh mục Kỳ phổ"></div>
+      <label>Thêm vào menu cha<select name="parent_id"><option value="">— Menu gốc —</option></select></label>
+      <label class="checkbox-label" id="site-menu-import-children-row"><input name="include_children" type="checkbox" checked> Thêm kèm toàn bộ danh mục con</label>
+      <label class="checkbox-label" id="site-menu-import-publish-row" hidden><input name="is_published" type="checkbox" checked> Công khai mục sách trên thanh menu</label>
+      <p class="cms-menu-holder-help">Danh mục mở theo #/ky-pho/muc/{slug}; sách mở theo #/ky-pho/{bookSlug}/{firstChapterSlug} khi có chương xuất bản.</p>
+      <div class="modal-actions"><button class="button quiet" type="button" data-close="site-menu-import-dialog">Hủy</button><button class="button primary" type="submit">Thêm vào Menu chính</button></div>
+    </form>
+  </dialog>
+  <script type="module" src="/admin-assets/admin.js?v=21"></script>
 </body>
 </html>

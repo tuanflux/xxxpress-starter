@@ -909,6 +909,15 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
     assert(breadcrumbs.some((link) => link.text === book.title) && breadcrumbs.some((link) => link.text === chapter.title),
       "Book breadcrumb labels do not match the selected book and chapter.");
 
+    const bookBreadcrumb = page.locator("#readerBreadcrumb .reader-crumb-book:visible");
+    const bookHref = await bookBreadcrumb.getAttribute("href");
+    assert(bookHref === "#/ky-pho", `Expected the Book breadcrumb to return to the library shelf, got ${bookHref}.`);
+    await bookBreadcrumb.click();
+    await page.locator("#view-shelf").waitFor({ state: "visible", timeout: 15000 });
+    await page.locator(`.book-card[data-slug="${book.slug}"]`).click();
+    await page.locator("#view-reader.is-book-viewer").waitFor({ state: "visible", timeout: 20000 });
+    await page.waitForFunction(() => document.querySelector("#gameTitle")?.textContent?.trim() !== "Chưa chọn ván");
+
     await breadcrumbLinks.nth(0).click();
     await page.locator("#view-shelf").waitFor({ state: "visible", timeout: 15000 });
     await page.locator(`.book-card[data-slug="${book.slug}"]`).click();

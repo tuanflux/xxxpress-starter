@@ -6,7 +6,7 @@ import { initCrawlerTab } from "/admin-assets/tabs/tab-crawler.js";
 import { initLibraryTab } from "/admin-assets/tabs/tab-library.js";
 import { initMatchesTab } from "/admin-assets/tabs/tab-matches.js";
 import { initKydaoTab } from "/admin-assets/tabs/tab-kydao.js?v=4";
-import { initSiteMenuTab } from "/admin-assets/tabs/tab-site-menu.js?v=1";
+import { initSiteMenuTab } from "/admin-assets/tabs/tab-site-menu.js?v=5";
 import { initUsersTab } from "/admin-assets/tabs/tab-users.js?v=1";
 import { initAdminAccess } from "/admin-assets/admin-access.js?v=1";
 
