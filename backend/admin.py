@@ -492,9 +492,12 @@ def library_tree() -> dict[str, Any]:
         return {"categories": _library_tree(conn)}
 
 
-def _library_game_rows(conn: Any, category_id: int | None, book_id: int | None, chapter_id: int | None, q: str) -> list[dict[str, Any]]:
+def _library_game_rows(conn: Any, category_id: int | None, book_id: int | None, chapter_id: int | None, q: str, source_type: str = "all") -> list[dict[str, Any]]:
     filters = ["cat.menu_group='ky_pho'", "g.deleted_at IS NULL", "g.game_type='ky_pho'"]
     params: dict[str, Any] = {}
+    if source_type != "all":
+        filters.append("g.source_type=:source_type")
+        params["source_type"] = source_type
     if category_id is not None:
         filters.append("""EXISTS (
             WITH RECURSIVE category_tree AS (
@@ -552,9 +555,12 @@ def library_games(
     book_id: int | None = None,
     chapter_id: int | None = None,
     q: str = "",
+    source_type: str = "all",
 ) -> dict[str, Any]:
+    if source_type != "all" and not re.fullmatch(r"[a-z0-9_]{1,40}", source_type):
+        raise HTTPException(status_code=422, detail="Invalid source_type")
     with get_engine().connect() as conn:
-        rows = _library_game_rows(conn, category_id, book_id, chapter_id, q)
+        rows = _library_game_rows(conn, category_id, book_id, chapter_id, q, source_type)
     return {"items": rows, "count": len(rows)}
 
 
@@ -1558,10 +1564,15 @@ def _match_where(
     year_from: int | None = None, year_to: int | None = None, missing_year: bool = False,
     opening_id: int | None = None, result: str | None = None, hygiene: str = "all",
     score_status: str = "", game_ids: list[int] | None = None,
-    exclude_short_draws: bool = False,
+    exclude_short_draws: bool = False, source_type: str = "all",
 ) -> tuple[str, dict[str, Any]]:
-    clauses = ["g.source_type='01xq'"]
+    clauses = []
     params: dict[str, Any] = {}
+    if source_type != "all":
+        if not re.fullmatch(r"[a-z0-9_]{1,40}", source_type):
+            raise HTTPException(status_code=422, detail="Invalid source_type")
+        clauses.append("g.source_type=:source_type")
+        params["source_type"] = source_type
     if game_ids is not None:
         clauses.append("g.id=ANY(:game_ids)")
         params["game_ids"] = list(dict.fromkeys(game_ids))
@@ -1752,7 +1763,7 @@ def admin_matches(
     year_from: int | None = None, year_to: int | None = None, missing_year: bool = False,
     opening_id: int | None = None, result: str | None = None, hygiene: str = "all",
     score_status: str = "", game_ids: list[int] | None = Query(default=None),
-    exclude_short_draws: bool = False,
+    exclude_short_draws: bool = False, source_type: str = "all",
     page: int = Query(default=1, ge=1), page_size: int = Query(default=50, ge=1, le=200),
     sort: str = "created_at",
 ) -> dict[str, Any]:
@@ -1763,6 +1774,7 @@ def admin_matches(
         opponent_id=opponent_id, year_from=year_from, year_to=year_to,
         missing_year=missing_year, opening_id=opening_id, result=result, hygiene=hygiene,
         score_status=score_status, game_ids=game_ids, exclude_short_draws=exclude_short_draws,
+        source_type=source_type,
     )
     order = {"year": "g.played_year DESC NULLS LAST,g.id DESC",
              "moves_count": "g.total_main_moves DESC,g.id DESC",
@@ -1772,7 +1784,7 @@ def admin_matches(
     page_params = {**params, "limit": page_size, "offset": (page - 1) * page_size}
     with get_engine().connect() as conn:
         total = int(conn.execute(text(f"SELECT count(*) {_ADMIN_MATCH_FROM} WHERE {where}"), params).scalar_one())
-        rows = conn.execute(text(f"""SELECT g.id AS game_id,g.slug,g.title,g.source_ref AS source_game_id,
+        rows = conn.execute(text(f"""SELECT g.id AS game_id,g.slug,g.title,g.source_type,g.source_ref AS source_game_id,
                 g.red_player_id,COALESCE(rp.name,g.red_player_raw,'') AS red_name,
                 g.black_player_id,COALESCE(bp.name,g.black_player_raw,'') AS black_name,
                 g.event_id,e.name AS event_name,g.played_year,g.played_date_text,
@@ -1832,30 +1844,36 @@ def recompute_evaluator_summaries(limit: int = Query(default=5000, ge=1, le=1000
 
 
 @router.get("/matches/facets")
-def admin_match_facets() -> dict[str, Any]:
+def admin_match_facets(source_type: str = "all") -> dict[str, Any]:
+    if source_type != "all" and not re.fullmatch(r"[a-z0-9_]{1,40}", source_type):
+        raise HTTPException(status_code=422, detail="Invalid source_type")
+    params = {"source_type": source_type}
     with get_engine().connect() as conn:
         events = conn.execute(text("""SELECT e.id,e.name,count(g.id)::integer AS count,
             count(g.id)::integer AS games_count,max(g.played_year) AS latest_year FROM events e
-            JOIN games g ON g.event_id=e.id AND g.source_type='01xq' AND g.deleted_at IS NULL
-            GROUP BY e.id ORDER BY latest_year DESC NULLS LAST,games_count DESC,e.name""")).mappings().all()
+            JOIN games g ON g.event_id=e.id AND g.deleted_at IS NULL
+            WHERE (:source_type='all' OR g.source_type=:source_type)
+            GROUP BY e.id ORDER BY latest_year DESC NULLS LAST,games_count DESC,e.name"""), params).mappings().all()
         players = conn.execute(text("""SELECT p.id,p.name,count(DISTINCT g.id)::integer AS count,
             count(DISTINCT g.id)::integer AS games_count FROM players p
-            JOIN games g ON g.source_type='01xq' AND g.deleted_at IS NULL
+            JOIN games g ON g.deleted_at IS NULL AND (:source_type='all' OR g.source_type=:source_type)
             JOIN LATERAL (VALUES(g.red_player_id),(g.black_player_id)) side(player_id) ON side.player_id=p.id
-            GROUP BY p.id ORDER BY games_count DESC,p.name""")).mappings().all()
+            GROUP BY p.id ORDER BY games_count DESC,p.name"""), params).mappings().all()
         years = conn.execute(text("""SELECT played_year AS year,count(*)::integer AS count FROM games
-            WHERE source_type='01xq' AND deleted_at IS NULL AND played_year IS NOT NULL
-            GROUP BY played_year ORDER BY played_year DESC""")).mappings().all()
+            WHERE (:source_type='all' OR source_type=:source_type) AND deleted_at IS NULL AND played_year IS NOT NULL
+            GROUP BY played_year ORDER BY played_year DESC"""), params).mappings().all()
         openings = conn.execute(text("""SELECT o.id,COALESCE(o.name_vi,o.ecco_code,'Chưa rõ') AS name,
             count(g.id)::integer AS count,count(g.id)::integer AS games_count FROM openings o JOIN games g ON g.opening_id=o.id
-            WHERE g.source_type='01xq' AND g.deleted_at IS NULL GROUP BY o.id
-            ORDER BY games_count DESC,name""")).mappings().all()
+            WHERE (:source_type='all' OR g.source_type=:source_type) AND g.deleted_at IS NULL GROUP BY o.id
+            ORDER BY games_count DESC,name"""), params).mappings().all()
+        source_types = conn.execute(text("SELECT DISTINCT source_type FROM games WHERE source_type IS NOT NULL ORDER BY source_type")).scalars().all()
         counts = _hygiene_counts(conn)
         blacklist_count = int(conn.execute(text("""SELECT count(*) FROM ignored_01xq_games i
             WHERE NOT EXISTS (SELECT 1 FROM games g WHERE g.source_type='01xq'
                 AND g.source_ref=i.source_game_id::text AND g.deleted_at IS NOT NULL)""")).scalar_one())
     return {"events": [dict(row) for row in events], "players": [dict(row) for row in players],
             "years": [dict(row) for row in years], "openings": [dict(row) for row in openings],
+            "source_types": list(source_types),
             "counts": {**dict(counts), "blacklist_count": blacklist_count}}
 
 
@@ -1974,9 +1992,11 @@ def invalid_move_scan_status() -> dict[str, Any]:
 
 
 @router.get("/matches/groups")
-def admin_match_groups(by: str = "event", q: str = "", sort: str = "games") -> dict[str, Any]:
+def admin_match_groups(by: str = "event", q: str = "", sort: str = "games", source_type: str = "all") -> dict[str, Any]:
     if by not in {"event", "player", "year"} or sort not in {"games", "errors"}:
         raise HTTPException(status_code=422, detail="Unsupported group or sort")
+    if source_type != "all" and not re.fullmatch(r"[a-z0-9_]{1,40}", source_type):
+        raise HTTPException(status_code=422, detail="Invalid source_type")
     if by == "event":
         name_expr, id_expr, join_expr = "e.name", "e.id", "LEFT JOIN events e ON e.id=g.event_id"
         group_expr = "e.id,e.name"
@@ -1986,6 +2006,13 @@ def admin_match_groups(by: str = "event", q: str = "", sort: str = "games") -> d
     else:
         name_expr, id_expr, join_expr = "COALESCE(g.played_year::text,'Chưa rõ năm')", "g.played_year", ""
         group_expr = "g.played_year"
+    filters = ["g.deleted_at IS NULL"]
+    params: dict[str, Any] = {}
+    if source_type != "all":
+        filters.append("g.source_type=:source_type")
+        params["source_type"] = source_type
+    if q.strip():
+        params["q"] = f"%{q.strip()}%"
     search = "AND name_value ILIKE :q" if q.strip() else ""
     order = "error_count DESC,name_value" if sort == "errors" else "games_count DESC,name_value"
     with get_engine().connect() as conn:
@@ -1994,10 +2021,10 @@ def admin_match_groups(by: str = "event", q: str = "", sort: str = "games") -> d
                 count(DISTINCT g.id) FILTER(WHERE g.hygiene_status IN ('error','warning'))::integer AS error_count,
                 min(g.played_year) AS year_from,max(g.played_year) AS year_to
             FROM games g {join_expr}
-            WHERE g.source_type='01xq' AND g.deleted_at IS NULL
+            WHERE {' AND '.join(filters)}
             GROUP BY {group_expr})
             SELECT * FROM grouped WHERE name_value IS NOT NULL {search} ORDER BY {order} LIMIT 500"""),
-            {"q": f"%{q.strip()}%"}).mappings().all()
+            params).mappings().all()
     return {"items": [dict(row) for row in rows], "by": by}
 
 

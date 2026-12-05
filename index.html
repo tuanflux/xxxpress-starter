@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Xiangqi Viewer — DhtmlXQ</title>
-  <link rel="stylesheet" href="/css/style.css?v=49" />
+  <link rel="stylesheet" href="/css/style.css?v=52" />
   <link rel="stylesheet" href="/css/board-renderer.css?v=6" />
   <link rel="stylesheet" href="css/eval-analysis.css?v=5" />
 </head>
@@ -14,27 +14,7 @@
       <span class="brand-mark">車</span>
       <span>Cờ tướng</span>
     </a>
-    <nav class="nav-links" id="navLinks" aria-label="Danh mục chính">
-      <a href="#/van-co" data-nav="van-co">Ván cờ</a>
-      <a href="#/giai-dau" data-nav="giai-dau">Giải đấu</a>
-      <a href="#/ky-thu" data-nav="ky-thu">Kỳ thủ</a>
-      <div class="nav-item has-children" data-menu="khai-cuoc">
-        <div class="nav-row">
-          <a href="#/khai-cuoc" data-nav="khai-cuoc">Khai cuộc</a>
-          <button type="button" class="nav-expand" aria-label="Mở menu Khai cuộc" aria-expanded="false">▸</button>
-        </div>
-        <div class="nav-sub" id="openingsMenu"></div>
-      </div>
-      <div class="nav-item has-children" data-menu="ky-pho">
-        <div class="nav-row">
-          <a href="#/ky-pho" data-nav="ky-pho">Kỳ phổ</a>
-          <button type="button" class="nav-expand" aria-label="Mở Kỳ phổ" aria-expanded="false">▸</button>
-        </div>
-        <div class="nav-sub" id="kyPhoMenu"></div>
-      </div>
-      <a href="#/bai-tap" data-nav="bai-tap">Bài tập</a>
-      <a href="#/tin-tuc" data-nav="tin-tuc">Tin tức</a>
-    </nav>
+    <nav class="nav-links" id="navLinks" aria-label="Danh mục chính"></nav>
     <button id="navToggle" class="nav-toggle" type="button" aria-label="Mở menu" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 7h16v2H4zm0 4h16v2H4zm0 4h16v2H4z"/></svg>
     </button>
@@ -346,6 +326,6 @@
   <script src="/js/move-tactical-classifier.js?v=1"></script>
   <script src="/js/pcb_tree.js?v=16"></script>
   <script src="/js/app.js?v=42"></script>
-  <script src="/js/shell.js?v=12"></script>
+  <script src="/js/shell.js?v=16"></script>
 </body>
 </html>
