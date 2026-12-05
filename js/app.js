@@ -784,14 +784,15 @@
 
   function renderMoveList() {
     const full = collectFullLine();
+    const tacticalMoves = window.ChessPressMoveTacticalClassifier?.classifyMoves(activeAnalysis()) || [];
     const rows = [];
 
     for (let i = 0; i < full.length; i += 2) {
       const turn = i / 2 + 1;
       const left = full[i];
       const right = full[i + 1];
-      const leftBtn = moveButton(left, i);
-      const rightBtn = right ? moveButton(right, i + 1) : `<span class="mv"></span>`;
+      const leftBtn = moveButton(left, i, tacticalMoves);
+      const rightBtn = right ? moveButton(right, i + 1, tacticalMoves) : `<span class="mv"></span>`;
       rows.push(`<div class="ply-row"><span class="n">${turn}.</span>${leftBtn}${rightBtn}</div>`);
     }
 
@@ -910,7 +911,7 @@
     return `<span class="fork-badge" role="button" tabindex="-1" aria-label="Rẽ nhánh" data-branch="${entry.bid}" data-ply="${entry.local}" data-stack="${entry.stackIndex}">${FORK_ICON}</span>`;
   }
 
-  function moveButton(entry, idx) {
+  function moveButton(entry, idx, tacticalMoves) {
     const current = idx + 1 === totalPly();
     const cls = [
       "mv",
@@ -929,7 +930,11 @@
     const markHtml = mark
       ? `<span class="mv-mark ${mark.kind}" title="${escapeHtml(mark.title)}">${mark.glyph}</span>`
       : "";
-    return `<button type="button" class="${cls}"${plyAttr}${locked}><span class="mv-text">${escapeHtml(entry.notation)}</span>${markHtml}${commentMark}${badge}</button>`;
+    const tactical = entry.bid === 0 ? tacticalMoves[entry.local - 1] : null;
+    const tacticalHtml = tactical
+      ? `<span class="mv-tactical-mark ${tactical.kind}" title="${escapeHtml(tactical.title)}" aria-label="${escapeHtml(tactical.title)}">${tactical.glyph}</span>`
+      : "";
+    return `<button type="button" class="${cls}"${plyAttr}${locked}><span class="mv-text">${escapeHtml(entry.notation)}</span>${markHtml}${tacticalHtml}${commentMark}${badge}</button>`;
   }
 
   function activeAnalysis() {
@@ -1604,8 +1609,14 @@
         direction: delta < 0 ? "backward" : "forward",
         end: Boolean(atKnownEnd),
       });
+      if (delta > 0 && previous.branchId === 0 && branchId === 0) {
+        const tactical = window.ChessPressMoveTacticalClassifier?.classifyMove(activeAnalysis(), currentPly);
+        if (tactical?.kind === "excellent") {
+          window.ChessPressBoardAnimator?.animateTacticalTrail(els.board, last);
+        }
+      }
     }
-    lastRendered = { board, raw: compiled.raw, gameIndex, totalPly: currentPly };
+    lastRendered = { board, raw: compiled.raw, gameIndex, totalPly: currentPly, branchId };
     els.gameTitle.textContent = compiled.raw.DhtmlXQ_title || `Ván ${gameIndex + 1}`;
     const n = currentMoves().length;
     els.moveCounter.textContent = `${ply} / ${n}`;

@@ -1012,6 +1012,10 @@ body.has-ai .board-cluster {
 .mv-mark.gain { color: #f0b429; }
 .mv-mark.lost { color: #e07a3d; }
 .mv-mark.mis { color: #e06a62; }
+.mv-tactical-mark { flex: 0 0 auto; font-size: 12px; font-weight: 900; }
+.mv-tactical-mark.excellent { color: #ffd276; text-shadow: 0 0 5px rgba(255, 194, 75, .35); }
+.mv-tactical-mark.good { color: #d9b879; }
+.mv-tactical-mark.blunder { color: #d98273; }
 
 @media (min-width: 961px) {
   .match-list { grid-template-columns: 1fr 1fr; }

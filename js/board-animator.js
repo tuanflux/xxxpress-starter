@@ -3,6 +3,7 @@
 
   const animations = new Set();
   const timers = new Set();
+  const tacticalTrails = new Set();
   let layer = null;
   let enabled = true;
 
@@ -232,11 +233,70 @@
     timers.clear();
     animations.forEach((animation) => animation.cancel());
     animations.clear();
+    tacticalTrails.forEach(({ animation, element, timer }) => {
+      window.clearTimeout(timer);
+      animation.cancel();
+      element.remove();
+    });
+    tacticalTrails.clear();
     layer?.remove();
     layer = null;
     document.querySelectorAll(".board .piece").forEach((piece) => {
       piece.style.visibility = "";
     });
+  }
+
+  function animateTacticalTrail(boardElement, move) {
+    if (!enabled || !boardElement || !move?.from || !move?.to
+      || typeof Element === "undefined" || typeof Element.prototype.animate !== "function"
+      || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
+    const from = boardElement.querySelector(`${cellKey(move.from.x, move.from.y)}`);
+    const to = boardElement.querySelector(`${cellKey(move.to.x, move.to.y)}`);
+    const boardRect = boardElement.getBoundingClientRect();
+    const fromRect = from?.getBoundingClientRect();
+    const toRect = to?.getBoundingClientRect();
+    const width = boardElement.clientWidth;
+    const height = boardElement.clientHeight;
+    if (!fromRect || !toRect || !width || !height) return false;
+
+    const point = (rect) => ({
+      x: rect.left - boardRect.left - boardElement.clientLeft + rect.width / 2,
+      y: rect.top - boardRect.top - boardElement.clientTop + rect.height / 2,
+    });
+    const start = point(fromRect);
+    const end = point(toRect);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.setAttribute("aria-hidden", "true");
+    svg.classList.add("tactical-trail-layer");
+    path.setAttribute("d", `M${start.x} ${start.y} L${end.x} ${end.y}`);
+    path.setAttribute("pathLength", "100");
+    path.classList.add("tactical-trail-path");
+    svg.append(path);
+    boardElement.append(svg);
+
+    const animation = path.animate([
+      { strokeDashoffset: 100, strokeWidth: 0.8, opacity: 0 },
+      { strokeDashoffset: 0, strokeWidth: 3.2, opacity: 0.9, offset: 0.62 },
+      { strokeDashoffset: -18, strokeWidth: 0.6, opacity: 0 },
+    ], { duration: 300, easing: "ease-out", fill: "both" });
+    const trail = { animation, element: svg, timer: null };
+    trail.timer = window.setTimeout(() => {
+      animation.cancel();
+      svg.remove();
+      tacticalTrails.delete(trail);
+    }, 340);
+    tacticalTrails.add(trail);
+    animation.finished.then(
+      () => {
+        window.clearTimeout(trail.timer);
+        svg.remove();
+        tacticalTrails.delete(trail);
+      },
+      () => {},
+    );
+    return true;
   }
 
   function getScreenVector(fromRect, toRect) {
@@ -251,5 +311,13 @@
     if (!enabled) cancel();
   }
 
-  window.ChessPressBoardAnimator = { snapshot, detectMove, animate, cancel, setEnabled, getScreenVector };
+  window.ChessPressBoardAnimator = {
+    snapshot,
+    detectMove,
+    animate,
+    animateTacticalTrail,
+    cancel,
+    setEnabled,
+    getScreenVector,
+  };
 })();

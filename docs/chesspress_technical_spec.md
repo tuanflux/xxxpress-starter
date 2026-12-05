@@ -145,6 +145,7 @@ js/
   sound-manager.js                  # shared WAV preload, Web Audio playback and fallback
   xiangqi-rules.js                  # shared Xiangqi attack/check rules for Editor and move effects
   eval-analysis.js                  # shared evaluation chart/table and chart-to-ply mapping
+  move-tactical-classifier.js       # Red-relative tactical labels from adjacent evaluated plies
 css/
   style.css                         # public site styling
   board-renderer.css                # shared board styling
@@ -388,6 +389,10 @@ Illustrative zero values above show shape only, not a required output. Actual `r
 `js/eval-analysis.js` renders the score table, starts chart series with an initial zero before `red_scores`, clamps chart display coordinates to ±400, and maps pointer positions to plies. The visible vertical bound is computed from clamped values: `maxAbs` is the maximum absolute score, `raw = maxAbs * 1.2`, then the bound rounds upward to a multiple of 10 for `raw <= 100` (minimum 20), 25 for `100 < raw <= 250`, or 50 above 250 (maximum 400); zero scores use 20. Axis labels follow the resulting bound. The curve/score sign convention remains red-relative; chart clipping is a display behavior, not a mutation of saved scores.
 
 The full evaluation graph draws a dashed horizontal zero reference and clips two translucent area fills from the score curve to zero: warm red for positive (Red advantage) values and cool gray for negative (Black advantage) values. Axis labels remain Red-positive/Black-negative independently of board orientation. The same renderer is reused in the public Viewer and Admin QUICK PREVIEW.
+
+`js/move-tactical-classifier.js` adds heuristic move-context labels for the public Viewer main line only. It compares adjacent Red-relative `red_scores` from the existing payload; it does not request engine analysis or modify saved data. Scores at or beyond `abs(score) >= 10000`, explicit mate entries in `eval_curve`, missing, and non-finite values are excluded from classification. Current thresholds are: adverse swing of 180 cp for a blunder; an opponent swing of at least 160 cp opens a context for a follow-up label; excellent requires mover-relative advantage of at least 160 cp and no more than 40 cp lost on the reply; good requires at least 100 cp advantage and no more than 100 cp lost; returning the advantage below 90 cp or losing at least 110 cp is labeled a blunder. These are display heuristics, not engine best-move accuracy or an alternative to the existing saved `report`.
+
+The public Viewer adds those labels to main-line move-list entries. A 300 ms SVG trail is played only when stepping forward exactly one main-line ply classified as excellent; board-animation cancellation removes an in-flight trail when navigating again. Trail coordinates use the rendered board cells, so board flip does not change move classification or endpoint alignment. Reduced-motion preference disables the trail. `board-animator.js` owns this effect; the Editor and QUICK PREVIEW do not currently use the tactical classifier.
 
 ## 7. Crawler & Data Import Architecture
 
