@@ -11,12 +11,13 @@ import os
 import re
 import unicodedata
 from typing import Any
+from urllib.parse import quote
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
@@ -27,12 +28,23 @@ from backend.importers.opening_translator import OPENING_GROUPS
 from backend.admin import page_router as admin_page_router, router as admin_router
 from backend.api.admin_editor import page_router as editor_page_router, router as editor_router
 from backend.api.admin_kydao import router as kydao_admin_router
+from backend.api.admin_auth import router as admin_auth_router
+from backend.api.admin_content import router as admin_content_router
+from backend.services.admin_auth import (
+    AuthConfigurationError,
+    SESSION_COOKIE_NAME,
+    SESSION_TTL,
+    cookie_secure,
+    ensure_bootstrap_admin,
+    resolve_session,
+)
 from backend.services.game_evaluator import selected_game_evaluator
 from backend.services.pikafish_engine import engine as pikafish_engine
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     apply_schema(get_engine())
+    ensure_bootstrap_admin(get_engine())
     try:
         yield
     finally:
@@ -49,8 +61,60 @@ async def disable_static_cache(request, call_next):
     """Keep HTML, CSS, and JS fresh while the viewer is changing often."""
     response = await call_next(request)
     path = request.url.path
-    if path == "/" or path.startswith("/js/") or path.startswith("/css/"):
+    if path == "/" or path.startswith("/js/") or path.startswith("/css/") or path.startswith("/admin-assets/"):
         response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.middleware("http")
+async def protect_admin(request: Request, call_next):
+    path = request.url.path
+    is_admin_page = path == "/admin" or path.startswith("/admin/") or path == "/admin-assets" or path.startswith("/admin-assets/")
+    is_admin_api = path == "/api/admin" or path.startswith("/api/admin/")
+    if not is_admin_page and not is_admin_api:
+        return await call_next(request)
+    if path == "/admin/login" or path in {"/api/admin/auth/login", "/api/admin/auth/logout"}:
+        return await call_next(request)
+
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    try:
+        user = resolve_session(token)
+    except AuthConfigurationError as error:
+        if is_admin_api:
+            return JSONResponse(status_code=503, content={"detail": str(error)})
+        return RedirectResponse(url="/admin/login", status_code=303)
+
+    if not user:
+        if is_admin_api:
+            return JSONResponse(status_code=401, content={"detail": "Authentication required"})
+        return RedirectResponse(url=f"/admin/login?next={quote(path, safe='')}", status_code=303)
+
+    if request.method not in {"GET", "HEAD", "OPTIONS"} and user.get("role") == "viewer":
+        response = JSONResponse(status_code=403, content={"detail": "This account has read-only access"})
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=token,
+            max_age=int(SESSION_TTL.total_seconds()),
+            httponly=True,
+            secure=cookie_secure(request),
+            samesite="lax",
+            path="/",
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    request.state.admin_user = user
+    response = await call_next(request)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        max_age=int(SESSION_TTL.total_seconds()),
+        httponly=True,
+        secure=cookie_secure(request),
+        samesite="lax",
+        path="/",
+    )
+    response.headers["Cache-Control"] = "no-store"
     return response
 
 
@@ -1013,11 +1077,18 @@ def admin_studio() -> FileResponse:
     return FileResponse(ROOT / "admin" / "index.html")
 
 
+@app.get("/admin/login", include_in_schema=False)
+def admin_login_page() -> FileResponse:
+    return FileResponse(ROOT / "admin" / "login.html")
+
+
 app.include_router(admin_router)
 app.include_router(admin_page_router)
 app.include_router(editor_router)
 app.include_router(editor_page_router)
 app.include_router(kydao_admin_router)
+app.include_router(admin_auth_router)
+app.include_router(admin_content_router)
 
 
 @app.get("/admin/{admin_path:path}", include_in_schema=False)

@@ -25,7 +25,6 @@
     matches: document.getElementById("view-matches"),
     openings: document.getElementById("view-openings"),
     openingTree: document.getElementById("openingTree"),
-    openingsMenu: document.getElementById("openingsMenu"),
     openingCodeChips: document.getElementById("openingCodeChips"),
     matchTitle: document.getElementById("matchTitle"),
     events: document.getElementById("view-events"),
@@ -78,10 +77,10 @@
     readerBreadcrumb: document.getElementById("readerBreadcrumb"),
     libraryDrawerBreadcrumb: document.getElementById("libraryDrawerBreadcrumb"),
     topicTitle: document.getElementById("topicTitle"),
-    navLinks: document.querySelectorAll(".nav-links a"),
+    navLinks: document.querySelector(".nav-links"),
     nav: document.querySelector(".site-nav"),
     navToggle: document.getElementById("navToggle"),
-    kyPhoMenu: document.getElementById("kyPhoMenu"),
+    mainMenu: document.getElementById("navLinks"),
   };
 
   /** @type {{slug:string,title:string,description:string,chapters:{slug:string,title:string}[]}[]} */
@@ -142,7 +141,7 @@
 
   function setActiveNav(section) {
     const key = section === "reader" ? "ky-pho" : section;
-    els.navLinks.forEach((a) => {
+    els.navLinks.querySelectorAll("a[data-nav]").forEach((a) => {
       a.classList.toggle("active", a.dataset.nav === key);
     });
   }
@@ -180,30 +179,63 @@
     return page > 1 ? `${path}/trang/${page}` : path;
   }
 
-  function menuNode(item) {
-    const href = item.href || `#/ky-pho/muc/${item.slug}`;
-    const children = item.children || [];
+  function publicMenuNode(item, depth = 0) {
+    const label = String(item.label || "");
+    const href = String(item.href || "#");
+    const children = Array.isArray(item.children) ? item.children : [];
+    const clickable = item.is_clickable !== false;
+    const route = menuRoute(href);
+    const external = /^https:\/\//i.test(href);
+    const linkAttributes = `${route ? ` data-nav="${escapeHtml(route)}"` : ""}${external ? ' target="_blank" rel="noopener noreferrer"' : ""}`;
+
     if (!children.length) {
-      return `<a href="${href}">${escapeHtml(item.name)}</a>`;
+      return clickable
+        ? `<a href="${escapeHtml(href)}"${linkAttributes}>${escapeHtml(label)}</a>`
+        : `<span class="nav-holder-label" aria-disabled="true">${escapeHtml(label)}</span>`;
     }
-    return `<div class="nav-item has-children">
-      <div class="nav-row">
-        <a href="${href}">${escapeHtml(item.name)}</a>
-        <button type="button" class="nav-expand" aria-label="Mở ${escapeHtml(item.name)}" aria-expanded="false">▸</button>
+
+    const arrow = depth === 0 ? "▾" : "▸";
+    const rowLabel = clickable
+      ? `<a href="${escapeHtml(href)}"${linkAttributes}><span class="nav-label">${escapeHtml(label)}</span></a>`
+      : `<button type="button" class="nav-holder nav-holder-toggle" aria-label="Mở submenu ${escapeHtml(label)}" aria-expanded="false"><span class="nav-label">${escapeHtml(label)}</span><span class="nav-chevron" aria-hidden="true">${arrow}</span></button>`;
+    return `<div class="nav-item has-children" data-menu-depth="${depth}">
+      <div class="nav-row">${rowLabel}
+        ${clickable ? `<button type="button" class="nav-expand" aria-label="Mở submenu ${escapeHtml(label)}" aria-expanded="false"><span class="nav-chevron" aria-hidden="true">${arrow}</span></button>` : ""}
       </div>
-      <div class="nav-sub">${children.map(menuNode).join("")}</div>
+      <div class="nav-sub">${children.map((child) => publicMenuNode(child, depth + 1)).join("")}</div>
     </div>`;
   }
 
-  async function loadMenu() {
-    if (!els.kyPhoMenu) return;
+  function menuRoute(href) {
+    return String(href || "").startsWith("#/") ? href.slice(2).split(/[/?#]/, 1)[0] : "";
+  }
+
+  async function loadMainMenu() {
     try {
-      const res = await fetch("/api/menu/ky-pho");
-      if (!res.ok) return;
+      const response = await fetch("/api/menu/main");
+      if (!response.ok) throw new Error(`Main menu request failed: ${response.status}`);
+      const data = await response.json();
+      const items = Array.isArray(data.items) ? data.items : [];
+      els.mainMenu.innerHTML = items.map((item) => publicMenuNode(item, 0)).join("");
+      setActiveNav(parseHash().section);
+    } catch (error) {
+      console.error("Unable to load public navigation.", error);
+      els.mainMenu.replaceChildren();
+    }
+  }
+
+  async function loadOpeningTree() {
+    if (openingTreeLoaded) return true;
+    try {
+      const res = await fetch("/api/openings/tree");
+      if (!res.ok) throw new Error("Cannot load opening tree");
       const data = await res.json();
-      els.kyPhoMenu.innerHTML = (data.items || []).map(menuNode).join("");
-    } catch (_err) {
-      els.kyPhoMenu.innerHTML = "";
+      openingTree = Array.isArray(data.categories) ? data.categories : [];
+      openingTreeLoaded = true;
+      return true;
+    } catch (error) {
+      console.error("Unable to load opening navigation.", error);
+      return false;
     }
   }
 
@@ -216,51 +248,6 @@
 
   function openingCount(count) {
     return `<small class="opening-count">${Number(count) || 0}</small>`;
-  }
-
-  function renderOpeningMenu() {
-    if (!els.openingsMenu) return;
-    els.openingsMenu.innerHTML = openingTree.map((category) => {
-      const hasChildren = category.sub_categories.length > 0;
-      const arrow = hasChildren
-        ? `<button type="button" class="opening-menu-arrow nav-expand" aria-label="Mở nhánh ${escapeHtml(category.name)}" aria-expanded="false">›</button>`
-        : `<span class="opening-menu-arrow" aria-hidden="true"></span>`;
-      const link = `<div class="opening-menu-row">
-        <a class="opening-menu-link" href="${openingUrl(category)}">
-          <span class="opening-menu-name">${escapeHtml(category.name)}</span>
-          ${openingCount(category.games_count)}
-        </a>
-        ${arrow}
-      </div>`;
-      if (!hasChildren) return link;
-      return `<div class="nav-item has-children opening-menu-group">
-        ${link}
-        <div class="nav-sub">${category.sub_categories.map((sub) => `
-          <div class="opening-menu-row">
-            <a class="opening-menu-link" href="${openingUrl(category, sub)}">
-              <span class="opening-menu-name">${escapeHtml(sub.name)}</span>
-              ${openingCount(sub.games_count)}
-            </a>
-            <span class="opening-menu-arrow" aria-hidden="true"></span>
-          </div>`
-        ).join("")}</div>
-      </div>`;
-    }).join("");
-  }
-
-  async function loadOpeningTree() {
-    if (openingTreeLoaded) return true;
-    try {
-      const res = await fetch("/api/openings/tree");
-      if (!res.ok) throw new Error("Cannot load opening tree");
-      const data = await res.json();
-      openingTree = Array.isArray(data.categories) ? data.categories : [];
-      openingTreeLoaded = true;
-      renderOpeningMenu();
-      return true;
-    } catch (_err) {
-      return false;
-    }
   }
 
   function renderOpeningTree() {
@@ -475,8 +462,7 @@
     }))];
     items.push({
       title: path.book.title,
-      href: `#/ky-pho/${encodeURIComponent(path.book.slug)}/${encodeURIComponent(path.chapter.slug)}`,
-      mobileHref: "#/ky-pho",
+      href: "#/ky-pho",
       kind: "book",
     });
     items.push({
@@ -1219,14 +1205,27 @@
   });
 
   els.nav?.addEventListener("click", (ev) => {
-    const expand = ev.target.closest(".nav-expand");
+    const expand = ev.target.closest(".nav-expand, .nav-holder-toggle");
     if (expand) {
       ev.preventDefault();
       ev.stopPropagation();
       const item = expand.closest(".nav-item");
-      const open = !item.classList.contains("is-open");
+      const hoverOpened = window.matchMedia("(min-width: 961px)").matches
+        && item.matches(":hover")
+        && !item.classList.contains("is-open");
+      const open = item.classList.contains("nav-dropdown-dismissed")
+        || (!item.classList.contains("is-open") && !hoverOpened);
       item.classList.toggle("is-open", open);
-      expand.setAttribute("aria-expanded", open ? "true" : "false");
+      item.classList.toggle("nav-dropdown-dismissed", !open);
+      item.querySelectorAll(":scope > .nav-row .nav-expand, :scope > .nav-row .nav-holder-toggle").forEach((toggle) => {
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      if (!open) {
+        item.querySelectorAll(".nav-item.is-open").forEach((child) => child.classList.remove("is-open"));
+        item.querySelectorAll(".nav-sub .nav-expand, .nav-sub .nav-holder-toggle").forEach((toggle) => {
+          toggle.setAttribute("aria-expanded", "false");
+        });
+      }
       return;
     }
     const link = ev.target.closest("a");
@@ -1237,7 +1236,7 @@
         dropdown?.classList.add("nav-dropdown-dismissed");
         dropdown?.classList.remove("is-open");
         dropdown?.querySelectorAll(".is-open").forEach((item) => item.classList.remove("is-open"));
-        dropdown?.querySelectorAll(".nav-expand").forEach((button) => button.setAttribute("aria-expanded", "false"));
+        dropdown?.querySelectorAll(".nav-expand, .nav-holder-toggle").forEach((button) => button.setAttribute("aria-expanded", "false"));
         document.activeElement?.blur();
       }
       closeDrawer();
@@ -1248,6 +1247,16 @@
     if (dropdown && !dropdown.contains(ev.relatedTarget)) {
       dropdown.classList.remove("nav-dropdown-dismissed");
     }
+  });
+  els.nav?.addEventListener("pointerover", (ev) => {
+    if (!window.matchMedia("(min-width: 961px)").matches) return;
+    const item = ev.target.closest(".nav-sub .nav-item.has-children");
+    if (!item || item.contains(ev.relatedTarget)) return;
+    item.classList.remove("opens-left");
+    const panel = item.querySelector(":scope > .nav-sub");
+    const itemRect = item.getBoundingClientRect();
+    const panelWidth = panel?.getBoundingClientRect().width || 260;
+    item.classList.toggle("opens-left", itemRect.right + panelWidth > window.innerWidth - 12);
   });
 
   els.matchSearch?.addEventListener("input", () => {
@@ -1412,16 +1421,8 @@
     openMatchPage(matchState.page + 1);
   });
 
-  const handleLibraryBreadcrumbClick = (event) => {
-    const link = event.target.closest?.("a[data-mobile-href]");
-    if (!link || !window.matchMedia("(max-width: 900px)").matches) return;
-    event.preventDefault();
-    location.hash = link.dataset.mobileHref;
-  };
-  els.readerBreadcrumb?.addEventListener("click", handleLibraryBreadcrumbClick);
-  els.libraryDrawerBreadcrumb?.addEventListener("click", handleLibraryBreadcrumbClick);
   window.addEventListener("hashchange", route);
-  loadMenu();
+  loadMainMenu();
   loadOpeningTree();
   if (!location.hash) location.hash = "#/ky-pho";
   else route();
