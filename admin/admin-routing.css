@@ -1,0 +1,8 @@
+.crawl-subtabs{display:flex;gap:8px;margin:-8px 0 16px}
+.crawl-subtabs[hidden]{display:none}
+.crawl-subtab{font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--muted);padding:8px 14px}
+.crawl-subtab.active{border-color:var(--gold);color:var(--gold2);background:#45331f}
+.running-badge{color:var(--green);font-size:10px;margin-left:4px}
+.sync-new-card{margin-bottom:18px}
+.sync-new-options{max-width:640px}
+@media(max-width:700px){.tabs{overflow-x:auto;white-space:nowrap}.tab{flex:0 0 auto}.crawl-subtabs{margin-top:-10px}}

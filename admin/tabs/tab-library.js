@@ -1,4 +1,4 @@
-import { $, api, escapeHtml, notify, state } from "../admin-core.js";
+import { $, api, escapeHtml, notify, state } from "/admin-assets/admin-core.js?v=2";
 
 export function initLibraryTab({ services }) {
   state.libraryTree = [];

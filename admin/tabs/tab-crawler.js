@@ -1,4 +1,4 @@
-import { $, api, escapeHtml, formatPlayerName, state } from "../admin-core.js";
+import { $, api, escapeHtml, formatPlayerName, state } from "/admin-assets/admin-core.js?v=2";
 
 export function initCrawlerTab() {
   async function loadPlayers() {

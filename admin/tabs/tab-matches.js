@@ -1,4 +1,4 @@
-import { $, api, escapeHtml, formatMatchResult, notify, state } from "../admin-core.js";
+import { $, api, escapeHtml, formatMatchResult, notify, state } from "/admin-assets/admin-core.js?v=2";
 
 export function initMatchesTab({ services }) {
   const matchState = {
@@ -358,7 +358,7 @@ export function initMatchesTab({ services }) {
     $("#match-edit-dialog").showModal();
   }
   async function openMatchPreview(game) {
-    await window.MatchPreview.open(game, api, showMatchError);
+    window.AdminRouter.navigate(`/admin/preview/${encodeURIComponent(game.slug)}`);
   }
   function showMatchPromote(gameId) {
     matchState.promoteId = Number(gameId);

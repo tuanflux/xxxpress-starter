@@ -328,7 +328,8 @@ def _unfinished_players(
                     FROM kydao_crawl_players
                     WHERE scope=:scope AND directory_filter=:directory_filter
                       AND status IN ('pending','in_progress')
-                    ORDER BY updated_at,kydao_player_id
+                    ORDER BY CASE status WHEN 'in_progress' THEN 0 ELSE 1 END,
+                             updated_at,kydao_player_id
                 """),
                 {"scope": scope, "directory_filter": directory_filter},
             ).mappings()
@@ -557,7 +558,8 @@ def run_kydao_directory_crawl(
         raise ValueError(f"Unsupported Kydao directory filter: {directory_filter}")
     max_pages = int(options.get("max_pages", 0))
     max_directory_pages = int(options.get("max_directory_pages", 0))
-    if max_pages < 0 or max_directory_pages < 0:
+    max_players = int(options.get("max_players", 0)) if scope == "directory" else 0
+    if max_pages < 0 or max_directory_pages < 0 or max_players < 0:
         raise ValueError("Page limits must be zero or greater")
 
     rows = _player_rows(engine)
@@ -630,6 +632,8 @@ def run_kydao_directory_crawl(
     }
 
     for row in _unfinished_players(engine, scope, directory_filter):
+        if max_players and stats["players_completed"] >= max_players:
+            break
         if stop_event.is_set():
             return stats
         if scope == "selected" and not _selected_record(row, target_ids, target_keys, player_index):
@@ -642,8 +646,16 @@ def run_kydao_directory_crawl(
         )
         if completed:
             stats["players_completed"] += 1
+            limit_label = str(max_players) if max_players else "all"
+            emit(
+                f"Finished player {record['clean_name']} "
+                f"({stats['players_completed']}/{limit_label})."
+            )
         elif stop_event.is_set():
             return stats
+
+    if max_players and stats["players_completed"] >= max_players:
+        return stats
 
     state = _load_state(engine, state_key)
     if state.get("completed"):
@@ -652,6 +664,8 @@ def run_kydao_directory_crawl(
     start_index = int(state.get("directory_index") or 0)
     scanned_directory_pages = 0
     while not stop_event.is_set():
+        if max_players and stats["players_completed"] >= max_players:
+            break
         if max_directory_pages and page > max_directory_pages:
             break
         try:
@@ -694,6 +708,16 @@ def run_kydao_directory_crawl(
                 )
                 continue
 
+            checkpoint = _get_player_checkpoint(
+                engine, scope, directory_filter, str(record["kydao_player_id"])
+            )
+            if checkpoint.get("status") == "completed":
+                _save_state(
+                    engine, scope, directory_filter, page, index + 1,
+                    None, None, False, meta,
+                )
+                continue
+
             player = upsert_directory_player(engine, record)
             record["player_id"] = int(player["id"])
             _add_player_to_index(player_index, player)
@@ -717,6 +741,11 @@ def run_kydao_directory_crawl(
                 )
                 if completed:
                     stats["players_completed"] += 1
+                    limit_label = str(max_players) if max_players else "all"
+                    emit(
+                        f"Finished player {record['clean_name']} "
+                        f"({stats['players_completed']}/{limit_label})."
+                    )
                 if not completed and stop_event.is_set():
                     return stats
             _save_state(
@@ -728,6 +757,8 @@ def run_kydao_directory_crawl(
                 f"({record.get('games_expected') or 0} games), "
                 f"profile checkpoint page {checkpoint.get('last_game_page', 0)}."
             )
+            if max_players and stats["players_completed"] >= max_players:
+                return stats
 
         start_index = 0
         page += 1
