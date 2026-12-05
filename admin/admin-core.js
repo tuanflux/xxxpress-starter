@@ -93,6 +93,8 @@ export function initializeAdminTabs(modules) {
     crawl: "/admin/crawl/01xq",
     library: "/admin/library",
     games: "/admin/games",
+    "site-menu": "/admin/site-menu",
+    users: "/admin/users",
   };
   let applyRoute = () => {};
   const navigate = (path, { replace = false } = {}) => {
@@ -129,6 +131,8 @@ export function initializeAdminTabs(modules) {
     if (path === "/admin/crawl/kydao") return { tab: "crawl", source: "kydao", canonical: path };
     if (path === "/admin/library") return { tab: "library", canonical: path };
     if (path === "/admin/games") return { tab: "games", canonical: path };
+    if (path === "/admin/site-menu") return { tab: "site-menu", canonical: path };
+    if (path === "/admin/users") return { tab: "users", canonical: path };
     const preview = path.match(/^\/admin\/preview\/([a-z0-9]{8})$/);
     if (preview) return { tab: "games", previewSlug: preview[1], canonical: path };
     if (path === "/admin/preview") return { tab: "games", canonical: "/admin/games" };
@@ -151,12 +155,15 @@ export function initializeAdminTabs(modules) {
       ["kydao-panel", route.tab === "crawl" && route.source === "kydao"],
       ["library-panel", route.tab === "library"],
       ["matches-panel", route.tab === "games"],
+      ["site-menu-panel", route.tab === "site-menu"],
+      ["users-panel", route.tab === "users"],
     ]) {
       $(`#${id}`).classList.toggle("active", active);
     }
     const serviceName = {
       books: "pgn", crawl: route.source === "kydao" ? "kydao" : "crawler",
       library: "library", games: "matches",
+      "site-menu": "siteMenu", users: "users",
     }[route.tab];
     Promise.resolve(services[serviceName]?.activate?.()).catch((error) => {
       notify(`#${serviceName}-message`, error.message || String(error), true);

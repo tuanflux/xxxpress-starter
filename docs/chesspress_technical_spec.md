@@ -49,6 +49,9 @@ Tên biến được xác nhận trong `.env.example`, Compose và code. Giá tr
 | `PIKAFISH_HASH_MB` | Mặc định 128; code clamp `1..65536`. |
 | `PIKAFISH_DEFAULT_MOVETIME_MS` | Mặc định 1500; code clamp `100..300000`. |
 | `PIKAFISH_MULTIPV` | Mặc định 3; code clamp `1..3`. |
+| `ADMIN_SESSION_SECRET` | Bắt buộc cho Admin auth; tối thiểu 32 ký tự. Không ghi giá trị bí mật vào repository. |
+| `ADMIN_COOKIE_SECURE` | Mặc định `auto`; cookie xét `X-Forwarded-Proto` hợp lệ hoặc request URL scheme; các giá trị `0/false/no/off` tắt cờ Secure. |
+| `ADMIN_BOOTSTRAP_USERNAME`, `ADMIN_BOOTSTRAP_PASSWORD`, `ADMIN_BOOTSTRAP_DISPLAY_NAME` | Tạo tài khoản admin ban đầu khi `admin_users` chưa có tài khoản; username tối đa 64 ký tự, password tối thiểu 12 ký tự. |
 
 `backend/db.py` load `.env` mà không ghi đè biến đã có trong process; thiếu `DATABASE_URL` gây lỗi runtime. Startup lifespan của FastAPI gọi áp dụng schema trước khi phục vụ request. Không có Alembic hoặc migration framework riêng.
 
@@ -117,9 +120,12 @@ backend/
   unittest/                         # importer/converter unit-test support
 admin/
   index.html                        # Admin UI and Quick Preview markup
+  login.html                        # Admin login page
   admin.js                          # frontend module entrypoint
   admin-core.js                     # shared API/DOM/dialog/state services and tab dispatch
+  admin-access.js                   # session display/logout and role-aware Admin UI access
   admin.css                         # base admin styling
+  cms.css                           # CMS, users and site-menu styles
   admin-wide.css                    # wide layout, match table, filters and drawer styles
   match-preview.js                  # QUICK PREVIEW behavior
   tabs/
@@ -128,6 +134,8 @@ admin/
     tab-kydao.js                     # Kydao directory/game crawl controls and checkpoint UI
     tab-library.js                   # book/library management UI
     tab-matches.js                   # 01xq match hygiene/filter/evaluation UI
+    tab-site-menu.js                 # main site-menu management
+    tab-users.js                     # Admin user management
   editor/
     index.html                       # separate board editor page
     editor.js                        # editor orchestration and API calls
@@ -169,6 +177,10 @@ Column lists below describe the final schema after all `ALTER TABLE` statements 
 | Table | Columns (type; `*` = PK; `FK` shown inline) | Unique/check/index notes |
 |---|---|---|
 | `categories` | `id BIGSERIAL*`; `parent_id BIGINT FK -> categories.id ON DELETE CASCADE`; `menu_group TEXT NOT NULL`; `name TEXT NOT NULL`; `slug TEXT NOT NULL`; `description TEXT NOT NULL`; `sort_order INTEGER NOT NULL`; `is_active BOOLEAN NOT NULL`; `is_published BOOLEAN NOT NULL` | `slug` unique. Indexes `categories_parent_idx(parent_id)`, `categories_menu_group_idx(menu_group,sort_order)`. |
+| `site_menu_items` | `id BIGSERIAL*`; `label TEXT NOT NULL`; `href TEXT NOT NULL`; `purpose TEXT NOT NULL`; `sort_order INTEGER NOT NULL`; `is_published BOOLEAN NOT NULL`; `created_at TIMESTAMPTZ NOT NULL`; `updated_at TIMESTAMPTZ NOT NULL` | Checks label length 1..100, href length 2..500, and `sort_order >= 0`. Initial site-menu rows are seeded once using `site_menu_seed_state`; this table is separate from `categories.menu_group='ky_pho'`. |
+| `site_menu_seed_state` | `id SMALLINT*`; `seeded BOOLEAN NOT NULL` | Check `id=1`; records whether the initial site menu has been seeded so later schema application does not recreate deleted menu entries. |
+| `admin_users` | `id BIGSERIAL*`; `username TEXT NOT NULL`; `display_name TEXT NOT NULL`; `role TEXT NOT NULL`; `is_active BOOLEAN NOT NULL`; `password_hash TEXT NOT NULL`; `created_at TIMESTAMPTZ NOT NULL`; `updated_at TIMESTAMPTZ NOT NULL`; `last_login_at TIMESTAMPTZ` | Role check `admin`, `editor` or `viewer`; unique case-insensitive index on `lower(username)`. |
+| `admin_sessions` | `id BIGSERIAL*`; `user_id BIGINT NOT NULL FK -> admin_users.id ON DELETE CASCADE`; `token_hash TEXT NOT NULL`; `expires_at TIMESTAMPTZ NOT NULL`; `created_at TIMESTAMPTZ NOT NULL`; `last_seen_at TIMESTAMPTZ NOT NULL` | Unique `token_hash`; indexes on expiry and user. Only a token fingerprint is persisted. |
 | `books` | `id BIGSERIAL*`; `category_id BIGINT NOT NULL FK -> categories.id`; `title TEXT NOT NULL`; `slug TEXT NOT NULL`; `author TEXT`; `description TEXT NOT NULL`; `cover_url TEXT`; `sort_order INTEGER NOT NULL`; `created_at TIMESTAMPTZ NOT NULL`; `is_published BOOLEAN NOT NULL` | `slug` unique. Indexes `books_category_idx(category_id,sort_order)`, `books_title_idx(title)`. |
 | `chapters` | `id BIGSERIAL*`; `book_id BIGINT NOT NULL FK -> books.id ON DELETE CASCADE`; `title TEXT NOT NULL`; `slug TEXT NOT NULL`; `sort_order INTEGER NOT NULL`; `source_filename TEXT`; `is_published BOOLEAN NOT NULL` | Unique `(book_id,slug)`. Index `chapters_book_idx(book_id,sort_order)`. |
 | `players` | `id BIGSERIAL*`; `name TEXT NOT NULL`; `aliases JSONB NOT NULL`; `country TEXT`; `title TEXT`; `elo INTEGER`; `bio TEXT`; `pinyin TEXT`; `nickname TEXT`; `name_verified BOOLEAN NOT NULL`; `slug TEXT` | Unique partial-by-null behavior via unique index `players_slug_uidx(slug)` (multiple nulls permitted). |
@@ -221,12 +233,13 @@ The two domains share `games` and entity tables where coded, but crawler staging
 
 FastAPI routes are registered in `backend/main.py`, `backend/admin.py` (router prefix `/api/admin`) and `backend/api/admin_editor.py` (prefix `/api/admin/editor`). Inputs and response keys below summarize code; framework validation errors (typically 422) are included only where explicitly verified. The API does not expose a generated OpenAPI schema in this document; consult handlers/models for complete field types and optionality before changing a contract.
 
-**Admin auth boundary:** current Admin pages and APIs have no authentication middleware or route dependency. Treat them as an internal local/LAN interface; the code itself does not enforce that network boundary. Do not add an isolated access gate without updating the UI/API flow together.
+**Admin auth boundary:** `protect_admin` in `backend/main.py` validates the HttpOnly session cookie for `/admin*`, `/admin-assets*`, and `/api/admin*`, except `/admin/login`, `/api/admin/auth/login`, and `/api/admin/auth/logout`. Unauthenticated HTML requests redirect with 303; unauthenticated API requests return 401. Read-only `viewer` accounts receive 403 for non-read methods. User and main-menu management routes additionally require role `admin`.
 
 ### 5.1 Public API (`backend/main.py`)
 
 | Method and path | Inputs | Response | Side effects/errors |
 |---|---|---|---|
+| `GET /api/menu/main` | None | `{items:[{label,href}]}` ordered by `sort_order,id`; published entries only | Read-only; consumed by public navigation. |
 | `GET /api/menu/ky-pho` | None | `{items}` | Read-only. |
 | `GET /api/ky-pho/tree` | None | `{categories}` with nested library/count data | Read-only. |
 | `GET /api/ky-pho` | None | `{books}` | Read-only. |
@@ -249,7 +262,7 @@ FastAPI routes are registered in `backend/main.py`, `backend/admin.py` (router p
 | `GET /api/admin/taxonomy` | None | `{categories}` | Read-only tree. |
 | `POST /api/admin/taxonomy` | JSON `type`, optional `name/title`, `parent_id`, `menu_group`, `description` | `type,node` | Inserts category/book/chapter; missing parent 404; invalid type/name 422. |
 | `GET /api/admin/library/tree` | None | `{categories}` | Read-only administrative tree. |
-| `GET /api/admin/library/games` | Query `category_id,book_id,chapter_id,q` | `items,count` | Read-only. |
+| `GET /api/admin/library/games` | Query `category_id,book_id,chapter_id,q,source_type` (`all` or validated source key) | `items,count` | Read-only; category selection remains scoped to `menu_group='ky_pho'`. |
 | `PATCH /api/admin/library/{node_type}/{node_id}/publish` | `node_type`, `node_id`; JSON `is_published` | `node_type,id,is_published` | Updates publication; unknown/missing node 404. |
 | `POST /api/admin/library/games/publish` | JSON `game_ids,is_published` | `updated,game_ids,is_published` | Bulk publication update; missing game 404. |
 | `PUT /api/admin/library/games/{game_id}` | JSON `LibraryNodeUpdate` | `updated,game_id` | Updates a game node. |
@@ -282,16 +295,16 @@ FastAPI routes are registered in `backend/main.py`, `backend/admin.py` (router p
 | `POST /api/admin/crawler/by-players` | JSON `ByPlayersRequest` (1..500 names and crawl options) | `ok,mode,players` | Starts job; active job 409. |
 | `POST /api/admin/crawler/stop` | None | `ok,stopping` | Cooperative stop request. |
 | `POST /api/admin/matches/scan-hygiene` | None | `scanned,counts,scanned_at` | Rewrites hygiene status/issues for active 01xq games. |
-| `GET /api/admin/matches` | Query: `q=""`, `event_id`, `player_id`, `player_side=any` (`any\|red\|black`), `opponent_id`, `year_from`, `year_to`, `missing_year=false`, `opening_id`, `result`, `hygiene=all`, `score_status=""`, `game_ids`, `exclude_short_draws=false`, `page=1` (>=1), `page_size=50` (1..200), `sort=created_at` (`created_at\|year\|moves_count`) | `items,page,page_size,total,pages`; each item includes `game_id,slug,title,source_game_id,red_player_id,red_name,black_player_id,black_name,event_id,event_name,played_year,played_date_text,opening_id,opening_name,result,moves_count,hygiene_status,hygiene_issues,deleted_at,created_at,viewer_url,is_early_draw,has_score,evaluated_at,score_summary,score_label`; `ai_analysis` omitted | Read-only; invalid `player_side` or `sort` 422. |
+| `GET /api/admin/matches` | Query: `q=""`, `source_type=all` (or validated source key), `event_id`, `player_id`, `player_side=any` (`any\|red\|black`), `opponent_id`, `year_from`, `year_to`, `missing_year=false`, `opening_id`, `result`, `hygiene=all`, `score_status=""`, `game_ids`, `exclude_short_draws=false`, `page=1` (>=1), `page_size=50` (1..200), `sort=created_at` (`created_at\|year\|moves_count`) | `items,page,page_size,total,pages`; each item includes `game_id,slug,title,source_type,source_game_id,red_player_id,red_name,black_player_id,black_name,event_id,event_name,played_year,played_date_text,opening_id,opening_name,result,moves_count,hygiene_status,hygiene_issues,deleted_at,created_at,viewer_url,is_early_draw,has_score,evaluated_at,score_summary,score_label`; `ai_analysis` omitted | Read-only; invalid `player_side`, `sort` or source key 422. Archive hygiene actions remain restricted to `01xq`. |
 | `POST /api/admin/evaluator/score-selected` | JSON `game_ids` (1..500), `movetime_ms` default 400, clamped/validated 150..1500 | Evaluator job state | Starts in-memory batch; 409 active/already-scored; 422 empty/unavailable selection. |
 | `GET /api/admin/evaluator/score-selected/status` | None | `job_id,status,total,completed,failed,current_title,message,errors,completed_game_ids` | Read-only job state. |
 | `POST /api/admin/evaluator/score-selected/stop` | None | Same evaluator job state | Cancels batch; completed game scores remain saved. |
 | `POST /api/admin/evaluator/recompute-summary` | Optional `limit` 1..10000, default 5000 | `{updated}` | Recomputes missing summary fields. |
-| `GET /api/admin/matches/facets` | None | `events,players,years,openings,counts`; facet item keys: events `id,name,count,games_count,latest_year`; players `id,name,count,games_count`; years `year,count`; openings `id,name,count,games_count`; counts `all_count,trash_count,empty_or_short,invalid_moves,duplicate,missing_meta,blacklist_count` | Read-only facets/counts. |
+| `GET /api/admin/matches/facets` | Query `source_type=all` or source key | `events,players,years,openings,source_types,counts`; facet item keys: events `id,name,count,games_count,latest_year`; players `id,name,count,games_count`; years `year,count`; openings `id,name,count,games_count`; counts `all_count,trash_count,empty_or_short,invalid_moves,duplicate,missing_meta,blacklist_count` | Read-only facets/counts; hygiene counts remain 01xq-specific. |
 | `GET /api/admin/matches/hygiene-summary` | None | `counts,scan` | Read-only summary/scan state. |
 | `POST /api/admin/matches/scan-invalid` | None | Invalid-scan state | Starts daemon scan or reports already running. |
 | `GET /api/admin/matches/scan-invalid/status` | None | Invalid-scan state | Read-only. |
-| `GET /api/admin/matches/groups` | Query `by=event` (`event\|player\|year`), `q=""`, `sort=games` (`games\|errors`) | `items,by`; each item has `entity_id,name_value,games_count,error_count,year_from,year_to` | At most 500 groups; invalid group/sort explicitly returns 422. |
+| `GET /api/admin/matches/groups` | Query `by=event` (`event\|player\|year`), `q=""`, `sort=games` (`games\|errors`), `source_type=all` or source key | `items,by`; each item has `entity_id,name_value,games_count,error_count,year_from,year_to` | At most 500 groups; invalid group/sort/source explicitly returns 422. |
 | `POST /api/admin/matches/entities/merge` | JSON `entity_type=event\|player`, source IDs, target ID | `merged,games_updated,target_id` | Reassigns games and deletes source entities; invalid selection 422, missing 404. |
 | `PUT /api/admin/matches/{game_id}` | Partial JSON match metadata: event/year/date/player IDs/raw names/result/opening | `updated,game_id` | Updates match metadata; invalid result/foreign target 422/404. |
 | `POST /api/admin/matches/trash` | JSON game IDs | `trashed,game_ids` | Soft-deletes active 01xq matches and inserts source blacklist rows. |
@@ -320,7 +333,15 @@ The `sync-new` and `backfill` modes use the game-list endpoint; filtered listing
 | `POST /api/admin/editor/{game_id}/duplicate` | Save/tree data | `game_id,slug,viewer_url,saved` | Creates copy; invalid data 422. |
 | `GET /api/admin/editor/chapters` | None | `{items:[{id,name}]}` | Read-only active library chapters. |
 
-Page/static routes (not part of the JSON API tables): `GET /` serves `index.html`; `GET /admin` and `/admin/{admin_path:path}` serve the Admin shell for client-side routes, while file-like paths with known asset extensions return 404 rather than the shell. Admin client-side routes are `/admin/books`, `/admin/crawl/01xq`, `/admin/crawl/kydao`, `/admin/library`, `/admin/games`, and `/admin/preview/{8-character-game-slug}`. The Admin tab router synchronizes navigation with History API `pushState`/`replaceState`, handles `popstate`, and preserves both crawler sub-tabs as mounted panels while switching visibility. Admin resources use root-relative `/admin-assets/...` and `/css/...` paths. `GET /admin/editor` and `/admin/editor/{game_id}` serve the editor page; `/admin/editor-assets/{asset_path}` serves editor assets with path containment checks. Static mounts: `/css -> css/`, `/js -> js/`, `/sounds -> sounds/`, `/admin-assets -> admin/`. Editor page route requires numeric `game_id`.
+Page/static routes (not part of the JSON API tables): `GET /` serves `index.html`; `/admin/login` serves the login page; `GET /admin` and `/admin/{admin_path:path}` serve the Admin shell for client-side routes, while file-like paths with known asset extensions return 404 rather than the shell. Admin client-side routes include `/admin/books`, `/admin/crawl/01xq`, `/admin/crawl/kydao`, `/admin/library`, `/admin/games`, `/admin/site-menu`, `/admin/users`, and `/admin/preview/{8-character-game-slug}`. The Admin tab router synchronizes navigation with History API `pushState`/`replaceState`, handles `popstate`, and preserves both crawler sub-tabs as mounted panels while switching visibility. Admin resources use root-relative `/admin-assets/...` and `/css/...` paths. `GET /admin/editor` and `/admin/editor/{game_id}` serve the editor page; `/admin/editor-assets/{asset_path}` serves editor assets with path containment checks. Static mounts: `/css -> css/`, `/js -> js/`, `/sounds -> sounds/`, `/admin-assets -> admin/`. Editor page route requires numeric `game_id`.
+
+### 5.6 Admin authentication, user management and site menu
+
+`POST /api/admin/auth/login` accepts `username,password`, returns the authenticated user and sets an HttpOnly, SameSite=Lax session cookie with a 14-day lifetime. `POST /api/admin/auth/logout` revokes the presented session and deletes the cookie; `GET /api/admin/auth/me` returns the current user. Valid sessions refresh the cookie on protected requests and update `last_seen_at`/`expires_at` in PostgreSQL at most once per five minutes. `ADMIN_COOKIE_SECURE=auto` uses a valid `X-Forwarded-Proto` value or the request URL scheme.
+
+On startup, `ensure_bootstrap_admin` creates the first active `admin` account only when `admin_users` is empty and both bootstrap username and password are configured. The password is stored as salted PBKDF2-SHA256 with 600,000 iterations. Bootstrap settings do not replace an existing account. Admin-only user endpoints are `GET/POST /api/admin/users`, `PUT/DELETE /api/admin/users/{user_id}`, and `POST /api/admin/users/{user_id}/password`; password creation/reset requires at least 12 characters. The API prevents self-deactivation/deletion and protects the last active administrator from deletion, deactivation, or role downgrade. Password reset revokes the target user's sessions.
+
+Admin-only main-menu CRUD uses `GET/POST /api/admin/menu-items`, `PUT/DELETE /api/admin/menu-items/{item_id}`, and `PATCH /api/admin/menu-items/{item_id}/publish`. Local root-relative paths, local hash routes, and HTTPS destinations are accepted; other URL schemes and protocol-relative paths are rejected. The public `/api/menu/main` response exposes only published `{label,href}` rows, ordered by `sort_order,id`; the public shell loads these independently from `/api/menu/ky-pho`, keeping the `categories` library hierarchy separate.
 
 ## 6. Pikafish UCI & Evaluation Math
 
@@ -505,11 +526,11 @@ index.html
   -> js/shell.js
 ```
 
-Admin tab and crawler sub-tab navigation is owned by `admin/admin-core.js`; URL state is represented by root-relative `/admin/...` routes and synchronized with browser history. The `01xq` crawler and Kydao crawler retain separate panels and JS/API modules within the combined Crawler tab.
+Admin tab and crawler sub-tab navigation is owned by `admin/admin-core.js`; URL state is represented by root-relative `/admin/...` routes and synchronized with browser history. The `01xq` crawler and Kydao crawler retain separate panels and JS/API modules within the combined Crawler tab. The main site menu and user-management surfaces are separate Admin tab modules; `admin-access.js` handles session UI and role-dependent navigation.
 
 `admin-core.js` owns shared DOM/API/format/dialog utilities and state/service registry; it supplies common context to tabs and invokes tab activation. Admin tabs are separate ES modules, not independent backend services. Kydao has its own UI module and FastAPI router; it does not extend the 01xq tab or crawler module.
 
-Asset versioning in `index.html` and Admin pages uses `?v=...`. Current references in `index.html` are `style.css?v=48`, `board-renderer.css?v=5`, `eval-analysis.css?v=5`, `board-renderer.js?v=4`, `xiangqi-rules.js?v=1`, `sound-manager.js?v=1`, `board-animator.js?v=1`, `board-effects-ui.js?v=2`, `eval-analysis.js?v=7`, `pcb_tree.js?v=16`, `app.js?v=41`, and `shell.js?v=12`. Shared Admin references in `admin/index.html` are `admin.css?v=2`, `admin-wide.css?v=9`, `admin-routing.css?v=1`, `eval-analysis.css?v=5`, `board-renderer.css?v=5`, and `admin.js?v=16`; `admin.js` imports `match-preview.js?v=13`, `board-renderer.js?v=4`, `admin-core.js?v=2` and `tabs/tab-kydao.js?v=4`, while `match-preview.js` imports `eval-analysis.js?v=7`. `admin/editor/index.html` references `board-renderer.css?v=5`, `xiangqi-rules.js?v=1`, `sound-manager.js?v=1`, `board-animator.js?v=1`, `board-effects-ui.js?v=2`, and `editor.js?v=4`; the editor entry imports `board-renderer.js?v=4`. **Cache-busting rule:** whenever static JS/CSS changes, increment its existing `?v=` or add one to an unversioned HTML/module reference, including affected imports, so browsers do not reuse stale assets. These source values do not prove what a running container serves. Compose copies static files into the image and does not bind-mount repository; deploy source/static changes with `docker compose up -d --build --force-recreate backend`.
+Asset versioning in `index.html` and Admin pages uses `?v=...`. Current references in `index.html` are `style.css?v=48`, `board-renderer.css?v=5`, `eval-analysis.css?v=5`, `board-renderer.js?v=4`, `xiangqi-rules.js?v=1`, `sound-manager.js?v=1`, `board-animator.js?v=1`, `board-effects-ui.js?v=2`, `eval-analysis.js?v=7`, `pcb_tree.js?v=16`, `app.js?v=41`, and `shell.js?v=13`. Shared Admin references in `admin/index.html` are `admin.css?v=2`, `admin-wide.css?v=9`, `admin-routing.css?v=1`, `cms.css?v=2`, `eval-analysis.css?v=5`, `board-renderer.css?v=5`, and `admin.js?v=17`; `admin.js` imports `match-preview.js?v=14`, `board-renderer.js?v=4`, `admin-core.js?v=2`, `tabs/tab-kydao.js?v=4`, `tabs/tab-site-menu.js?v=1`, `tabs/tab-users.js?v=1`, and `admin-access.js?v=1`, while `match-preview.js` imports `eval-analysis.js?v=7`. `admin/editor/index.html` references `board-renderer.css?v=5`, `xiangqi-rules.js?v=1`, `sound-manager.js?v=1`, `board-animator.js?v=1`, `board-effects-ui.js?v=2`, and `editor.js?v=4`; the editor entry imports `board-renderer.js?v=4`. **Cache-busting rule:** whenever static JS/CSS changes, increment its existing `?v=` or add one to an unversioned HTML/module reference, including affected imports, so browsers do not reuse stale assets. These source values do not prove what a running container serves. Compose copies static files into the image and does not bind-mount repository; deploy source/static changes with `docker compose up -d --build --force-recreate backend`.
 
 ### 8.2 Public Viewer, match list and QUICK PREVIEW state
 

@@ -109,8 +109,9 @@ import "/js/eval-analysis.js?v=7";
     $("#match-preview-unscored").hidden = false;
     $("#match-preview-unscored").textContent = "Đang tải dữ liệu…";
     renderMetadata(game);
-    $("#match-preview-trash").hidden = !Number.isInteger(Number(selectedGame.game_id));
-    $("#match-preview-promote").hidden = !Number.isInteger(Number(selectedGame.game_id));
+    const isNorthCaiGame = selectedGame.source_type === "01xq";
+    $("#match-preview-trash").hidden = !isNorthCaiGame || !Number.isInteger(Number(selectedGame.game_id));
+    $("#match-preview-promote").hidden = !isNorthCaiGame || !Number.isInteger(Number(selectedGame.game_id));
     const issues = Array.isArray(game.hygiene_issues) ? game.hygiene_issues : [];
     const issueBanner = $("#match-preview-issues");
     issueBanner.textContent = issues.map((issue) =>

@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Chessweb · Data & Crawler Studio</title>
+  <title>ChessPress · Data Studio</title>
   <link rel="stylesheet" href="/admin-assets/admin.css?v=2">
   <link rel="stylesheet" href="/admin-assets/admin-wide.css?v=9">
   <link rel="stylesheet" href="/admin-assets/admin-routing.css?v=1">
+  <link rel="stylesheet" href="/admin-assets/cms.css?v=2">
   <link rel="stylesheet" href="/css/eval-analysis.css?v=5">
   <link rel="stylesheet" href="/css/board-renderer.css?v=5">
 </head>
@@ -14,8 +15,8 @@
   <main class="studio-shell">
     <header class="topbar">
       <a class="brand" href="/">♟ <span>CHESSWEB</span></a>
-      <div><p class="eyebrow">INTERNAL TOOLS</p><h1>Data &amp; Crawler Studio</h1></div>
-      <span class="security-note">Chưa bật xác thực</span>
+      <div><p class="eyebrow">INTERNAL TOOLS</p><h1>Data Studio</h1></div>
+      <div class="admin-session-controls"><span id="admin-session-name">Đang xác thực…</span><button id="admin-logout" class="button quiet" type="button">Đăng xuất</button></div>
     </header>
 
     <nav class="tabs" aria-label="Studio sections">
@@ -23,11 +24,13 @@
       <button class="tab" data-tab="crawl">02 · Thu thập</button>
       <button class="tab" data-tab="library">03 · Quản lý Menu &amp; Ván cờ</button>
       <button class="tab" data-tab="games">04 · Kho Ván Đấu</button>
+      <button class="tab" data-tab="site-menu">05 · Menu chính</button>
+      <button class="tab" data-tab="users">06 · Tài khoản</button>
     </nav>
 
     <nav class="crawl-subtabs" aria-label="Nguồn thu thập" hidden>
-      <button class="crawl-subtab active" data-crawl-source="01xq">01xq.com</button>
-      <button class="crawl-subtab" data-crawl-source="kydao">Kydao.net <span id="kydao-running-badge" class="running-badge" hidden>●</span></button>
+      <button class="crawl-subtab active" data-crawl-source="01xq">Bắc Cái</button>
+      <button class="crawl-subtab" data-crawl-source="kydao">Nam Đế <span id="kydao-running-badge" class="running-badge" hidden>●</span></button>
     </nav>
 
     <section class="panel active" id="pgn-panel">
@@ -48,7 +51,7 @@
     </section>
 
     <section class="panel" id="crawler-panel">
-      <div class="section-heading"><div><p class="eyebrow">01XQ.COM</p><h2>Bảng điều khiển crawler</h2></div><span class="status-pill" id="crawler-status">Đang kết nối…</span></div>
+      <div class="section-heading"><div><p class="eyebrow">BẮC CÁI</p><h2>Bảng điều khiển crawler</h2></div><span class="status-pill" id="crawler-status">Đang kết nối…</span></div>
       <div class="crawler-layout">
         <div class="crawler-controls">
           <article class="card"><h3>Cập nhật ván mới nhất</h3><div class="form-grid">
@@ -69,7 +72,7 @@
       </div>
     </section>
     <section class="panel" id="kydao-panel">
-      <div class="section-heading"><div><p class="eyebrow">KYDAO.NET</p><h2>Crawler ván đấu Kydao.net</h2></div><span class="status-pill" id="kydao-status">Đang kết nối…</span></div>
+      <div class="section-heading"><div><p class="eyebrow">NAM ĐẾ</p><h2>Crawler ván đấu Nam Đế</h2></div><span class="status-pill" id="kydao-status">Đang kết nối…</span></div>
       <article class="card sync-new-card">
         <div class="card-heading"><div><h3>Đồng bộ ván mới · Sync New</h3><small id="kydao-sync-summary">Chưa có lần đồng bộ</small></div><button class="button primary" id="kydao-sync-start">Chạy đồng bộ</button></div>
         <div class="form-grid sync-new-options">
@@ -123,6 +126,10 @@
           <div class="library-admin-toolbar">
             <div id="library-breadcrumb" class="library-admin-breadcrumb">Toàn bộ thư viện</div>
             <input id="library-game-search" class="search" type="search" placeholder="Tìm tên bài hoặc file…">
+            <select id="library-game-source" aria-label="Lọc theo nguồn ván">
+              <option value="all">Tất cả nguồn</option><option value="01xq">Bắc Cái</option><option value="kydao">Nam Đế</option>
+              <option value="dhtmlxq_json">DhtmlXQ / JSON</option><option value="pgn_book">PGN / Sách</option>
+            </select>
             <div class="library-game-filters" role="group" aria-label="Lọc trạng thái bình chú">
               <button type="button" class="button small quiet active" data-library-filter="all">Tất cả</button>
               <button type="button" class="button small quiet" data-library-filter="no-comments">Chưa có bình chú</button>
@@ -155,6 +162,7 @@
       <div class="match-hygiene-strip" id="match-hygiene-strip"></div>
       <div class="match-filter-grid">
         <input id="match-search" class="search" type="search" placeholder="Tìm Đỏ, Đen, giải, tiêu đề hoặc 01xq ID">
+        <select id="match-source"><option value="all">Tất cả nguồn</option><option value="01xq">Bắc Cái</option><option value="kydao">Nam Đế</option><option value="dhtmlxq_json">DhtmlXQ / JSON</option><option value="pgn_book">PGN / Sách</option></select>
         <select id="match-event"><option value="">Tất cả giải đấu</option></select>
         <select id="match-player"><option value="">Tất cả danh thủ</option></select>
         <select id="match-player-side"><option value="any">Cả hai</option><option value="red">Đi Đỏ</option><option value="black">Đi Đen</option></select>
@@ -193,6 +201,37 @@
       <div class="match-pagination"><button id="match-prev" class="button quiet">← Trước</button><span id="match-page-label">Trang 1</span><button id="match-next" class="button quiet">Sau →</button></div>
       <p id="match-message" class="message" role="status"></p>
     </section>
+    <section class="panel" id="site-menu-panel">
+      <div class="section-heading"><div><p class="eyebrow">PUBLIC NAVIGATION</p><h2>Quản lý Menu chính</h2></div><button id="menu-add" class="button primary" type="button">+ Thêm mục</button></div>
+      <p class="cms-source-note">Các thay đổi công khai được áp dụng ngay cho thanh điều hướng ngoài. Mục Kỳ phổ giữ riêng cây danh mục hiện có.</p>
+      <div id="site-menu-list" class="cms-table-wrap"><div class="empty-state">Đang tải menu…</div></div>
+      <p id="site-menu-message" class="message" role="status"></p>
+    </section>
+    <section class="panel" id="users-panel">
+      <div class="section-heading"><div><p class="eyebrow">ADMIN ACCESS</p><h2>Quản lý tài khoản</h2></div></div>
+      <div class="cms-grid">
+        <section class="cms-card"><h3>Tài khoản hiện có</h3><div id="admin-users-list" class="cms-table-wrap"><div class="empty-state">Đang tải tài khoản…</div></div></section>
+        <section class="cms-card"><h3>Tạo tài khoản</h3>
+          <form id="admin-user-create-form" class="cms-form">
+            <label>Tên đăng nhập<input name="username" required maxlength="64" autocomplete="off"></label>
+            <label>Tên hiển thị<input name="display_name" required maxlength="120"></label>
+            <label>Vai trò<select name="role"><option value="admin">Admin</option><option value="editor">Editor</option><option value="viewer">Viewer</option></select></label>
+            <label>Mật khẩu (tối thiểu 12 ký tự)<input name="password" type="password" minlength="12" required autocomplete="new-password"></label>
+            <label class="checkbox-label"><input name="is_active" type="checkbox" checked> Kích hoạt</label>
+            <button class="button primary" type="submit">Tạo tài khoản</button>
+          </form>
+        </section>
+      </div>
+      <p id="admin-users-message" class="message" role="status"></p>
+    </section>
+    <dialog class="studio-modal" id="admin-user-password-dialog">
+      <form id="admin-user-password-form" class="cms-form">
+        <div class="modal-heading"><div><p class="eyebrow">PASSWORD</p><h2>Đổi mật khẩu</h2></div><button class="button quiet modal-close" type="button" data-close="admin-user-password-dialog" aria-label="Đóng">✕</button></div>
+        <input name="user_id" type="hidden">
+        <label>Mật khẩu mới (tối thiểu 12 ký tự)<input name="password" type="password" minlength="12" required autocomplete="new-password"></label>
+        <div class="modal-actions"><button class="button quiet" type="button" data-close="admin-user-password-dialog">Hủy</button><button class="button primary" type="submit">Cập nhật mật khẩu</button></div>
+      </form>
+    </dialog>
     <footer>Chessweb · Xiangqi study and professional game archive</footer>
   </main>
   <div id="match-preview-backdrop" class="match-preview-backdrop" aria-hidden="true"></div>
@@ -288,6 +327,18 @@
     <div class="modal-actions"><span id="log-status"></span><button class="button secondary" id="copy-import-log">Copy toàn bộ log</button></div>
     <div id="log-content" class="pipeline-steps"></div>
   </dialog>
-  <script type="module" src="/admin-assets/admin.js?v=16"></script>
+  <dialog class="studio-modal" id="site-menu-dialog">
+    <form id="site-menu-form" class="cms-form">
+      <div class="modal-heading"><div><p class="eyebrow">MAIN MENU</p><h2 id="site-menu-dialog-title">Thêm mục menu</h2></div><button class="button quiet modal-close" type="button" data-close="site-menu-dialog" aria-label="Đóng">✕</button></div>
+      <input name="id" type="hidden">
+      <label>Nhãn<input name="label" maxlength="100" required></label>
+      <label>Đường dẫn<input name="href" maxlength="500" placeholder="#/van-co hoặc /duong-dan" required></label>
+      <label>Mục đích<textarea name="purpose" maxlength="500"></textarea></label>
+      <label>Thứ tự<input name="sort_order" type="number" min="0" max="100000" required></label>
+      <label class="checkbox-label"><input name="is_published" type="checkbox" checked> Công khai</label>
+      <div class="modal-actions"><button class="button quiet" type="button" data-close="site-menu-dialog">Hủy</button><button class="button primary" type="submit">Lưu mục</button></div>
+    </form>
+  </dialog>
+  <script type="module" src="/admin-assets/admin.js?v=17"></script>
 </body>
 </html>

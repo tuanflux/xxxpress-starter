@@ -12,6 +12,65 @@ CREATE TABLE IF NOT EXISTS categories (
     is_published BOOLEAN NOT NULL DEFAULT TRUE
 );
 
+CREATE TABLE IF NOT EXISTS site_menu_items (
+    id BIGSERIAL PRIMARY KEY,
+    label TEXT NOT NULL CHECK (length(trim(label)) BETWEEN 1 AND 100),
+    href TEXT NOT NULL CHECK (length(trim(href)) BETWEEN 2 AND 500),
+    purpose TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0),
+    is_published BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS site_menu_seed_state (
+    id SMALLINT PRIMARY KEY CHECK (id = 1),
+    seeded BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+INSERT INTO site_menu_seed_state(id) VALUES(1) ON CONFLICT(id) DO NOTHING;
+
+INSERT INTO site_menu_items(label,href,purpose,sort_order,is_published)
+SELECT seed.label,seed.href,seed.purpose,seed.sort_order,TRUE
+FROM (VALUES
+    ('Ván cờ','#/van-co','Danh sách ván cờ công khai',1),
+    ('Giải đấu','#/giai-dau','Danh sách giải đấu',2),
+    ('Kỳ thủ','#/ky-thu','Danh bạ kỳ thủ',3),
+    ('Khai cuộc','#/khai-cuoc','Thư viện khai cuộc',4),
+    ('Kỳ phổ','#/ky-pho','Thư viện kỳ phổ',5),
+    ('Bài tập','#/bai-tap','Mục bài tập',6),
+    ('Tin tức','#/tin-tuc','Mục tin tức',7)
+) AS seed(label,href,purpose,sort_order)
+WHERE EXISTS (SELECT 1 FROM site_menu_seed_state WHERE id=1 AND seeded=FALSE);
+
+UPDATE site_menu_seed_state SET seeded=TRUE WHERE id=1 AND seeded=FALSE;
+
+CREATE TABLE IF NOT EXISTS admin_users (
+    id BIGSERIAL PRIMARY KEY,
+    username TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('admin','editor','viewer')),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    password_hash TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_login_at TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS admin_users_username_lower_uidx ON admin_users (lower(username));
+
+CREATE TABLE IF NOT EXISTS admin_sessions (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS admin_sessions_expiry_idx ON admin_sessions (expires_at);
+CREATE INDEX IF NOT EXISTS admin_sessions_user_idx ON admin_sessions (user_id);
+
 CREATE TABLE IF NOT EXISTS books (
     id BIGSERIAL PRIMARY KEY,
     category_id BIGINT NOT NULL REFERENCES categories (id),

@@ -96,6 +96,7 @@ export function initLibraryTab({ services }) {
     }
     const params = new URLSearchParams();
     if (state.libraryFilter) params.set(`${state.libraryFilter.type}_id`, state.libraryFilter.id);
+    if ($("#library-game-source").value) params.set("source_type", $("#library-game-source").value);
     const query = $("#library-game-search").value.trim();
     if (query) params.set("q", query);
     const data = await api(`/api/admin/library/games?${params}`);
@@ -456,6 +457,10 @@ export function initLibraryTab({ services }) {
     clearTimeout(state.librarySearchTimer);
     state.librarySearchTimer = setTimeout(() => loadLibraryGames().catch((error) => { $("#library-game-table").textContent = error.message; }), 250);
   });
+  $("#library-game-source").addEventListener("change", () => {
+    state.librarySelection.clear();
+    loadLibraryGames().catch(notifyLibraryError);
+  });
   $("#library-game-table").addEventListener("change", (event) => {
     if (event.target.id === "library-select-visible") {
       state.visibleLibraryGames.forEach((game) => {
@@ -624,6 +629,7 @@ export function initLibraryTab({ services }) {
         (data.items || []).forEach((game) => state.librarySelection.add(Number(game.game_id)));
       } else {
         if (state.libraryFilter) params.set(`${state.libraryFilter.type}_id`, state.libraryFilter.id);
+        if ($("#library-game-source").value) params.set("source_type", $("#library-game-source").value);
         const data = await api(`/api/admin/library/games?${params}`);
         (data.items || []).forEach((game) => state.librarySelection.add(Number(game.game_id)));
       }

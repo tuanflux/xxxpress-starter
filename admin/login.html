@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChessPress · Đăng nhập Admin</title>
+  <style>
+    :root{color-scheme:dark;font-family:Inter,Segoe UI,Arial,sans-serif;background:#151311;color:#eee7dd}
+    body{min-height:100vh;margin:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% -20%,#3b2b1d 0,transparent 58%),#151311}
+    .login-card{width:min(420px,calc(100% - 32px));padding:32px;background:#211d19;border:1px solid #46382b;border-radius:16px;box-shadow:0 18px 50px #0005}
+    .brand,.eyebrow{color:#f0c979;font-weight:700;letter-spacing:.14em;text-decoration:none}.eyebrow{margin:28px 0 6px;font-size:11px}
+    h1{margin:0 0 22px;font-size:28px}.login-card form,.login-card label{display:grid;gap:12px}.login-card form{gap:18px}
+    input{padding:12px;border:1px solid #5b4937;border-radius:8px;background:#171411;color:#eee7dd;font:inherit}
+    .login-card button{padding:12px;border:1px solid #a77b42;border-radius:8px;background:#805a2b;color:#fff4df;font:inherit;font-weight:700;cursor:pointer}
+    .message{min-height:20px;margin:0;color:#ffb5a5}
+  </style>
+</head>
+<body class="login-page">
+  <main class="login-card">
+    <a class="brand" href="/">♟ CHESSPRESS</a>
+    <p class="eyebrow">ADMIN ACCESS</p>
+    <h1>Đăng nhập</h1>
+    <form id="login-form">
+      <label>Tên đăng nhập<input name="username" autocomplete="username" maxlength="64" required autofocus></label>
+      <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="button primary" type="submit">Đăng nhập</button>
+      <p id="login-error" class="message" role="alert"></p>
+    </form>
+  </main>
+  <script type="module">
+    const form = document.querySelector("#login-form");
+    const message = document.querySelector("#login-error");
+    const next = new URLSearchParams(location.search).get("next") || "/admin";
+    const safeNext = next.startsWith("/admin/") && !next.startsWith("//") && next !== "/admin/login" ? next : "/admin";
+
+    fetch("/api/admin/auth/me", { credentials: "same-origin" }).then((response) => {
+      if (response.ok) location.replace(safeNext);
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      message.textContent = "";
+      const fields = new FormData(form);
+      try {
+        const response = await fetch("/api/admin/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ username: fields.get("username"), password: fields.get("password") }),
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
+        location.replace(safeNext);
+      } catch (error) {
+        message.textContent = error.message || "Đăng nhập không thành công.";
+        message.classList.add("error");
+      }
+    });
+  </script>
+</body>
+</html>

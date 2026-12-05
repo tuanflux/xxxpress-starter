@@ -78,10 +78,10 @@
     readerBreadcrumb: document.getElementById("readerBreadcrumb"),
     libraryDrawerBreadcrumb: document.getElementById("libraryDrawerBreadcrumb"),
     topicTitle: document.getElementById("topicTitle"),
-    navLinks: document.querySelectorAll(".nav-links a"),
+    navLinks: document.querySelector(".nav-links"),
     nav: document.querySelector(".site-nav"),
     navToggle: document.getElementById("navToggle"),
-    kyPhoMenu: document.getElementById("kyPhoMenu"),
+    mainMenu: document.getElementById("navLinks"),
   };
 
   /** @type {{slug:string,title:string,description:string,chapters:{slug:string,title:string}[]}[]} */
@@ -142,7 +142,7 @@
 
   function setActiveNav(section) {
     const key = section === "reader" ? "ky-pho" : section;
-    els.navLinks.forEach((a) => {
+    els.navLinks.querySelectorAll("a[data-nav]").forEach((a) => {
       a.classList.toggle("active", a.dataset.nav === key);
     });
   }
@@ -196,14 +196,45 @@
   }
 
   async function loadMenu() {
-    if (!els.kyPhoMenu) return;
+    const kyPhoMenu = document.getElementById("kyPhoMenu");
+    if (!kyPhoMenu) return;
     try {
       const res = await fetch("/api/menu/ky-pho");
       if (!res.ok) return;
       const data = await res.json();
-      els.kyPhoMenu.innerHTML = (data.items || []).map(menuNode).join("");
+      kyPhoMenu.innerHTML = (data.items || []).map(menuNode).join("");
     } catch (_err) {
-      els.kyPhoMenu.innerHTML = "";
+      kyPhoMenu.innerHTML = "";
+    }
+  }
+
+  function menuRoute(href) {
+    return href.startsWith("#/") ? href.slice(2).split(/[/?#]/, 1)[0] : "";
+  }
+
+  async function loadMainMenu() {
+    try {
+      const response = await fetch("/api/menu/main");
+      if (!response.ok) throw new Error(`Main menu request failed: ${response.status}`);
+      const data = await response.json();
+      els.mainMenu.innerHTML = (data.items || []).map((item) => {
+        const href = escapeHtml(item.href);
+        const label = escapeHtml(item.label);
+        const route = menuRoute(item.href);
+        if (item.href === "#/ky-pho") {
+          return `<div class="nav-item has-children" data-menu="ky-pho"><div class="nav-row">
+            <a href="${href}" data-nav="ky-pho">${label}</a>
+            <button type="button" class="nav-expand" aria-label="Mở ${label}" aria-expanded="false">▸</button>
+          </div><div class="nav-sub" id="kyPhoMenu"></div></div>`;
+        }
+        const external = /^https:\/\//i.test(item.href);
+        return `<a href="${href}"${route ? ` data-nav="${escapeHtml(route)}"` : ""}${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`;
+      }).join("");
+      setActiveNav(parseHash().section);
+      await loadMenu();
+    } catch (error) {
+      console.error(error);
+      await loadMenu();
     }
   }
 
@@ -1421,7 +1452,7 @@
   els.readerBreadcrumb?.addEventListener("click", handleLibraryBreadcrumbClick);
   els.libraryDrawerBreadcrumb?.addEventListener("click", handleLibraryBreadcrumbClick);
   window.addEventListener("hashchange", route);
-  loadMenu();
+  loadMainMenu();
   loadOpeningTree();
   if (!location.hash) location.hash = "#/ky-pho";
   else route();

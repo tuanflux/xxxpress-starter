@@ -2,8 +2,8 @@ import { $, api, escapeHtml, formatMatchResult, notify, state } from "/admin-ass
 
 export function initMatchesTab({ services }) {
   const matchState = {
-    facets: { events: [], players: [], years: [], openings: [], counts: {} },
-    items: [], selected: new Set(), selectedScoreStatus: new Map(), page: 1, total: 0, pageSize: 50, view: "list",
+    facets: { events: [], players: [], years: [], openings: [], source_types: [], counts: {} },
+    items: [], selected: new Set(), selectedScoreStatus: new Map(), sourceTypesById: new Map(), page: 1, total: 0, pageSize: 50, view: "list",
     hygiene: "all", searchTimer: 0, lastChecked: null, scanTime: null,
     editingId: null, promoteId: null,
     groups: [], selectedGroups: new Set(),
@@ -12,7 +12,7 @@ export function initMatchesTab({ services }) {
   };
   const matchEsc = (value) => escapeHtml(value);
   const matchFilters = [
-    ["#match-search", "input"], ["#match-event", "change"], ["#match-player", "change"],
+    ["#match-search", "input"], ["#match-source", "change"], ["#match-event", "change"], ["#match-player", "change"],
     ["#match-player-side", "change"], ["#match-opponent", "change"],
     ["#match-year-from", "change"], ["#match-year-to", "change"],
     ["#match-opening", "change"], ["#match-result", "change"], ["#match-score-status", "change"],
@@ -20,6 +20,7 @@ export function initMatchesTab({ services }) {
   ];
   function matchQuery() {
     const params = new URLSearchParams({ page: String(matchState.page), page_size: String(matchState.pageSize), hygiene: matchState.hygiene });
+    if ($("#match-source").value) params.set("source_type", $("#match-source").value);
     const missingYear = $("#match-year-from").value === "missing" || $("#match-year-to").value === "missing";
     const values = {
       q: $("#match-search").value.trim(), event_id: $("#match-event").value,
@@ -38,10 +39,16 @@ export function initMatchesTab({ services }) {
   }
   function renderMatchStrip() {
     const counts = matchState.facets.counts || {};
+    const source = $("#match-source").value;
+    const strip = $("#match-hygiene-strip");
+    strip.hidden = source !== "all" && source !== "01xq";
+    $("#matches-scan").hidden = source !== "all" && source !== "01xq";
+    if (strip.hidden) return;
+    const prefix = source === "all" ? "Bắc Cái · " : "";
     const chips = [
-      ["all", "Tất cả", counts.all_count], ["invalid_moves", "Lỗi nước đi", counts.invalid_moves],
-      ["empty_or_short", "Cụt / <6 nước", counts.empty_or_short], ["duplicate", "Trùng lặp", counts.duplicate],
-      ["missing_meta", "Thiếu metadata", counts.missing_meta], ["trash", "🗑 Thùng rác & Chặn 01xq", counts.trash_count + counts.blacklist_count],
+      ["all", `${prefix}Tất cả`, counts.all_count], ["invalid_moves", `${prefix}Lỗi nước đi`, counts.invalid_moves],
+      ["empty_or_short", `${prefix}Cụt / <6 nước`, counts.empty_or_short], ["duplicate", `${prefix}Trùng lặp`, counts.duplicate],
+      ["missing_meta", `${prefix}Thiếu metadata`, counts.missing_meta], ["trash", "🗑 Thùng rác & Chặn 01xq", counts.trash_count + counts.blacklist_count],
     ];
     $("#match-hygiene-strip").innerHTML = `<button id="matches-scan-invalid" class="button primary match-scan-invalid">🔍 Quét lỗi nước đi</button>` + chips.map(([key, label, count]) =>
       `<button class="match-hygiene-chip ${matchState.hygiene === key ? "active" : ""}" data-match-hygiene="${key}">${label} (${Number(count) || 0})</button>`
@@ -62,6 +69,14 @@ export function initMatchesTab({ services }) {
     fill("#match-player", facets.players, "Tất cả danh thủ", "name", gamesLabel);
     fill("#match-opponent", facets.players, "Gặp đối thủ", "name", gamesLabel);
     fill("#match-opening", facets.openings, "Tất cả khai cuộc", "name", gamesLabel);
+    const sourceSelect = $("#match-source"), previousSource = sourceSelect.value;
+    const sourceLabels = { all: "Tất cả nguồn", "01xq": "Bắc Cái", kydao: "Nam Đế", dhtmlxq_json: "DhtmlXQ / JSON", pgn_book: "PGN / Sách" };
+    const sourceTypes = new Set(["01xq", "kydao", "dhtmlxq_json", "pgn_book", ...(facets.source_types || [])]);
+    sourceSelect.innerHTML = [...sourceTypes].sort().map((source) =>
+      `<option value="${matchEsc(source)}">${matchEsc(sourceLabels[source] || source)}</option>`
+    ).join("");
+    sourceSelect.insertAdjacentHTML("afterbegin", '<option value="all">Tất cả nguồn</option>');
+    if ([...sourceSelect.options].some((option) => option.value === previousSource)) sourceSelect.value = previousSource;
     for (const selector of ["#match-year-from", "#match-year-to"]) {
       const select = $(selector), previous = select.value;
       select.innerHTML = `<option value="">${selector.endsWith("from") ? "Năm từ" : "Năm đến"}</option>`
@@ -72,7 +87,8 @@ export function initMatchesTab({ services }) {
     renderMatchStrip();
   }
   async function loadMatchFacets() {
-    matchState.facets = await api("/api/admin/matches/facets");
+    const source = encodeURIComponent($("#match-source").value || "all");
+    matchState.facets = await api(`/api/admin/matches/facets?source_type=${source}`);
     fillMatchFilters();
   }
   function renderScoreControls() {
@@ -98,9 +114,10 @@ export function initMatchesTab({ services }) {
     $("#match-selected-count").textContent = `Đã chọn ${matchState.selected.size} ván`;
     $("#match-bulk-actions").hidden = !matchState.selected.size;
     const trash = matchState.hygiene === "trash";
-    $("#match-bulk-trash").hidden = trash;
-    $("#match-bulk-restore").hidden = !trash;
-    $("#match-bulk-purge").hidden = !trash;
+    const selectedAreNorthCai = matchState.selected.size > 0 && [...matchState.selected].every((id) => matchState.sourceTypesById.get(id) === "01xq");
+    $("#match-bulk-trash").hidden = trash || !selectedAreNorthCai;
+    $("#match-bulk-restore").hidden = !trash || !selectedAreNorthCai;
+    $("#match-bulk-purge").hidden = !trash || !selectedAreNorthCai;
     renderScoreControls();
     const items = matchState.items;
     if (!items.length) {
@@ -124,13 +141,18 @@ export function initMatchesTab({ services }) {
         const status = !issue ? '<span class="hygiene-badge clean">Chuẩn</span>'
           : `<span class="hygiene-badge ${issue.code === "invalid_moves" || issue.code === "empty_or_short" ? "error" : "warning"}">${issue.code === "invalid_moves" ? `Lỗi nước #${issue.ply || "?"}` : issue.code === "empty_or_short" ? `Cụt ${issue.ply || 0} nước` : issue.code === "duplicate" ? "Trùng" : "Thiếu metadata"}</span>`;
         const scoreTime = game.evaluated_at ? new Date(game.evaluated_at).toLocaleString() : "";
+        const source = game.source_type || "unknown";
+        const sourceLabels = { "01xq": "Bắc Cái", kydao: "Nam Đế", dhtmlxq_json: "DhtmlXQ / JSON", pgn_book: "PGN / Sách" };
+        const sourceActions = source === "01xq" ? `<button class="button small quiet icon-action" data-match-action="promote" data-id="${game.game_id}" title="Đưa vào Sách Kỳ phổ">📚</button>
+            <button class="button small quiet icon-action" data-match-action="edit" data-id="${game.game_id}" title="Sửa metadata">✎</button>
+            ${trash ? `<button class="button small secondary icon-action" data-match-action="restore" data-id="${game.game_id}" title="Khôi phục ván">↩</button><button class="button small danger icon-action" data-match-action="purge" data-id="${game.game_id}" title="Xóa vĩnh viễn">✕</button>` : `<button class="button small danger icon-action" data-match-action="trash" data-id="${game.game_id}" title="Bỏ thùng rác và chặn cào lại">🗑</button>`}` : "";
         const scoreBadge = game.has_score
           ? `<span class="hygiene-badge ${game.justScored ? "score-fresh" : "score-ready"}" title="${matchEsc(scoreTime || "Đã có dữ liệu đánh giá")}">${game.justScored ? "Vừa chấm" : "Đã chấm"}${game.score_label ? ` · ${matchEsc(game.score_label)}` : ""}</span>${scoreTime ? `<small>${matchEsc(scoreTime)}</small>` : ""}`
           : '<span class="hygiene-badge score-missing">Chưa có điểm</span>';
         return `<tr data-match-id="${game.game_id}">
           <td><input class="match-game-check" type="checkbox" value="${game.game_id}" ${matchState.selected.has(game.game_id) ? "checked" : ""} aria-label="Chọn ván đấu"></td>
           <td><strong>${matchEsc(game.red_name || "Chưa rõ")} <span class="match-versus">vs</span> ${matchEsc(game.black_name || "Chưa rõ")}</strong>
-            <small>${matchEsc(game.title)} · ${resultLabel} · 01xq ${matchEsc(game.source_game_id || "—")}</small></td>
+            <small>${matchEsc(game.title)} · ${resultLabel} · ${matchEsc(sourceLabels[source] || source)}${game.source_game_id ? ` ${matchEsc(game.source_game_id)}` : ""}</small></td>
           <td>${matchEsc(game.event_name || "Chưa rõ giải")}<small>${game.played_year || "Chưa rõ năm"}</small></td>
           <td>${matchEsc(game.opening_name || "Chưa rõ")}</td>
           <td class="match-result-cell${earlyDraw ? " is-early-draw" : ""}" title="${earlyDraw ? "Hòa trước 20 hiệp (dưới 40 bán nước)" : "Số nước tính theo bán nước (ply)"}">
@@ -142,9 +164,7 @@ export function initMatchesTab({ services }) {
           <td class="match-row-actions">
             <button class="button small quiet match-preview-open" data-match-action="preview" data-id="${game.game_id}" title="Xem nhanh ván cờ">Xem</button>
             <a class="button small quiet" href="${matchEsc(game.viewer_url)}" target="_blank" rel="noopener noreferrer" title="Mở ván ở tab mới">↗</a>
-            <button class="button small quiet icon-action" data-match-action="promote" data-id="${game.game_id}" title="Đưa vào Sách Kỳ phổ">📚</button>
-            <button class="button small quiet icon-action" data-match-action="edit" data-id="${game.game_id}" title="Sửa metadata">✎</button>
-            ${trash ? `<button class="button small secondary icon-action" data-match-action="restore" data-id="${game.game_id}" title="Khôi phục ván">↩</button><button class="button small danger icon-action" data-match-action="purge" data-id="${game.game_id}" title="Xóa vĩnh viễn">✕</button>` : `<button class="button small danger icon-action" data-match-action="trash" data-id="${game.game_id}" title="Bỏ thùng rác và chặn cào lại">🗑</button>`}
+            ${sourceActions}
           </td></tr>`;
       }).join("")}</tbody></table>`;
     const selectAll = $("#match-select-page");
@@ -158,6 +178,7 @@ export function initMatchesTab({ services }) {
     matchState.items = result.items || [];
     for (const game of matchState.items) {
       const id = Number(game.game_id);
+      matchState.sourceTypesById.set(id, game.source_type);
       if (matchState.selected.has(id)) matchState.selectedScoreStatus.set(id, Boolean(game.has_score));
     }
     matchState.total = Number(result.total) || 0;
@@ -272,9 +293,10 @@ export function initMatchesTab({ services }) {
   }
   async function loadMatchGroups() {
     const by = matchState.view;
-    const result = await api(`/api/admin/matches/groups?by=${by}&q=${encodeURIComponent($("#match-search").value.trim())}`);
+    const source = encodeURIComponent($("#match-source").value || "all");
+    const result = await api(`/api/admin/matches/groups?by=${by}&source_type=${source}&q=${encodeURIComponent($("#match-search").value.trim())}`);
     matchState.groups = result.items || [];
-    const mergeable = by === "event" || by === "player";
+    const mergeable = (by === "event" || by === "player") && $("#match-source").value === "01xq";
     $("#match-merge-entities").hidden = !mergeable || matchState.selectedGroups.size < 2;
     $("#match-content").innerHTML = matchState.groups.length ? `<table class="match-groups-table"><thead><tr>
       ${mergeable ? "<th><input type='checkbox' id='match-select-groups' aria-label='Chọn tất cả nhóm'></th>" : ""}
@@ -372,10 +394,18 @@ export function initMatchesTab({ services }) {
   }
   for (const [selector, eventName] of matchFilters) {
     $(selector).addEventListener(eventName, () => {
+      if (selector === "#match-source") {
+        matchState.hygiene = "all";
+        matchState.selected.clear();
+        matchState.selectedScoreStatus.clear();
+        matchState.sourceTypesById.clear();
+        matchState.selectedGroups.clear();
+        renderMatchStrip();
+      }
       clearTimeout(matchState.searchTimer);
       matchState.searchTimer = setTimeout(() => {
         matchState.page = 1;
-        (matchState.view === "list" ? loadMatchRows() : loadMatchGroups()).catch(showMatchError);
+        refreshMatches().catch(showMatchError);
       }, eventName === "input" ? 250 : 0);
     });
   }
@@ -389,8 +419,9 @@ export function initMatchesTab({ services }) {
     if (!chip) return;
     matchState.hygiene = chip.dataset.matchHygiene;
     matchState.page = 1;
-    matchState.selected.clear();
-    matchState.selectedScoreStatus.clear();
+      matchState.selected.clear();
+      matchState.selectedScoreStatus.clear();
+      matchState.sourceTypesById.clear();
     renderMatchStrip();
     loadMatchRows().catch(showMatchError);
     setMatchView("list");
@@ -401,11 +432,14 @@ export function initMatchesTab({ services }) {
   }));
   $("#match-reset").addEventListener("click", () => {
     $("#match-search").value = "";
+    $("#match-source").value = "all";
     ["#match-event","#match-player","#match-opponent","#match-year-from","#match-year-to","#match-opening","#match-result","#match-score-status"].forEach((selector) => $(selector).value = "");
     $("#match-exclude-short-draws").checked = false;
     $("#match-player-side").value = "any";
     matchState.hygiene = "all"; matchState.page = 1; matchState.selected.clear(); matchState.selectedScoreStatus.clear();
+    matchState.sourceTypesById.clear();
     setMatchView("list"); renderMatchStrip();
+    refreshMatches().catch(showMatchError);
   });
   $("#matches-scan").addEventListener("click", async () => {
     const button = $("#matches-scan");
@@ -429,10 +463,10 @@ export function initMatchesTab({ services }) {
     } else if (event.target.matches(".match-group-check")) {
       const id = Number(event.target.value);
       if (event.target.checked) matchState.selectedGroups.add(id); else matchState.selectedGroups.delete(id);
-      $("#match-merge-entities").hidden = matchState.selectedGroups.size < 2 || !["event","player"].includes(matchState.view);
+      $("#match-merge-entities").hidden = matchState.selectedGroups.size < 2 || !["event","player"].includes(matchState.view) || $("#match-source").value !== "01xq";
     } else if (event.target.id === "match-select-groups") {
       matchState.groups.forEach((group) => event.target.checked ? matchState.selectedGroups.add(Number(group.entity_id)) : matchState.selectedGroups.delete(Number(group.entity_id)));
-      $("#match-merge-entities").hidden = matchState.selectedGroups.size < 2;
+      $("#match-merge-entities").hidden = matchState.selectedGroups.size < 2 || $("#match-source").value !== "01xq";
     }
     if (matchState.view === "list") renderMatchRows();
     else loadMatchGroups().catch(showMatchError);
