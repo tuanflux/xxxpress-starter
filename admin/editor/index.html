@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CCBridge Board Editor · Chessweb</title>
-  <link rel="stylesheet" href="/css/board-renderer.css?v=3">
+  <link rel="stylesheet" href="/css/board-renderer.css?v=5">
   <link rel="stylesheet" href="/admin/editor-assets/editor.css">
 </head>
 <body>
@@ -35,6 +35,18 @@
           <span id="editor-ply">Vị trí ban đầu</span>
           <button data-editor-nav="forward" aria-label="Tiến một nước">&gt;</button>
           <button data-editor-nav="end" aria-label="Tới cuối nhánh">&gt;|</button>
+        </div>
+        <div class="board-effect-controls" role="group" aria-label="Tùy chọn bàn cờ">
+          <button type="button" data-board-effect="sound" aria-label="Tắt âm thanh" title="Tắt âm thanh" aria-pressed="true">
+            <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="M16 9a5 5 0 0 1 0 6M18.5 6.5a9 9 0 0 1 0 11"/></svg>
+            <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="m17 9 5 6m0-6-5 6"/></svg>
+          </button>
+          <button type="button" data-board-effect="motion" aria-label="Tắt hiệu ứng di chuyển" title="Tắt hiệu ứng di chuyển" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h13m-4-4 4 4-4 4"/><path d="M5 6h4M5 18h4"/></svg>
+          </button>
+          <button type="button" data-board-effect="flip" aria-label="Lật bàn cờ 180 độ" title="Lật bàn cờ 180 độ" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h13l-3-3m3 3-3 3M20 17H7l3 3m-3-3 3-3"/><path d="M12 9v6"/></svg>
+          </button>
         </div>
         <div id="editor-setup-tools" class="editor-setup-tools" hidden>
           <label>Quân cần đặt<select id="editor-piece">
@@ -112,6 +124,10 @@
       </form>
     </dialog>
   </main>
-  <script type="module" src="/admin/editor-assets/editor.js?v=3"></script>
+  <script src="/js/xiangqi-rules.js?v=1"></script>
+  <script src="/js/sound-manager.js?v=1"></script>
+  <script src="/js/board-animator.js?v=1"></script>
+  <script src="/js/board-effects-ui.js?v=2"></script>
+  <script type="module" src="/admin/editor-assets/editor.js?v=4"></script>
 </body>
 </html>

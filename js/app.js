@@ -104,6 +104,7 @@
   let gameIndex = 0;
   /** @type {ReturnType<typeof compileGame> | null} */
   let compiled = null;
+  let lastRendered = null;
   /** @type {{ branchId: number, ply: number }[]} */
   let stack = [];
   let branchId = 0;
@@ -503,7 +504,8 @@
     return keys.some((key) => Boolean(compiled.comments[key]));
   }
 
-  function goStart() {
+  function goStart(userInitiated = false) {
+    if (userInitiated && (ply > 0 || stack.length)) window.ChessPressSoundManager?.play("begin");
     stack = [];
     branchId = 0;
     ply = 0;
@@ -537,9 +539,9 @@
     }
   }
 
-  function jumpTo(targetPly) {
+  function jumpTo(targetPly, options = {}) {
     ply = Math.max(0, Math.min(currentMoves().length, targetPly));
-    render();
+    render(options);
   }
 
   function enterVariation(fork) {
@@ -1039,7 +1041,7 @@
     if (els.aiSheet) els.aiSheet.hidden = mobile && !aiSheetOpen;
     els.btnGraph?.setAttribute("aria-expanded", mobile && aiSheetOpen ? "true" : "false");
     if (!mobile || aiSheetOpen) {
-      if (!mobile || !matchContext) renderChart(ai);
+      renderChart(ai);
       renderScoreTable(ai);
       showChartScore(totalPly());
     }
@@ -1575,13 +1577,35 @@
     render();
   }
 
-  function render() {
+  function render(options = {}) {
     const reopen = reopenVariation;
     reopenVariation = false;
     closePopups();
     if (!compiled) return;
     const { board, last } = replayBoard();
+    window.ChessPressBoardAnimator?.cancel();
+    const previous = lastRendered;
+    const before = previous && window.ChessPressBoardAnimator
+      ? window.ChessPressBoardAnimator.snapshot(els.board, previous.board)
+      : null;
     renderBoard(board, last);
+    const currentPly = totalPly();
+    const delta = previous ? currentPly - previous.totalPly : 0;
+    const sameGame = previous
+      && previous.raw === compiled.raw
+      && previous.gameIndex === gameIndex;
+    if (sameGame && Math.abs(delta) === 1 && before && !options.snap) {
+      const moves = currentMoves();
+      const atKnownEnd = delta > 0 && matchContext
+        && matchContext.result && matchContext.result !== "unknown"
+        && branchId === 0 && ply === moves.length;
+      window.ChessPressBoardAnimator?.animate(before, board, {
+        boardId: "board",
+        direction: delta < 0 ? "backward" : "forward",
+        end: Boolean(atKnownEnd),
+      });
+    }
+    lastRendered = { board, raw: compiled.raw, gameIndex, totalPly: currentPly };
     els.gameTitle.textContent = compiled.raw.DhtmlXQ_title || `Ván ${gameIndex + 1}`;
     const n = currentMoves().length;
     els.moveCounter.textContent = `${ply} / ${n}`;
@@ -1658,7 +1682,9 @@
   }
 
   function resetViewerState() {
-    // Full cleanup when switching chapter or leaving the reader.
+    // Clear viewer state when switching chapter or leaving the reader.
+    window.ChessPressBoardAnimator?.cancel();
+    lastRendered = null;
     games = [];
     gameIndex = 0;
     compiled = null;
@@ -1724,6 +1750,8 @@
   }
 
   function loadGame(index) {
+    window.ChessPressBoardAnimator?.cancel();
+    lastRendered = null;
     gameIndex = index;
     compiled = compileGame(games[index]);
     stack = [];
@@ -1757,6 +1785,7 @@
       btn.addEventListener("click", () => {
         const index = Number(btn.dataset.i);
         const game = games[index];
+        if (index !== gameIndex) window.ChessPressSoundManager?.play("begin");
         if (game && !game.DhtmlXQ_movelist && selectGameHandler) {
           selectGameHandler(index);
           return;
@@ -1894,7 +1923,7 @@
     if (games.length) loadGame(0);
   }
 
-  els.btnStart.addEventListener("click", goStart);
+  els.btnStart.addEventListener("click", () => goStart(true));
   els.btnPrev.addEventListener("click", goPrev);
   els.btnNext.addEventListener("click", goNext);
   els.btnEnd.addEventListener("click", goEnd);
@@ -1912,7 +1941,7 @@
   els.pcbClose?.addEventListener("click", () => setMobileTab("comments"));
   els.bookPlyRange?.addEventListener("input", () => {
     if (matchContext) return;
-    jumpTo(Number(els.bookPlyRange.value));
+    jumpTo(Number(els.bookPlyRange.value), { snap: true });
   });
   els.btnVariation?.addEventListener("click", () => {
     if (els.btnVariation.disabled) return;
@@ -2090,8 +2119,16 @@
   els.fileInput?.addEventListener("change", async (ev) => {
     const file = ev.target.files?.[0];
     if (!file) return;
+    window.ChessPressSoundManager?.play("begin");
     setDataset(JSON.parse(await file.text()));
   });
+
+  document.addEventListener("click", (ev) => {
+    const link = ev.target.closest?.('a[href^="#/van-co/"]');
+    if (link && /^#\/van-co\/[^/?#]{8}$/.test(link.getAttribute("href") || "")) {
+      window.ChessPressSoundManager?.play("begin");
+    }
+  }, true);
 
   document.addEventListener("keydown", (ev) => {
     if (ev.target.matches("input, textarea, select")) return;
@@ -2099,7 +2136,7 @@
     if (reader && reader.hidden) return;
     if (ev.key === "ArrowRight") goNext();
     else if (ev.key === "ArrowLeft") goPrev();
-    else if (ev.key === "Home") goStart();
+    else if (ev.key === "Home") goStart(true);
     else if (ev.key === "End") goEnd();
   });
 

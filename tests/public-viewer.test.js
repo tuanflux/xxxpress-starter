@@ -58,6 +58,9 @@ test("full chart keeps HTML axis labels and scales a quiet game to ±40", () => 
   assert.match(chart.innerHTML, /eval-axis-label eval-axis-top">\+40/);
   assert.match(chart.innerHTML, /eval-axis-label eval-axis-middle">0/);
   assert.match(chart.innerHTML, /eval-axis-label eval-axis-bottom">-40/);
+  assert.match(chart.innerHTML, /class="eval-area-positive"/);
+  assert.match(chart.innerHTML, /class="eval-area-negative"/);
+  assert.match(chart.innerHTML, /class="eval-grid-zero"/);
   assert.match(chart.innerHTML, /data-scale="40"/);
   assert.doesNotMatch(chart.innerHTML, /<text\b/);
 });

@@ -22,7 +22,7 @@
 | Backend | FastAPI/Uvicorn, Python 3.12; Docker image dùng `python:3.12-slim`; `Dockerfile` chạy `python -m backend.main`. |
 | Database | PostgreSQL `16-alpine`, kết nối qua SQLAlchemy 2 và psycopg 3. |
 | Engine | Pikafish UCI executable và NNUE do cấu hình trỏ tới; không build engine trong Dockerfile. |
-| Frontend | HTML/CSS/JavaScript vanilla được backend phục vụ từ static mounts. |
+| Frontend | HTML/CSS/JavaScript vanilla được backend phục vụ từ static mounts; media âm thanh WAV được mount riêng tại `/sounds`. |
 | Compose services | Chỉ có `backend` và `postgres`; không có crawler service/container riêng. |
 
 `docker-compose.yml` khai báo backend `chessweb-backend`, PostgreSQL `chessweb-postgres`, `restart: unless-stopped`; backend phụ thuộc healthcheck PostgreSQL thành công. Không khai báo custom network, do đó Compose sử dụng default project network; backend phân giải DB qua hostname service `postgres`.
@@ -32,7 +32,8 @@
 - Engine mount: `./engines/pikafish:/opt/pikafish:ro`. `PIKAFISH_PATH` mặc định trong Compose là `/opt/pikafish/pikafish`, `PIKAFISH_NNUE_PATH` là `/opt/pikafish/pikafish.nnue`. Mount read-only.
 - Compose dựng `DATABASE_URL` cho backend từ `${POSTGRES_USER}`, `${POSTGRES_PASSWORD}`, `${POSTGRES_DB}` và hostname nội bộ `postgres:5432`. Compose cũng truyền các biến PostgreSQL vào service DB.
 - PostgreSQL healthcheck chạy `pg_isready`; interval 5 giây, timeout 5 giây, 12 retries, start period 10 giây.
-- Backend image copy `backend/`, `admin/`, `css/`, `js/`, `index.html`; expose 8787. Không có bind mount source code trong Compose hiện tại.
+- Backend image copy `backend/`, `admin/`, `css/`, `js/`, `sounds/`, `index.html`; expose 8787. Không có bind mount source code trong Compose hiện tại.
+- `backend/main.py` mount `/css`, `/js`, `/sounds` và `/admin-assets` tới các thư mục tĩnh tương ứng trong image.
 
 ### 2.2 Biến môi trường
 
@@ -72,7 +73,7 @@ Hai lệnh cuối là ingestion thật: crawler có thể gọi 01xq và ghi sta
 ### 2.4 Test suite và an toàn DB
 
 - Pytest chạy trên host: `python -m pytest -q tests backend\unittest`. Đây là bộ unit/parser/evaluator/importer; `tests/test_game_hygiene.py` chỉ dùng SQLite `sqlite://` trong bộ nhớ cho các kiểm tra blacklist, không kết nối PostgreSQL.
-- Node test chạy trên host: `node --test tests/editor-board.test.js tests/editor-engine.test.js tests/editor-tree.test.js`; đây là test logic frontend thuần.
+- Node test chạy trên host: `node --test tests/editor-board.test.js tests/editor-engine.test.js tests/editor-tree.test.js tests/board-effects.test.js tests/public-viewer.test.js`; đây là test logic frontend thuần.
 - Các test crawler dùng mock cho fetch/CLI; các test PGN đọc fixture trong `backend/unittest/`. Không test nào trong `tests/` hoặc `backend/unittest/` kết nối PostgreSQL thật hay gọi `apply_schema()` thật. Không có test PostgreSQL integration trong các thư mục này.
 - Pytest không được khai báo trong `backend/requirements.txt`; cần có pytest trong môi trường host để chạy lệnh trên. Hai lệnh test không khởi chạy backend.
 
@@ -139,11 +140,16 @@ js/
   shell.js                          # public navigation, filters and shared page behavior
   pcb_tree.js                       # shared Book branch-PCB renderer and camera interactions
   board-renderer.js                 # shared move parser, positionAt and board rendering
+  board-animator.js                 # lightweight move/capture animations shared by Viewer and Editor
+  board-effects-ui.js               # sound/motion preferences, board flip and responsive controls
+  sound-manager.js                  # shared WAV preload, Web Audio playback and fallback
+  xiangqi-rules.js                  # shared Xiangqi attack/check rules for Editor and move effects
   eval-analysis.js                  # shared evaluation chart/table and chart-to-ply mapping
 css/
   style.css                         # public site styling
   board-renderer.css                # shared board styling
   eval-analysis.css                 # evaluation/chart styling
+sounds/                             # eight WAV assets served at /sounds/{name}.wav
 tests/                              # pytest and Node tests for crawler, evaluator, editor, import
 ```
 
@@ -313,7 +319,7 @@ The `sync-new` and `backfill` modes use the game-list endpoint; filtered listing
 | `POST /api/admin/editor/{game_id}/duplicate` | Save/tree data | `game_id,slug,viewer_url,saved` | Creates copy; invalid data 422. |
 | `GET /api/admin/editor/chapters` | None | `{items:[{id,name}]}` | Read-only active library chapters. |
 
-Page/static routes (not part of the JSON API tables): `GET /` serves `index.html`; `GET /admin` serves `admin/index.html`; `GET /admin/editor` and `/admin/editor/{game_id}` serve the editor page; `/admin/editor-assets/{asset_path}` serves editor assets with path containment checks. Static mounts: `/css -> css/`, `/js -> js/`, `/admin-assets -> admin/`. Editor page route requires numeric `game_id`.
+Page/static routes (not part of the JSON API tables): `GET /` serves `index.html`; `GET /admin` serves `admin/index.html`; `GET /admin/editor` and `/admin/editor/{game_id}` serve the editor page; `/admin/editor-assets/{asset_path}` serves editor assets with path containment checks. Static mounts: `/css -> css/`, `/js -> js/`, `/sounds -> sounds/`, `/admin-assets -> admin/`. Editor page route requires numeric `game_id`.
 
 ## 6. Pikafish UCI & Evaluation Math
 
@@ -380,6 +386,8 @@ Illustrative zero values above show shape only, not a required output. Actual `r
 - `excitement` and `volatility` are stored as columns on `games`, while `score`, `red_scores`, and `eval_curve` are in JSONB.
 
 `js/eval-analysis.js` renders the score table, starts chart series with an initial zero before `red_scores`, clamps chart display coordinates to ±400, and maps pointer positions to plies. The visible vertical bound is computed from clamped values: `maxAbs` is the maximum absolute score, `raw = maxAbs * 1.2`, then the bound rounds upward to a multiple of 10 for `raw <= 100` (minimum 20), 25 for `100 < raw <= 250`, or 50 above 250 (maximum 400); zero scores use 20. Axis labels follow the resulting bound. The curve/score sign convention remains red-relative; chart clipping is a display behavior, not a mutation of saved scores.
+
+The full evaluation graph draws a dashed horizontal zero reference and clips two translucent area fills from the score curve to zero: warm red for positive (Red advantage) values and cool gray for negative (Black advantage) values. Axis labels remain Red-positive/Black-negative independently of board orientation. The same renderer is reused in the public Viewer and Admin QUICK PREVIEW.
 
 ## 7. Crawler & Data Import Architecture
 
@@ -482,6 +490,10 @@ admin/editor/index.html
 
 index.html
   -> js/board-renderer.js
+  -> js/xiangqi-rules.js
+  -> js/sound-manager.js
+  -> js/board-animator.js
+  -> js/board-effects-ui.js
   -> js/eval-analysis.js
   -> js/pcb_tree.js (loaded before app.js; exposes the shared Book PCB renderer)
   -> js/app.js
@@ -490,7 +502,7 @@ index.html
 
 `admin-core.js` owns shared DOM/API/format/dialog utilities and state/service registry; it supplies common context to tabs and invokes tab activation. Admin tabs are separate ES modules, not independent backend services. Kydao has its own UI module and FastAPI router; it does not extend the 01xq tab or crawler module.
 
-Asset versioning observed in `index.html` and `admin/index.html` uses `?v=...`. Current references in `index.html` are `style.css?v=44`, `board-renderer.css?v=3`, `eval-analysis.css?v=4`, `board-renderer.js?v=3`, `eval-analysis.js?v=6`, `pcb_tree.js?v=16`, `app.js?v=38`, and `shell.js?v=12`. Shared Admin references in `admin/index.html` are `admin.css?v=2`, `admin-wide.css?v=8`, `eval-analysis.css?v=4`, `board-renderer.css?v=3`, and `admin.js?v=14`; `admin.js` imports `tabs/tab-kydao.js?v=2`. `admin/editor/index.html` references `editor.js?v=3` and `editor.css` without a version; `editor.js` imports `board-renderer.js?v=3` plus local Editor modules without query versions. **Cache-busting rule:** whenever static JS/CSS changes, increment its existing `?v=` or add one to an unversioned HTML/module reference, including affected imports, so browsers do not reuse stale assets. These source values do not prove what a running container serves. Compose copies static files into the image and does not bind-mount them; deploy source/static changes with `docker compose up -d --build --force-recreate backend`.
+Asset versioning in `index.html` and Admin pages uses `?v=...`. Current references in `index.html` are `style.css?v=48`, `board-renderer.css?v=5`, `eval-analysis.css?v=5`, `board-renderer.js?v=4`, `xiangqi-rules.js?v=1`, `sound-manager.js?v=1`, `board-animator.js?v=1`, `board-effects-ui.js?v=2`, `eval-analysis.js?v=7`, `pcb_tree.js?v=16`, `app.js?v=41`, and `shell.js?v=12`. Shared Admin references in `admin/index.html` are `admin.css?v=2`, `admin-wide.css?v=8`, `eval-analysis.css?v=5`, `board-renderer.css?v=5`, and `admin.js?v=15`; `admin.js` imports `match-preview.js?v=12`, `board-renderer.js?v=4` and `tabs/tab-kydao.js?v=2`, while `match-preview.js` imports `eval-analysis.js?v=7`. `admin/editor/index.html` references `board-renderer.css?v=5`, `xiangqi-rules.js?v=1`, `sound-manager.js?v=1`, `board-animator.js?v=1`, `board-effects-ui.js?v=2`, and `editor.js?v=4`; the editor entry imports `board-renderer.js?v=4`. **Cache-busting rule:** whenever static JS/CSS changes, increment its existing `?v=` or add one to an unversioned HTML/module reference, including affected imports, so browsers do not reuse stale assets. These source values do not prove what a running container serves. Compose copies static files into the image and does not bind-mount repository; deploy source/static changes with `docker compose up -d --build --force-recreate backend`.
 
 ### 8.2 Public Viewer, match list and QUICK PREVIEW state
 
@@ -510,7 +522,14 @@ Asset versioning observed in `index.html` and `admin/index.html` uses `?v=...`. 
 - The Book Mobile bottom bar shows exactly three controls: `Biến trận`, `Bình chú` and `Mục lục`; the generic `Kỳ phổ` tab is hidden for Book. `Biến trận` remains enabled for Book and pulses when a fork is available. `Bình chú` is enabled and pulses only when the current ply has a comment; selecting it shows the comment, and moving to a ply without one disables it and clears the attention state. `Mục lục` toggles the existing library drawer. The comment panel is placed in the mobile Book slot rather than duplicated as a second bottom control. A leaf is colored win/draw/loss only when an explicit result or terminal comment provides an unambiguous outcome, interpreted from the starting side's perspective; otherwise it stays neutral and glows amber when reached.
 - The mobile Book move strip is toggled by the move counter, scrolls horizontally, renders move notation rather than raw coordinates, and distinguishes Red and Black moves with separate chip classes/colors. The standalone host-side Playwright regression is `node scripts/check_mobile_ui.mjs --target=both`; it checks Mobile and Desktop, captures by default under `scripts/YYYYMMDD_HHmmss/mobile/` and/or `scripts/YYYYMMDD_HHmmss/desktop/`, and reports page errors, console errors and HTTP responses >=400. `--timestamp[=YYYYMMDD_HHmmss]` selects an explicit timestamp (or the current local time without a value); `--out-dir <path>` selects a new directory within `scripts/`. Existing timestamp directories are not overwritten. Timestamp output folders matching that format and `tmp-playwright/` are ignored by Git.
 
-### 8.3 Move representation and display rules
+### 8.3 Board effects, sound and orientation
+
+- `js/board-renderer.js` remains the shared source of board positions and move highlights. The last move marks both source and destination with the mover's side color; the destination is an outline so piece notation remains unobscured. Board flip rotates the points layer and pieces, not the board container or river watermark. Flip starts in the standard Red-at-bottom orientation and is not persisted.
+- `js/board-animator.js` snapshots rendered board cells, animates only a single-ply move with a short lift/glide/settle, and uses a screen-space vector for capture-ghost direction. Multi-ply jumps render directly. A new render cancels outstanding animations and timers and removes temporary nodes. Check sounds use the shared `js/xiangqi-rules.js` attack logic.
+- `js/sound-manager.js` preloads the eight WAV files into `AudioBuffer` after an initial user gesture unlocks Web Audio; it retains an HTML Audio fallback. It does not play on initial page load before interaction. For a normal move the precedence is end, check, capture, then move; undo is selected explicitly for backward navigation, while engine moves can select the engine sound. Sources are served from `/sounds/{begin,check,eat,end,engine,move,pick,undo}.wav`.
+- `js/board-effects-ui.js` provides sound and motion toggles, persists those two preferences in `localStorage`, defaults motion according to `prefers-reduced-motion` when no saved preference exists, and leaves flip transient. The same control group is repositioned above the board on narrow screens and returned to the main controls on wider screens. The Public Viewer and Editor include the controls; Editor move/reset actions call the shared effects modules.
+
+### 8.4 Move representation and display rules
 
 - Public/editor rendering uses DhtmlXQ structures including `DhtmlXQ_binit` and `DhtmlXQ_movelist`; normalized mainline coordinates are four digits per move. Editor tree is stored separately in `games.editor_tree`/`editor_meta` for editing operations.
 - Shared `board-renderer.js` provides move parsing, `positionAt(...)`, and board rendering; shared SGK converter emits `.` advance, `/` retreat, `-` sideways.

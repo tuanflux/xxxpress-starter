@@ -20,9 +20,20 @@
 }
 
 .ai-chart .eval-grid-zero {
-  stroke: rgba(255, 255, 255, .22);
+  stroke: rgba(255, 239, 209, .44);
   stroke-width: 1;
+  stroke-dasharray: 3 3;
   vector-effect: non-scaling-stroke;
+}
+
+.ai-chart .eval-area-positive {
+  fill: rgba(184, 59, 46, .18);
+  pointer-events: none;
+}
+
+.ai-chart .eval-area-negative {
+  fill: rgba(132, 145, 153, .16);
+  pointer-events: none;
 }
 
 .ai-chart .eval-curve {
@@ -77,6 +88,24 @@
   font-variant-numeric: tabular-nums;
 }
 
+.eval-axis-label::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+}
+
+.eval-axis-top,
+.eval-axis-bottom { padding-left: 9px; }
+.eval-axis-top { color: #d7796d; }
+.eval-axis-top::before { background: #c45142; }
+.eval-axis-bottom { color: #eee5d8; }
+.eval-axis-bottom::before { background: #262220; border: 1px solid #cfc4b4; }
+.eval-axis-middle { color: #c6b8a4; }
 .eval-axis-top { top: 3px; }
 .eval-axis-middle { top: 50%; transform: translateY(-50%); }
 .eval-axis-bottom { bottom: 3px; }

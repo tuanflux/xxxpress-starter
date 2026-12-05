@@ -165,7 +165,8 @@
         const piece = board[y][x];
         const from = last.from?.x === x && last.from?.y === y;
         const to = last.to?.x === x && last.to?.y === y;
-        const highlight = [from ? `hl-from ${last.color === "black" ? "hl-black" : "hl-red"}` : "", to ? "hl-to" : ""]
+        const side = last.color === "black" ? "hl-black" : "hl-red";
+        const highlight = [from ? `hl-from ${side}` : "", to ? `hl-to ${side}` : ""]
           .filter(Boolean).join(" ");
         const glyph = piece ? pieceChar(piece) : "";
         points.push(`<div class="point ${highlight}" data-x="${x}" data-y="${y}">${

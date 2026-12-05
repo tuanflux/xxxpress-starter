@@ -1020,6 +1020,7 @@ app.include_router(editor_page_router)
 app.include_router(kydao_admin_router)
 app.mount("/css", StaticFiles(directory=ROOT / "css"), name="css")
 app.mount("/js", StaticFiles(directory=ROOT / "js"), name="js")
+app.mount("/sounds", StaticFiles(directory=ROOT / "sounds"), name="sounds")
 app.mount("/admin-assets", StaticFiles(directory=ROOT / "admin"), name="admin-assets")
 
 

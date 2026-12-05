@@ -2,6 +2,7 @@
   position: relative;
   width: 100%;
   aspect-ratio: 9 / 10;
+  overflow: hidden;
   background: linear-gradient(#f3d39a, #e2b66a);
   border: 10px solid #6b3e1f;
   box-shadow: 0 16px 40px #0008, inset 0 0 0 4px #8a5528;
@@ -64,23 +65,37 @@
 .board .point.hl-from::before {
   content: "";
   position: absolute;
-  width: 72%;
+  width: 87%;
   aspect-ratio: 1;
   border-radius: 50%;
+  border: 1.5px solid transparent;
   pointer-events: none;
   z-index: 0;
+  box-sizing: border-box;
 }
-.board .point.hl-from.hl-red::before { background: var(--hl-red, rgba(210, 63, 53, .2)); }
-.board .point.hl-from.hl-black::before { background: var(--hl-black, rgba(55, 55, 55, .18)); }
+.board .point.hl-from.hl-red::before {
+  background: var(--hl-red, rgba(184, 59, 46, .12));
+  border-color: rgba(184, 59, 46, .68);
+}
+.board .point.hl-from.hl-black::before {
+  background: var(--hl-black, rgba(38, 34, 32, .13));
+  border-color: rgba(38, 34, 32, .7);
+}
 .board .point.hl-to::after {
   content: "";
   position: absolute;
-  width: 84%;
+  width: 98%;
   aspect-ratio: 1;
-  border: 2px solid rgba(234, 179, 8, .8);
+  border: 1.5px solid transparent;
   border-radius: 50%;
   pointer-events: none;
-  z-index: 0;
+  z-index: 2;
+  box-sizing: border-box;
+}
+.board .point.hl-to.hl-red::after { border-color: rgba(184, 59, 46, .68); }
+.board .point.hl-to.hl-black::after {
+  border-color: rgba(38, 34, 32, .7);
+  box-shadow: inset 0 0 0 1px rgba(248, 236, 214, .42);
 }
 .board .piece {
   position: relative;
@@ -104,5 +119,116 @@
 .board .piece.black { color: #1a1a1a; }
 .board .piece.active {
   transform: scale(1.05);
-  box-shadow: 2px 4px 6px rgba(0, 0, 0, .35), 0 0 0 2px rgba(234, 179, 8, .65), inset 0 0 4px rgba(0, 0, 0, .3);
+  box-shadow: 2px 4px 6px rgba(0, 0, 0, .35), inset 0 0 4px rgba(0, 0, 0, .3);
+}
+.board.is-board-flipped .points { transform: rotate(180deg); }
+.board.is-board-flipped .piece { transform: rotate(180deg); }
+.board.is-board-flipped .piece.active { transform: rotate(180deg) scale(1.05); }
+.board-animation-layer {
+  position: fixed;
+  z-index: 9999;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.board-motion-piece {
+  position: fixed;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform, opacity;
+}
+.board-effect-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 7px;
+}
+.board-effect-controls button {
+  display: grid;
+  flex: 0 0 38px;
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  min-height: 38px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #725336;
+  border-radius: 8px;
+  background: #3a281d;
+  color: #90765a;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: color .15s ease, border-color .15s ease, opacity .15s ease;
+}
+.board-effect-controls button svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.board-effect-controls button .icon-off { display: none; }
+.board-effect-controls button[data-board-effect="sound"][aria-pressed="false"] .icon-on { display: none; }
+.board-effect-controls button[data-board-effect="sound"][aria-pressed="false"] .icon-off { display: block; }
+.board-effect-controls button.is-active { color: #f0c979; border-color: #c49343; }
+.board-effect-controls button:not(.is-active) { opacity: .7; }
+.board-effect-controls button:focus-visible { outline: 2px solid #e8c47c; outline-offset: 2px; }
+.controls .board-effect-controls {
+  flex: 0 0 auto;
+  gap: 5px;
+  margin: 0;
+  padding-left: 9px;
+  border-left: 1px solid rgba(226, 177, 90, .35);
+}
+.controls .board-effect-controls button {
+  flex: 0 0 auto;
+  flex-basis: 38px;
+  width: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  height: 38px;
+}
+@media (max-width: 900px) {
+  .view-reader .board-stage > .board-effect-controls.is-mobile-board-tools {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    z-index: 5;
+    gap: 4px;
+    margin: 0;
+    padding: 3px;
+    border: 1px solid rgba(226, 177, 90, .28);
+    border-radius: 9px;
+    background: rgba(33, 23, 16, .94);
+  }
+  .view-reader .board-stage > .board-effect-controls.is-mobile-board-tools button {
+    flex-basis: 30px;
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    min-height: 30px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+  }
+  .view-reader .board-stage > .board-effect-controls.is-mobile-board-tools button svg { width: 17px; height: 17px; }
+  .view-reader.is-match-viewer .sparkline-score { right: 112px; }
+  .view-reader.is-match-viewer .board-stage > .ai-sparkline {
+    align-self: flex-start;
+    width: calc(100% - 112px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-effect-controls button { transition: none; }
 }

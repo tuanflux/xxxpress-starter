@@ -30,6 +30,27 @@
     return { x, y };
   }
 
+  function areaPath(points, zero, keepAbove) {
+    if (!points.length) return "";
+    const polygon = [...points, { x: points[points.length - 1].x, y: zero }, { x: points[0].x, y: zero }];
+    const inside = (point) => keepAbove ? point.y <= zero : point.y >= zero;
+    const clipped = [];
+    let previous = polygon[polygon.length - 1];
+    let previousInside = inside(previous);
+    for (const current of polygon) {
+      const currentInside = inside(current);
+      if (currentInside !== previousInside) {
+        const ratio = (zero - previous.y) / (current.y - previous.y);
+        clipped.push({ x: previous.x + (current.x - previous.x) * ratio, y: zero });
+      }
+      if (currentInside) clipped.push(current);
+      previous = current;
+      previousInside = currentInside;
+    }
+    if (clipped.length < 3) return "";
+    return `M${clipped.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" L")} Z`;
+  }
+
   function renderChart(container, scores, selectedPly) {
     if (!container || !Array.isArray(scores) || !scores.length) return;
     const compact = container.classList.contains("ai-sparkline");
@@ -42,9 +63,13 @@
     const points = series.map((score, index) => chartPoint(index, last, score, scale, height, paddingY));
     const line = points.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ");
     const zero = chartPoint(0, last, 0, scale, height, paddingY).y;
+    const positiveArea = areaPath(points, zero, true);
+    const negativeArea = areaPath(points, zero, false);
     const mark = chartPoint(cursor, last, series[cursor] || 0, scale, height, paddingY);
     if (compact) {
       container.innerHTML = `<svg viewBox="0 0 ${CHART_W} ${height}" preserveAspectRatio="none" data-score-count="${scores.length}" data-scale="${scale}" role="img" aria-label="Đồ thị ưu thế">
+        ${positiveArea ? `<path class="eval-area-positive" d="${positiveArea}"/>` : ""}
+        ${negativeArea ? `<path class="eval-area-negative" d="${negativeArea}"/>` : ""}
         <line x1="${CHART_PAD_X}" y1="${zero}" x2="${CHART_W - CHART_PAD_X}" y2="${zero}" class="eval-grid-zero"/>
         <polyline class="eval-curve" points="${line}"/>
         <line x1="${mark.x}" y1="2" x2="${mark.x}" y2="${height - 2}" class="eval-cursor"/>
@@ -66,6 +91,8 @@
     container.innerHTML = `
       <div class="eval-chart-stage">
         <svg viewBox="0 0 ${CHART_W} ${CHART_H}" preserveAspectRatio="none" data-score-count="${scores.length}" data-scale="${scale}" role="img">
+        ${positiveArea ? `<path class="eval-area-positive" d="${positiveArea}"/>` : ""}
+        ${negativeArea ? `<path class="eval-area-negative" d="${negativeArea}"/>` : ""}
         <g aria-hidden="true">${verticalGrid}${gridLines}</g>
         <polyline class="eval-curve" points="${line}"/>
         <line x1="${mark.x}" y1="${CHART_PAD_Y}" x2="${mark.x}" y2="${CHART_H - CHART_PAD_Y}" class="eval-cursor"/>

@@ -12,6 +12,7 @@ COPY backend ./backend
 COPY admin ./admin
 COPY css ./css
 COPY js ./js
+COPY sounds ./sounds
 COPY index.html ./index.html
 
 EXPOSE 8787

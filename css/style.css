@@ -7,8 +7,8 @@
   --red: #c23a2b;
   --black: #1c1612;
   --accent: #e2b15a;
-  --hl-red: rgba(220, 38, 38, 0.4);
-  --hl-black: rgba(34, 197, 94, 0.4);
+  --hl-red: rgba(184, 59, 46, 0.12);
+  --hl-black: rgba(38, 34, 32, 0.13);
   --line: #3d2f25;
 }
 
@@ -1676,7 +1676,6 @@ button.opening-menu-arrow {
     min-width: 0;
     white-space: nowrap;
     text-align: center;
-    font-size: 12px;
   }
   .view-reader.is-match-viewer .match-mobile-tools {
     display: flex;
@@ -2916,8 +2915,6 @@ button.opening-menu-arrow {
     pointer-events: none;
   }
   .view-reader.is-match-viewer .sparkline-score[hidden] { display: none !important; }
-  .view-reader.is-match-viewer .ai-chart:not(.ai-sparkline),
-  .view-reader.is-match-viewer .ai-hover { display: none !important; }
   .view-reader.is-match-viewer .ai-sheet {
     max-height: none;
     overflow: visible;
@@ -3441,8 +3438,6 @@ button.opening-menu-arrow {
   .view-reader.is-book-viewer .mobile-view-tabs button.has-attention:not(.is-selected) {
     animation: mobile-tab-pulse 1.9s ease-in-out infinite;
   }
-  .view-reader.is-match-viewer .match-analysis-column #aiChart,
-  .view-reader.is-match-viewer .match-analysis-column #aiHover { display: none !important; }
   .view-reader.is-match-viewer[data-view-tab="moves"] .mobile-only-move-head {
     display: grid;
     grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr);

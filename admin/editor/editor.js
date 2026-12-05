@@ -1,4 +1,4 @@
-import "/js/board-renderer.js?v=3";
+import "/js/board-renderer.js?v=4";
 import {
   addMove, createTree, deleteBranch, indexTree, listNags, moveNumberLabel, pathToNode,
   promoteMove, renderTree,
@@ -25,8 +25,11 @@ const state = {
   duplicatePending: false,
   libraryCategories: [],
 };
+const boardHost = $("#editor-board");
+let pendingMoveSnapshot = null;
+let draggedFrom = null;
 
-const board = createBoardEditor($("#editor-board"), {
+const board = createBoardEditor(boardHost, {
   fen: "",
   onMove: acceptMove,
   onWarning: showMessage,
@@ -118,13 +121,22 @@ function syncCommentEditor() {
   });
 }
 
-function acceptMove(move) {
+function acceptMove(move, { engine = false } = {}) {
+  const before = pendingMoveSnapshot;
+  pendingMoveSnapshot = null;
   try {
     const node = addMove(state.tree, state.selectedId, move);
     state.selectedId = node.id;
     markDirty();
     positionAtSelected();
     renderMoveTree();
+    if (before) {
+      window.ChessPressBoardAnimator?.animate(before, board.board, {
+        boardId: "editor-board",
+        direction: "forward",
+        engine,
+      });
+    }
     showMessage("");
   } catch (error) {
     showMessage(error.message, true);
@@ -340,6 +352,10 @@ function escapeHtml(value) {
 }
 
 function navigate(step) {
+  const beforeLength = currentPath().length;
+  const before = step === "back" || step === "forward"
+    ? window.ChessPressBoardAnimator?.snapshot(boardHost, board.board)
+    : null;
   const path = currentPath();
   if (step === "start") state.selectedId = "root";
   else if (step === "back") state.selectedId = path.length > 1 ? path[path.length - 2].id : "root";
@@ -354,8 +370,46 @@ function navigate(step) {
     if (node) state.selectedId = node.id;
   }
   positionAtSelected();
+  const lengthDelta = currentPath().length - beforeLength;
+  if (before && Math.abs(lengthDelta) === 1) {
+    window.ChessPressBoardAnimator?.animate(before, board.board, {
+      boardId: "editor-board",
+      direction: lengthDelta < 0 ? "backward" : "forward",
+    });
+  } else if (step === "start" && beforeLength) {
+    window.ChessPressSoundManager?.play("begin");
+  }
   renderMoveTree();
 }
+
+boardHost.addEventListener("click", (event) => {
+  const point = event.target.closest(".point");
+  if (!point) return;
+  const x = Number(point.dataset.x), y = Number(point.dataset.y);
+  const selected = boardHost.querySelector(".editor-selected-point");
+  if (selected && point.classList.contains("editor-legal-target")) {
+    pendingMoveSnapshot = window.ChessPressBoardAnimator?.snapshot(boardHost, board.board) || null;
+  } else {
+    pendingMoveSnapshot = null;
+    if (board.board[y]?.[x]?.color === board.side) window.ChessPressSoundManager?.play("pick");
+  }
+}, true);
+
+boardHost.addEventListener("dragstart", (event) => {
+  const point = event.target.closest(".point");
+  if (point) {
+    const x = Number(point.dataset.x), y = Number(point.dataset.y);
+    draggedFrom = { x, y };
+    if (board.board[y]?.[x]?.color === board.side) window.ChessPressSoundManager?.play("pick");
+  }
+}, true);
+
+boardHost.addEventListener("drop", (event) => {
+  const point = event.target.closest(".point");
+  if (!point || !draggedFrom) return;
+  pendingMoveSnapshot = window.ChessPressBoardAnimator?.snapshot(boardHost, board.board) || null;
+  draggedFrom = null;
+}, true);
 
 $("#editor-tree").addEventListener("click", (event) => {
   const action = event.target.closest("[data-tree-action]");
@@ -424,6 +478,7 @@ $("#editor-info-apply").addEventListener("click", () => {
   $("#editor-record-label").textContent = state.gameId ? `Đang sửa: ${state.metadata.title}` : "Tạo ván cờ mới";
 });
 $("#editor-board-reset").addEventListener("click", () => {
+  window.ChessPressSoundManager?.play("begin");
   board.reset();
   state.setupFen = board.fen;
   state.tree = createTree();
@@ -471,6 +526,7 @@ $("#editor-fen-copy").addEventListener("click", async () => {
 });
 $("#editor-new").addEventListener("click", () => {
   if (state.gameId && state.dirty && !confirm("Các thay đổi chưa lưu sẽ bị mất. Tạo ván mới?")) return;
+  window.ChessPressSoundManager?.play("begin");
   state.gameId = null;
   state.slug = null;
   state.setupFen = "";
@@ -584,7 +640,8 @@ enginePanel = createEnginePanel({
   board,
   onTryMove: (coord) => {
     const moveNotation = notation(board.board, coord);
-    acceptMove({ move_coord: coord, move_notation: moveNotation });
+    pendingMoveSnapshot = window.ChessPressBoardAnimator?.snapshot(boardHost, board.board) || null;
+    acceptMove({ move_coord: coord, move_notation: moveNotation }, { engine: true });
   },
 });
 
