@@ -1,14 +1,47 @@
 import unittest
+import requests
 
 from backend.crawlers.kydao_crawler import (
     DIRECTORY_URLS,
+    RetryExhaustedError,
     parse_list_page,
     parse_player_directory,
     parse_player_label,
+    retry_fetch,
 )
 
 
 class KydaoDirectoryParserTests(unittest.TestCase):
+    def test_retry_fetch_retries_transient_failures_and_reports_retry_count(self):
+        attempts = 0
+
+        def fetch():
+            nonlocal attempts
+            attempts += 1
+            if attempts < 3:
+                raise requests.Timeout("temporary timeout")
+            return "detail"
+
+        result, retry_count = retry_fetch(fetch, delay=0)
+
+        self.assertEqual(result, "detail")
+        self.assertEqual(retry_count, 2)
+        self.assertEqual(attempts, 3)
+
+    def test_retry_fetch_exhaustion_preserves_attempt_count(self):
+        attempts = 0
+
+        def fetch():
+            nonlocal attempts
+            attempts += 1
+            raise requests.Timeout("still unavailable")
+
+        with self.assertRaises(RetryExhaustedError) as raised:
+            retry_fetch(fetch, delay=0)
+
+        self.assertEqual(attempts, 3)
+        self.assertEqual(raised.exception.retry_count, 2)
+
     def test_splits_straight_and_curly_quoted_nicknames(self):
         self.assertEqual(
             parse_player_label('"Âu dương công tử" Lại Lý Huynh'),

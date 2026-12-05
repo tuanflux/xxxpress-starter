@@ -9,7 +9,15 @@ from typing import Any, Callable
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
-from backend.crawlers.kydao_crawler import KydaoClient, stage_raw_game
+from backend.crawlers.kydao_crawler import (
+    KydaoClient,
+    mark_failed_game_retried_ok,
+    mark_raw_game_failed,
+    record_failed_game,
+    retry_fetch,
+    stage_raw_game,
+    stage_raw_listing,
+)
 from backend.importers.kydao_converter import (
     build_player_index,
     import_kydao_game,
@@ -338,10 +346,12 @@ def run_kydao_crawl(
             if player_name in exhausted_players:
                 continue
             try:
-                listings, profile_urls[player_name] = client.fetch_player_page(
-                    player_name,
-                    page,
-                    profile_urls.get(player_name),
+                (listings, profile_urls[player_name]), _search_retries = retry_fetch(
+                    lambda: client.fetch_player_page(
+                        player_name,
+                        page,
+                        profile_urls.get(player_name),
+                    )
                 )
             except Exception as exc:
                 stats["failed"] += 1
@@ -354,7 +364,15 @@ def run_kydao_crawl(
                 emit(f"No further games for {player_name!r}; checkpoint saved at page={page}.")
                 continue
         else:
-            listings = client.fetch_list_page(page)
+            try:
+                listings, _list_retries = retry_fetch(
+                    lambda: client.fetch_list_page(page)
+                )
+            except Exception as exc:
+                stats["failed"] += 1
+                emit(f"ERROR: game list page={page}: {exc}")
+                _save_checkpoint(engine, mode, page, stats)
+                break
         stats["pages_scanned"] += 1
         stats["listings_seen"] += len(listings)
         refs = [str(item["source_ref"]) for item in listings]
@@ -373,18 +391,27 @@ def run_kydao_crawl(
             if source_ref in existing_refs:
                 stats["skipped_existing"] += 1
                 consecutive_existing += 1
+                mark_failed_game_retried_ok(engine, source_ref)
                 if mode == "sync-new" and consecutive_existing >= known_limit:
                     emit(f"Stopping after {consecutive_existing} consecutive known matching games.")
                     stop_after_page = True
                     break
                 continue
             consecutive_existing = 0
+            stage_raw_listing(engine, listing)
+            stage = "fetch_detail"
+            retry_count = 0
             try:
-                detail = client.fetch_detail(listing)
+                detail, retry_count = retry_fetch(lambda: client.fetch_detail(listing))
+                stage = "resolve_player"
                 detail["red_player_id"] = resolve_player_id(detail.get("red_player_raw"), player_index)
                 detail["black_player_id"] = resolve_player_id(detail.get("black_player_raw"), player_index)
+                stage = "convert"
+                normalized_game(detail)
                 stage_raw_game(engine, detail)
+                stage = "import"
                 result = import_kydao_game(engine, detail)
+                mark_failed_game_retried_ok(engine, source_ref)
                 if result["imported"]:
                     stats["imported"] += 1
                     existing_refs.add(source_ref)
@@ -394,12 +421,15 @@ def run_kydao_crawl(
                     existing_refs.add(source_ref)
             except Exception as exc:
                 stats["failed"] += 1
-                with engine.begin() as conn:
-                    conn.execute(
-                        text("""UPDATE raw_kydao_games SET convert_status='failed',convert_error=:error
-                                WHERE source_ref=:source_ref"""),
-                        {"source_ref": source_ref, "error": str(exc)[:2000]},
-                    )
+                mark_raw_game_failed(engine, source_ref, str(exc))
+                record_failed_game(
+                    engine,
+                    listing,
+                    ", ".join(str(name) for name in options.get("player_names", [])) or None,
+                    stage,
+                    exc,
+                    retry_count,
+                )
                 emit(f"ERROR: {source_ref}: {exc}")
         _save_checkpoint(engine, mode, page, stats, player_name)
         emit(f"checkpoint saved at {label}")

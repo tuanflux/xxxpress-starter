@@ -224,6 +224,26 @@ CREATE TABLE IF NOT EXISTS kydao_crawl_players (
 CREATE INDEX IF NOT EXISTS kydao_crawl_players_status_idx
     ON kydao_crawl_players (scope, directory_filter, status, updated_at);
 
+CREATE TABLE IF NOT EXISTS kydao_failed_games (
+    id BIGSERIAL PRIMARY KEY,
+    source_ref TEXT NOT NULL UNIQUE,
+    game_url TEXT,
+    player_context TEXT,
+    player_name TEXT,
+    stage TEXT NOT NULL
+        CHECK (stage IN ('fetch_detail', 'convert', 'resolve_player', 'import')),
+    error_type TEXT NOT NULL,
+    error_message TEXT NOT NULL,
+    retry_count INTEGER NOT NULL DEFAULT 0 CHECK (retry_count >= 0),
+    status TEXT NOT NULL DEFAULT 'pending_review'
+        CHECK (status IN ('pending_review', 'retried_ok', 'ignored')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS kydao_failed_games_status_idx
+    ON kydao_failed_games (status, updated_at);
+
 CREATE UNIQUE INDEX IF NOT EXISTS games_kydao_source_ref_uidx
     ON games (source_ref)
     WHERE source_type = 'kydao' AND source_ref IS NOT NULL;

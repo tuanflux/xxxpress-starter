@@ -39,6 +39,7 @@ class KydaoCrawlServiceTests(unittest.TestCase):
             patch("backend.services.kydao_crawl_service._player_rows", return_value=[{"id": 505, "name": "Nguyễn Thành Bảo"}]),
             patch("backend.services.kydao_crawl_service._existing_refs", return_value={"old-vn"}),
             patch("backend.services.kydao_crawl_service._save_checkpoint"),
+            patch("backend.services.kydao_crawl_service.mark_failed_game_retried_ok"),
         ):
             stats = run_kydao_crawl(
                 "sync-new",
@@ -63,6 +64,7 @@ class KydaoCrawlServiceTests(unittest.TestCase):
             patch("backend.services.kydao_crawl_service._target_keys", return_value=({505}, {"nguyenthanhbao"}, {})),
             patch("backend.services.kydao_crawl_service._existing_refs", return_value={game["source_ref"] for game in known_games}),
             patch("backend.services.kydao_crawl_service._save_checkpoint"),
+            patch("backend.services.kydao_crawl_service.mark_failed_game_retried_ok"),
         ):
             stats = run_kydao_crawl(
                 "sync-new",

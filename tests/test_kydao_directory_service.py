@@ -1,7 +1,12 @@
 import unittest
-from unittest.mock import patch
+import threading
+from unittest.mock import ANY, patch
 
-from backend.services.kydao_directory_service import run_kydao_directory_crawl
+from backend.importers.kydao_converter import build_player_index
+from backend.services.kydao_directory_service import (
+    _crawl_player_games,
+    run_kydao_directory_crawl,
+)
 
 
 class _DirectoryClient:
@@ -36,6 +41,39 @@ class _DirectoryClient:
             **listing,
             "red_player_raw": "Lại Lý Huynh",
             "black_player_raw": "Other",
+        }
+
+
+class _BrokenMiddleGameClient:
+    def __init__(self):
+        self.detail_requests = []
+
+    def fetch_player_game_page(self, profile_url, page):
+        if page > 1:
+            return []
+        return [
+            {
+                "source_ref": "ambiguous-game",
+                "detail_url": "https://kydao.net/xem/ambiguous-game",
+                "red_player_raw": "Lại Lý Huynh",
+                "black_player_raw": "Đảng Phì",
+            },
+            {
+                "source_ref": "next-game",
+                "detail_url": "https://kydao.net/xem/next-game",
+                "red_player_raw": "Lại Lý Huynh",
+                "black_player_raw": "Other",
+            },
+        ]
+
+    def fetch_detail(self, listing):
+        self.detail_requests.append(listing["source_ref"])
+        return {
+            **listing,
+            "beginFEN": "unused-by-mocked-converter",
+            "startColor": "r",
+            "strMoveList": "unused",
+            "salt_offset": 0,
         }
 
 
@@ -80,10 +118,12 @@ class KydaoDirectoryServiceTests(unittest.TestCase):
             patch("backend.services.kydao_directory_service.mark_raw_game_duplicate") as mark_duplicate,
             patch("backend.services.kydao_directory_service.stage_raw_listing"),
             patch("backend.services.kydao_directory_service.stage_raw_game"),
+            patch("backend.services.kydao_directory_service.normalized_game"),
             patch("backend.services.kydao_directory_service.import_kydao_game", return_value={
                 "imported": True,
                 "game_id": 5,
             }),
+            patch("backend.services.kydao_directory_service.mark_failed_game_retried_ok"),
         ):
             stats = run_kydao_directory_crawl(
                 "by-players",
@@ -108,6 +148,74 @@ class KydaoDirectoryServiceTests(unittest.TestCase):
         self.assertEqual(stats["skipped_existing"], 1)
         self.assertEqual(stats["imported"], 1)
         self.assertEqual(stats["failed"], 0)
+
+    def test_ambiguous_game_is_recorded_and_checkpoint_advances_to_next_game(self):
+        client = _BrokenMiddleGameClient()
+        record = {
+            "kydao_player_id": "1013",
+            "profile_url": "https://kydao.net/ky-vuong/Lai-Ly-Huynh/1013",
+            "clean_name": "Lại Lý Huynh",
+            "games_expected": 2,
+        }
+        player_index = build_player_index([
+            {"id": 117, "name": "Lại Lý Huynh", "name_verified": True},
+            {"id": 1, "name": "Player One", "aliases": ["Đảng Phì"]},
+            {"id": 2, "name": "Player Two", "aliases": ["Đảng Phì"]},
+            {"id": 3, "name": "Other"},
+        ])
+        progress = []
+        engine = object()
+        stats = {
+            "pages_scanned": 0,
+            "listings_seen": 0,
+            "failed": 0,
+            "imported": 0,
+            "skipped_existing": 0,
+            "skipped_filter": 0,
+            "games_processed": 0,
+        }
+        with (
+            patch(
+                "backend.services.kydao_directory_service._get_player_checkpoint",
+                return_value={"last_game_page": 0, "games_processed": 0},
+            ),
+            patch("backend.services.kydao_directory_service._set_player_progress",
+                  side_effect=lambda *args: progress.append(args)),
+            patch("backend.services.kydao_directory_service._existing_refs", return_value=set()),
+            patch("backend.services.kydao_directory_service.stage_raw_listing"),
+            patch("backend.services.kydao_directory_service.stage_raw_game"),
+            patch("backend.services.kydao_directory_service.normalized_game"),
+            patch("backend.services.kydao_directory_service.import_kydao_game", return_value={
+                "imported": True,
+                "game_id": 9,
+            }),
+            patch("backend.services.kydao_directory_service.mark_raw_game_failed") as mark_raw_failed,
+            patch("backend.services.kydao_directory_service.record_failed_game") as record_failed,
+            patch("backend.services.kydao_directory_service.mark_failed_game_retried_ok"),
+        ):
+            completed = _crawl_player_games(
+                engine,
+                client,
+                "directory",
+                "vietnam",
+                record,
+                set(),
+                set(),
+                player_index,
+                0,
+                threading.Event(),
+                lambda _message: None,
+                stats,
+            )
+
+        self.assertTrue(completed)
+        self.assertEqual(client.detail_requests, ["ambiguous-game", "next-game"])
+        self.assertEqual(stats["failed"], 1)
+        self.assertEqual(stats["imported"], 1)
+        mark_raw_failed.assert_called_once_with(engine, "ambiguous-game", ANY)
+        self.assertEqual(record_failed.call_args.args[1]["source_ref"], "ambiguous-game")
+        self.assertEqual(record_failed.call_args.args[3], "resolve_player")
+        self.assertIn((engine, "directory", "vietnam", "1013", "completed", 1, 2), progress)
 
 
 if __name__ == "__main__":

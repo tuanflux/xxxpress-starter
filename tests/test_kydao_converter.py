@@ -5,6 +5,8 @@ from backend.importers.kydao_converter import (
     build_player_index,
     convert_moves,
     decode_move_list,
+    merge_player_aliases,
+    normalize_han_name,
     normalize_player_name,
     normalized_game,
     resolve_player_id,
@@ -134,6 +136,98 @@ class KydaoConverterTests(unittest.TestCase):
 
         self.assertEqual(normalize_player_name(" NGUYỄN Minh Nhật Quang "), "nguyenminhnhatquang")
         self.assertEqual(resolve_player_id("阮明日光", index), 92)
+
+    def test_player_name_lookup_prefers_unique_exact_name_over_duplicate_aliases(self):
+        index = build_player_index(
+            [
+                {"id": 10, "name": "Player One", "aliases": ["Đảng Phì"], "name_verified": False},
+                {"id": 11, "name": "Đảng Phì", "aliases": [], "name_verified": False},
+            ]
+        )
+
+        self.assertEqual(resolve_player_id("Đảng Phì", index), 11)
+
+    def test_player_alias_lookup_rejects_multiple_unverified_non_exact_matches(self):
+        index = build_player_index(
+            [
+                {"id": 10, "name": "Player One", "aliases": ["Đảng Phì"], "name_verified": False},
+                {"id": 11, "name": "Player Two", "aliases": ["Đảng Phì"], "name_verified": False},
+            ]
+        )
+
+        with self.assertRaisesRegex(ValueError, "matches multiple database players"):
+            resolve_player_id("Đảng Phì", index)
+
+    def test_han_name_takes_priority_over_ambiguous_vietnamese_spellings(self):
+        index = build_player_index(
+            [
+                {
+                    "id": 1263,
+                    "name": "Đảng Phỉ",
+                    "pinyin": "Dang Fei",
+                    "aliases": ["党斐"],
+                    "name_verified": True,
+                },
+                {
+                    "id": 1324,
+                    "name": "Đằng Phi",
+                    "pinyin": "Teng Fei",
+                    "aliases": ["滕飞"],
+                    "name_verified": True,
+                },
+            ],
+            [
+                {"zh": "党斐", "vi": "Đảng Phỉ", "pinyin": "Dang Fei"},
+                {"zh": "滕飞", "vi": "Đằng Phi", "pinyin": "Teng Fei"},
+            ],
+        )
+
+        self.assertEqual(normalize_han_name("黨斐"), normalize_han_name("党斐"))
+        self.assertEqual(resolve_player_id("党斐（Đảng Phì）", index), 1263)
+        self.assertEqual(resolve_player_id("黨斐 Đảng Phỉ", index), 1263)
+        self.assertEqual(resolve_player_id("滕飞（Đằng Phi）", index), 1324)
+        with self.assertRaisesRegex(ValueError, "matches multiple database players"):
+            resolve_player_id("Đảng Phì", index)
+
+    def test_han_name_resolution_prefers_a_unique_verified_player(self):
+        index = build_player_index(
+            [
+                {"id": 1263, "name": "Candidate A", "aliases": ["党斐"], "name_verified": True},
+                {"id": 9999, "name": "Candidate B", "aliases": ["黨斐"], "name_verified": False},
+            ]
+        )
+
+        self.assertEqual(resolve_player_id("黨斐", index), 1263)
+
+    def test_han_name_remains_ambiguous_when_multiple_verified_profiles_match(self):
+        index = build_player_index(
+            [
+                {"id": 1263, "name": "Candidate A", "aliases": ["党斐"], "name_verified": True},
+                {"id": 9999, "name": "Candidate B", "aliases": ["黨斐"], "name_verified": True},
+            ]
+        )
+
+        with self.assertRaisesRegex(ValueError, "matches multiple database players"):
+            resolve_player_id("党斐", index)
+
+    def test_exact_vietnamese_suffix_can_disambiguate_shared_han_key(self):
+        index = build_player_index(
+            [
+                {"id": 1263, "name": "Đảng Phỉ", "aliases": ["党斐"], "name_verified": True},
+                {"id": 1324, "name": "Đằng Phi", "aliases": ["黨斐"], "name_verified": True},
+            ]
+        )
+
+        self.assertEqual(resolve_player_id("黨斐（Đảng Phỉ）", index), 1263)
+
+    def test_resolved_mixed_han_name_collects_only_the_vietnamese_alias(self):
+        aliases = merge_player_aliases(
+            ["党斐"],
+            "黨斐（Đảng Phì）",
+            ("Đảng Phỉ", "Dang Fei"),
+        )
+
+        self.assertEqual(aliases, ["党斐", "Đảng Phì"])
 
     def test_rejects_embedded_id_that_does_not_decode_cleanly(self):
         with self.assertRaisesRegex(ValueError, "not valid Base64"):

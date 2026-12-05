@@ -24,6 +24,8 @@ DIRECTORY_URLS = {
     "champions": "/ky-thu/ky-vuong",
     "all": "/ky-thu/tat-ca",
 }
+FETCH_ATTEMPTS = 3
+FETCH_RETRY_DELAY_SECONDS = 0.5
 PLAYER_PROFILE_PATTERN = re.compile(r"^/(?:ky-thu|ky-vuong)/.+/(\d+)/?$")
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/122.0 Safari/537.36",
@@ -67,6 +69,36 @@ class _TreeParser(HTMLParser):
 
     def handle_data(self, data: str) -> None:
         self.stack[-1].content.append(data)
+
+
+class RetryExhaustedError(Exception):
+    def __init__(self, cause: Exception, retry_count: int) -> None:
+        super().__init__(str(cause))
+        self.cause = cause
+        self.retry_count = retry_count
+
+
+def _is_retryable_fetch_error(error: Exception) -> bool:
+    if isinstance(error, (requests.Timeout, requests.ConnectionError)):
+        return True
+    if isinstance(error, requests.HTTPError):
+        status = error.response.status_code if error.response is not None else None
+        return status in {408, 429} or (status is not None and 500 <= status < 600)
+    return False
+
+
+def retry_fetch(operation, attempts: int = FETCH_ATTEMPTS, delay: float = FETCH_RETRY_DELAY_SECONDS):
+    if attempts < 1:
+        raise ValueError("attempts must be at least one")
+    retries = 0
+    while True:
+        try:
+            return operation(), retries
+        except Exception as exc:
+            if not _is_retryable_fetch_error(exc) or retries >= attempts - 1:
+                raise RetryExhaustedError(exc, retries) from exc
+            retries += 1
+            time.sleep(delay * retries)
 
 
 def _text(node: _Node) -> str:
@@ -404,6 +436,73 @@ def mark_raw_game_failed(engine: Engine, source_ref: str, error: str) -> None:
                 WHERE source_ref=:source_ref
             """),
             {"source_ref": source_ref, "error": str(error)[:2000]},
+        )
+
+
+def record_failed_game(
+    engine: Engine,
+    listing: dict[str, Any],
+    player_context: str | None,
+    stage: str,
+    error: Exception,
+    retry_count: int = 0,
+) -> None:
+    source_ref = str(listing.get("source_ref") or "").strip()
+    if not source_ref:
+        raise ValueError("source_ref is required for failed-game tracking")
+    cause = error.cause if isinstance(error, RetryExhaustedError) else error
+    retries = max(retry_count, error.retry_count if isinstance(error, RetryExhaustedError) else 0)
+    player_match = re.search(
+        r"Player name ['\"](.+?)['\"] matches multiple database players",
+        str(cause),
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            text("""
+                INSERT INTO kydao_failed_games (
+                    source_ref,game_url,player_context,player_name,stage,error_type,
+                    error_message,retry_count,status,created_at,updated_at
+                ) VALUES (
+                    :source_ref,:game_url,:player_context,:player_name,:stage,:error_type,
+                    :error_message,:retry_count,'pending_review',now(),now()
+                )
+                ON CONFLICT (source_ref) DO UPDATE SET
+                    game_url=COALESCE(EXCLUDED.game_url,kydao_failed_games.game_url),
+                    player_context=COALESCE(EXCLUDED.player_context,kydao_failed_games.player_context),
+                    player_name=COALESCE(EXCLUDED.player_name,kydao_failed_games.player_name),
+                    stage=EXCLUDED.stage,
+                    error_type=EXCLUDED.error_type,
+                    error_message=EXCLUDED.error_message,
+                    retry_count=kydao_failed_games.retry_count+EXCLUDED.retry_count+1,
+                    status='pending_review',
+                    updated_at=now()
+            """),
+            {
+                "source_ref": source_ref,
+                "game_url": listing.get("detail_url"),
+                "player_context": player_context,
+                "player_name": (
+                    player_match.group(1)
+                    if player_match
+                    else listing.get("player_name")
+                ),
+                "stage": stage,
+                "error_type": type(cause).__name__,
+                "error_message": str(cause)[:4000],
+                "retry_count": retries,
+            },
+        )
+
+
+def mark_failed_game_retried_ok(engine: Engine, source_ref: str) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text("""
+                UPDATE kydao_failed_games
+                SET status='retried_ok',updated_at=now()
+                WHERE source_ref=:source_ref AND status='pending_review'
+            """),
+            {"source_ref": source_ref},
         )
 
 

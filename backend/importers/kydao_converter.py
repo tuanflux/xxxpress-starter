@@ -10,6 +10,7 @@ import unicodedata
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from opencc import OpenCC
 from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
 
@@ -307,9 +308,29 @@ def convert_moves(move_list: str, begin_fen: str, start_color: str | None = None
     }
 
 
+_HAN_CHARACTER = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+_HAN_NAME_CONVERTER = OpenCC("t2s")
+
+
 def normalize_player_name(value: Any) -> str:
     folded = unicodedata.normalize("NFKD", str(value or "").casefold())
     return "".join(char for char in folded if not unicodedata.combining(char) and not char.isspace())
+
+
+def normalize_exact_player_name(value: Any) -> str:
+    folded = unicodedata.normalize("NFKC", str(value or "")).casefold()
+    return " ".join(folded.split())
+
+
+def normalize_han_name(value: Any) -> str:
+    han_name = "".join(_HAN_CHARACTER.findall(unicodedata.normalize("NFKC", str(value or ""))))
+    return _HAN_NAME_CONVERTER.convert(han_name)
+
+
+def _localized_name_without_han(value: Any) -> str:
+    localized = _HAN_CHARACTER.sub(" ", unicodedata.normalize("NFKC", str(value or "")))
+    localized = re.sub(r"[\"'“”‘’()（）\[\]【】,，、;；:：|]+", " ", localized)
+    return " ".join(localized.split()).strip()
 
 
 def _aliases(value: Any) -> list[str]:
@@ -324,36 +345,114 @@ def _aliases(value: Any) -> list[str]:
     return []
 
 
+class PlayerIndex(dict[str, dict[int, bool]]):
+    def __init__(self) -> None:
+        super().__init__()
+        self.exact: dict[str, set[int]] = {}
+        self.han: dict[str, dict[int, bool]] = {}
+
+
+def _add_player_name(
+    index: PlayerIndex,
+    player_id: int,
+    verified: bool,
+    value: Any,
+    exact: bool = False,
+) -> None:
+    key = normalize_player_name(value)
+    if key:
+        index.setdefault(key, {})[player_id] = verified
+    if exact:
+        exact_key = normalize_exact_player_name(value)
+        if exact_key:
+            index.exact.setdefault(exact_key, set()).add(player_id)
+    han_key = normalize_han_name(value)
+    if han_key:
+        index.han.setdefault(han_key, {})[player_id] = verified
+
+
+def _select_player_id(name: Any, candidates: Mapping[int, bool]) -> int | None:
+    if len(candidates) == 1:
+        return next(iter(candidates))
+    verified = [player_id for player_id, is_verified in candidates.items() if is_verified]
+    if len(verified) == 1:
+        return verified[0]
+    if len(candidates) > 1:
+        raise ValueError(f"Player name {name!r} matches multiple database players")
+    return None
+
+
 def build_player_index(
     player_rows: Iterable[Mapping[str, Any]],
     dictionary: Iterable[Mapping[str, Any]] = (),
 ) -> dict[str, dict[int, bool]]:
-    index: dict[str, dict[int, bool]] = {}
+    index = PlayerIndex()
     rows = list(player_rows)
     for row in rows:
         player_id = int(row["id"])
         verified = bool(row.get("name_verified"))
         names = [row.get("name"), row.get("pinyin"), row.get("nickname"), *_aliases(row.get("aliases"))]
         for name in names:
-            key = normalize_player_name(name)
-            if key:
-                index.setdefault(key, {})[player_id] = verified
+            _add_player_name(
+                index,
+                player_id,
+                verified,
+                name,
+                exact=name in (row.get("name"), row.get("pinyin")),
+            )
     for entry in dictionary:
         names = [entry.get("zh"), entry.get("vi"), entry.get("pinyin"), *_aliases(entry.get("aliases"))]
-        player_ids: dict[int, bool] = {}
-        for name in names:
-            player_ids.update(index.get(normalize_player_name(name), {}))
-        if len(player_ids) == 1:
-            player_id = next(iter(player_ids))
+        han_key = normalize_han_name(entry.get("zh"))
+        player_ids = index.han.get(han_key, {}) if han_key else {}
+        if not player_ids:
+            player_ids = {}
             for name in names:
-                key = normalize_player_name(name)
-                if key:
-                    index.setdefault(key, {})[player_id] = player_ids[player_id]
+                player_ids.update(index.get(normalize_player_name(name), {}))
+        try:
+            player_id = _select_player_id(entry.get("zh") or entry.get("vi"), player_ids)
+        except ValueError:
+            continue
+        if player_id is not None:
+            verified = bool(player_ids[player_id])
+            for name in names:
+                _add_player_name(index, player_id, verified, name, exact=True)
     return index
 
 
 def resolve_player_id(name: Any, index: Mapping[str, Mapping[int, bool]]) -> int | None:
-    candidates = index.get(normalize_player_name(name), {})
+    han_key = normalize_han_name(name)
+    han_candidates = getattr(index, "han", {}).get(han_key, {}) if han_key else {}
+    if han_candidates:
+        try:
+            selected = _select_player_id(name, han_candidates)
+        except ValueError:
+            localized_key = normalize_exact_player_name(_localized_name_without_han(name))
+            localized_candidates = (
+                getattr(index, "exact", {}).get(localized_key, set())
+                & han_candidates.keys()
+            )
+            narrowed = {
+                player_id: han_candidates[player_id]
+                for player_id in localized_candidates
+            }
+            if not narrowed:
+                raise
+            selected = _select_player_id(name, narrowed)
+        if selected is not None:
+            return selected
+
+    key = normalize_player_name(name)
+    candidates = index.get(key, {})
+    exact_key = normalize_exact_player_name(name)
+    exact = getattr(index, "exact", {}).get(exact_key, set()) & candidates.keys()
+    if len(exact) == 1:
+        return next(iter(exact))
+    if len(exact) > 1:
+        exact_candidates = {player_id: candidates[player_id] for player_id in exact}
+        selected = _select_player_id(name, exact_candidates)
+        if selected is not None:
+            return selected
+
     verified = [player_id for player_id, is_verified in candidates.items() if is_verified]
     if len(verified) == 1:
         return verified[0]
@@ -367,6 +466,58 @@ def load_player_index(conn: Connection, dictionary: Iterable[Mapping[str, Any]] 
         text("SELECT id, name, pinyin, nickname, aliases, name_verified FROM players ORDER BY id")
     ).mappings().all()
     return build_player_index(rows, dictionary)
+
+
+def merge_player_aliases(
+    existing_aliases: Any,
+    source_name: Any,
+    canonical_names: Iterable[Any] = (),
+) -> list[str]:
+    source = str(source_name or "").strip()
+    if not source:
+        return _aliases(existing_aliases)
+    if normalize_han_name(source):
+        source = _localized_name_without_han(source)
+    if not source:
+        return _aliases(existing_aliases)
+
+    aliases = _aliases(existing_aliases)
+    source_key = normalize_exact_player_name(source)
+    canonical_keys = {
+        normalize_exact_player_name(value)
+        for value in canonical_names
+        if normalize_exact_player_name(value)
+    }
+    known_keys = {normalize_exact_player_name(alias) for alias in aliases}
+    if source_key and source_key not in canonical_keys and source_key not in known_keys:
+        aliases.append(source)
+    return aliases
+
+
+def add_resolved_player_alias(
+    conn: Connection,
+    player_id: int,
+    source_name: Any,
+) -> None:
+    row = conn.execute(
+        text("SELECT name,pinyin,aliases FROM players WHERE id=:player_id FOR UPDATE"),
+        {"player_id": player_id},
+    ).mappings().one_or_none()
+    if row is None:
+        raise ValueError(f"Resolved player ID {player_id} does not exist")
+    aliases = merge_player_aliases(
+        row["aliases"],
+        source_name,
+        (row["name"], row["pinyin"]),
+    )
+    if aliases != _aliases(row["aliases"]):
+        conn.execute(
+            text("UPDATE players SET aliases=CAST(:aliases AS jsonb) WHERE id=:player_id"),
+            {
+                "aliases": json.dumps(aliases, ensure_ascii=False),
+                "player_id": player_id,
+            },
+        )
 
 
 def normalized_game(detail: Mapping[str, Any]) -> dict[str, Any]:
@@ -430,6 +581,11 @@ def normalized_game(detail: Mapping[str, Any]) -> dict[str, Any]:
 def import_kydao_game(engine: Engine, detail: Mapping[str, Any]) -> dict[str, Any]:
     game = normalized_game(detail)
     with engine.begin() as conn:
+        for side in ("red", "black"):
+            player_id = game[f"{side}_player_id"]
+            player_name = game[f"{side}_player_raw"]
+            if player_id is not None and player_name:
+                add_resolved_player_alias(conn, int(player_id), player_name)
         existing = conn.execute(
             text("SELECT id FROM games WHERE source_type='kydao' AND source_ref=:source_ref"),
             {"source_ref": game["source_ref"]},

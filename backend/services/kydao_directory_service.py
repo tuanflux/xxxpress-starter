@@ -12,6 +12,9 @@ from backend.crawlers.kydao_crawler import (
     KydaoClient,
     mark_raw_game_duplicate,
     mark_raw_game_failed,
+    mark_failed_game_retried_ok,
+    record_failed_game,
+    retry_fetch,
     stage_raw_game,
     stage_raw_listing,
 )
@@ -20,6 +23,7 @@ from backend.importers.kydao_converter import (
     build_player_index,
     import_kydao_game,
     normalize_player_name,
+    normalized_game,
     resolve_player_id,
 )
 from backend.services.kydao_crawl_service import (
@@ -201,6 +205,12 @@ def _add_player_to_index(index: dict[str, dict[int, bool]], player: dict[str, An
             aliases = json.loads(aliases)
         except json.JSONDecodeError:
             aliases = []
+    exact_index = getattr(index, "exact", None)
+    if exact_index is not None:
+        for name in (player.get("name"), player.get("pinyin")):
+            key = normalize_player_name(name)
+            if key:
+                exact_index.setdefault(key, set()).add(int(player["id"]))
     for name in (
         player.get("name"),
         player.get("pinyin"),
@@ -422,7 +432,9 @@ def _crawl_player_games(
             )
             return True
         try:
-            listings = client.fetch_player_game_page(str(record["profile_url"]), page)
+            listings, _page_retries = retry_fetch(
+                lambda: client.fetch_player_game_page(str(record["profile_url"]), page)
+            )
         except Exception as exc:
             stats["failed"] += 1
             emit(f"ERROR: profile {record['clean_name']!r} page={page}: {exc}")
@@ -438,7 +450,6 @@ def _crawl_player_games(
 
         refs = [str(item["source_ref"]) for item in listings]
         existing_refs = _existing_refs(engine, refs)
-        page_failed = False
         for listing in listings:
             if stop_event.is_set():
                 return False
@@ -451,18 +462,26 @@ def _crawl_player_games(
             if source_ref in existing_refs:
                 stats["skipped_existing"] += 1
                 mark_raw_game_duplicate(engine, listing)
+                mark_failed_game_retried_ok(engine, source_ref)
                 continue
             stage_raw_listing(engine, listing)
+            stage = "fetch_detail"
+            retry_count = 0
             try:
-                detail = client.fetch_detail(listing)
+                detail, retry_count = retry_fetch(lambda: client.fetch_detail(listing))
+                stage = "resolve_player"
                 detail["red_player_id"] = resolve_player_id(
                     detail.get("red_player_raw"), player_index
                 )
                 detail["black_player_id"] = resolve_player_id(
                     detail.get("black_player_raw"), player_index
                 )
+                stage = "convert"
+                normalized_game(detail)
                 stage_raw_game(engine, detail)
+                stage = "import"
                 result = import_kydao_game(engine, detail)
+                mark_failed_game_retried_ok(engine, source_ref)
                 if result["imported"]:
                     stats["imported"] += 1
                     existing_refs.add(source_ref)
@@ -472,11 +491,16 @@ def _crawl_player_games(
                     existing_refs.add(source_ref)
             except Exception as exc:
                 stats["failed"] += 1
-                page_failed = True
                 mark_raw_game_failed(engine, source_ref, str(exc))
+                record_failed_game(
+                    engine,
+                    listing,
+                    str(record.get("clean_name") or record.get("player_name") or ""),
+                    stage,
+                    exc,
+                    retry_count,
+                )
                 emit(f"ERROR: {source_ref}: {exc}")
-        if page_failed:
-            return False
 
         last_game_page = page
         games_processed = max(
@@ -630,7 +654,18 @@ def run_kydao_directory_crawl(
     while not stop_event.is_set():
         if max_directory_pages and page > max_directory_pages:
             break
-        listings = client.fetch_directory_page(directory_filter, page)
+        try:
+            listings, _directory_retries = retry_fetch(
+                lambda: client.fetch_directory_page(directory_filter, page)
+            )
+        except Exception as exc:
+            stats["failed"] += 1
+            emit(f"ERROR: directory {directory_filter} page={page}: {exc}")
+            _save_state(
+                engine, scope, directory_filter, page, start_index,
+                None, None, False, meta,
+            )
+            break
         stats["pages_scanned"] += 1
         scanned_directory_pages += 1
         if not listings:
@@ -683,12 +718,6 @@ def run_kydao_directory_crawl(
                 if completed:
                     stats["players_completed"] += 1
                 if not completed and stop_event.is_set():
-                    return stats
-                if not completed and stats["failed"]:
-                    _save_state(
-                        engine, scope, directory_filter, page, index,
-                        str(record["kydao_player_id"]), str(record["clean_name"]), False, meta,
-                    )
                     return stats
             _save_state(
                 engine, scope, directory_filter, page, index + 1,
