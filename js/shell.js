@@ -21,6 +21,12 @@
     shelfTitle: document.getElementById("shelfTitle"),
     shelfBody: document.getElementById("shelfBody"),
     bookGrid: document.getElementById("bookGrid"),
+    bookPage: document.getElementById("bookPage"),
+    bookPageBreadcrumb: document.getElementById("bookPageBreadcrumb"),
+    bookPageSearch: document.getElementById("bookPageSearch"),
+    bookContinue: document.getElementById("bookContinue"),
+    bookChapterList: document.getElementById("bookChapterList"),
+    bookChapterActions: document.querySelector(".book-chapter-actions"),
     reader: document.getElementById("view-reader"),
     matches: document.getElementById("view-matches"),
     openings: document.getElementById("view-openings"),
@@ -88,6 +94,9 @@
   let libraryTree = [];
   let libraryTreeLoaded = false;
   const libraryExpanded = new Set();
+  const libraryCollapsed = new Set();
+  const bookPageExpanded = new Map();
+  let renderedBookPageSlug = "";
   let currentBookSlug = "";
   let currentChapterSlug = "";
   let currentGameSlug = "";
@@ -120,6 +129,14 @@
       '"': "&quot;",
       "'": "&#39;",
     }[ch]));
+  }
+
+  function normalizeSearchText(value) {
+    return String(value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/gi, "d")
+      .toLocaleLowerCase("vi");
   }
 
   function showView(name) {
@@ -323,6 +340,9 @@
   }
 
   function renderShelf(list = books) {
+    if (els.bookPage) els.bookPage.hidden = true;
+    if (els.bookGrid) els.bookGrid.hidden = false;
+    els.shelf?.classList.remove("is-book-detail");
     if (!list.length) {
       els.bookGrid.innerHTML = '<p class="muted">Chưa có bộ kỳ phổ trong thư viện.</p>';
       return;
@@ -338,10 +358,7 @@
     els.bookGrid.querySelectorAll(".book-card").forEach((btn) => {
       btn.addEventListener("click", () => {
         const book = list.find((x) => x.slug === btn.dataset.slug);
-        const first = book?.chapters?.[0];
-        location.hash = first
-          ? `#/ky-pho/${book.slug}/${first.slug}`
-          : `#/ky-pho/${book.slug}`;
+        if (book) location.hash = `#/ky-pho/sach/${encodeURIComponent(book.slug)}`;
       });
     });
   }
@@ -372,10 +389,10 @@
   }
 
   function libraryNodeMatches(node, query) {
-    if (!query || node.title.toLocaleLowerCase().includes(query)) return true;
+    if (!query || normalizeSearchText(node.title).includes(query)) return true;
     if ((node.books || []).some((book) => libraryNodeMatches(book, query))) return true;
     if ((node.chapters || []).some((chapter) => libraryNodeMatches(chapter, query))) return true;
-    if ((node.games || []).some((game) => game.title.toLocaleLowerCase().includes(query))) return true;
+    if ((node.games || []).some((game, index) => normalizeSearchText(game.title).includes(query) || String(index + 1).includes(query))) return true;
     return (node.children || []).some((child) => libraryNodeMatches(child, query));
   }
 
@@ -386,18 +403,29 @@
     </a>`;
   }
 
+  function libraryNodeIsOpen(key, active, query, defaultOpen = false) {
+    if (query) return true;
+    if (libraryCollapsed.has(key)) return false;
+    return libraryExpanded.has(key) || active || defaultOpen;
+  }
+
   function renderLibraryChapter(chapter, book, activePath, query) {
-    if (!libraryNodeMatches(chapter, query)) return "";
+    const chapterMatches = normalizeSearchText(chapter.title).includes(query);
+    const matchingGames = chapter.games.map((game, index) => ({ game, index })).filter(({ game, index }) => (
+      !query || chapterMatches || normalizeSearchText(game.title).includes(query) || String(index + 1).includes(query)
+    ));
+    if (query && !chapterMatches && !matchingGames.length) return "";
     const key = `chapter:${chapter.id}`;
     const isActive = currentBookSlug === book.slug && currentChapterSlug === chapter.slug;
-    const open = libraryExpanded.has(key) || isActive || Boolean(query);
+    const isDefault = currentBookSlug === book.slug && !currentChapterSlug && book.chapters[0]?.id === chapter.id;
+    const open = libraryNodeIsOpen(key, isActive, query, isDefault);
     const chapterHref = `#/ky-pho/${encodeURIComponent(book.slug)}/${encodeURIComponent(chapter.slug)}`;
-    const games = chapter.games.map((game) => renderLibraryGame(
+    const games = matchingGames.map(({ game }) => renderLibraryGame(
       game, book, chapter, currentBookSlug === book.slug && currentChapterSlug === chapter.slug && currentGameSlug === game.slug,
     )).join("");
     return `<div class="library-node library-chapter${isActive ? " is-active-path" : ""}${open ? " is-open" : ""}" role="group">
       <div class="library-node-row">
-        <button class="library-tree-toggle" type="button" data-tree-toggle="${key}" aria-label="Mở chương ${escapeHtml(chapter.title)}" aria-expanded="${open}">${chapter.games.length ? (open ? "▾" : "▸") : "·"}</button>
+        <button class="library-tree-toggle" type="button" data-tree-toggle="${key}" aria-label="${open ? "Thu gọn" : "Mở"} chương ${escapeHtml(chapter.title)}" aria-expanded="${open}">${chapter.games.length ? (open ? "▾" : "▸") : "·"}</button>
         <a class="library-node-link" role="treeitem" href="${chapterHref}"><span>${escapeHtml(chapter.title)}</span><small>${chapter.games.length}</small></a>
       </div>
       ${open && games ? `<div class="library-node-children">${games}</div>` : ""}
@@ -408,15 +436,12 @@
     if (!libraryNodeMatches(book, query)) return "";
     const key = `book:${book.id}`;
     const isActive = currentBookSlug === book.slug;
-    const open = libraryExpanded.has(key) || isActive || Boolean(query);
-    const firstChapter = book.chapters[0];
-    const href = firstChapter
-      ? `#/ky-pho/${encodeURIComponent(book.slug)}/${encodeURIComponent(firstChapter.slug)}`
-      : "#/ky-pho";
+    const open = libraryNodeIsOpen(key, isActive, query);
+    const href = `#/ky-pho/sach/${encodeURIComponent(book.slug)}`;
     const chapters = book.chapters.map((chapter) => renderLibraryChapter(chapter, book, activePath, query)).join("");
     return `<div class="library-node library-book${isActive ? " is-active-path" : ""}${open ? " is-open" : ""}" role="group">
       <div class="library-node-row">
-        <button class="library-tree-toggle" type="button" data-tree-toggle="${key}" aria-label="Mở sách ${escapeHtml(book.title)}" aria-expanded="${open}">${book.chapters.length ? (open ? "▾" : "▸") : "·"}</button>
+        <button class="library-tree-toggle" type="button" data-tree-toggle="${key}" aria-label="${open ? "Thu gọn" : "Mở"} sách ${escapeHtml(book.title)}" aria-expanded="${open}">${book.chapters.length ? (open ? "▾" : "▸") : "·"}</button>
         <a class="library-node-link" role="treeitem" href="${href}"><span>${escapeHtml(book.title)}</span><small>${book.game_count || 0}</small></a>
       </div>
       ${open && chapters ? `<div class="library-node-children">${chapters}</div>` : ""}
@@ -431,13 +456,13 @@
       ...(category.children || []).map((item) => ({ ...item, entryType: "category" })),
       ...(category.books || []).map((item) => ({ ...item, entryType: "book" })),
     ].sort((a, b) => a.sort_order - b.sort_order || a.title.localeCompare(b.title));
-    const open = libraryExpanded.has(key) || isActive || Boolean(query);
+    const open = libraryNodeIsOpen(key, isActive, query);
     const children = entries.map((item) => item.entryType === "category"
       ? renderLibraryCategory(item, activePath, query)
       : renderLibraryBook(item, activePath, query)).join("");
     return `<div class="library-node library-category${isActive ? " is-active-path" : ""}${open ? " is-open" : ""}" role="group">
       <div class="library-node-row">
-        <button class="library-tree-toggle" type="button" data-tree-toggle="${key}" aria-label="Mở danh mục ${escapeHtml(category.title)}" aria-expanded="${open}">${entries.length ? (open ? "▾" : "▸") : "·"}</button>
+        <button class="library-tree-toggle" type="button" data-tree-toggle="${key}" aria-label="${open ? "Thu gọn" : "Mở"} danh mục ${escapeHtml(category.title)}" aria-expanded="${open}">${entries.length ? (open ? "▾" : "▸") : "·"}</button>
         <a class="library-node-link" role="treeitem" href="#/ky-pho/muc/${encodeURIComponent(category.slug)}"><span>${escapeHtml(category.title)}</span><small>${category.game_count || 0}</small></a>
       </div>
       ${open && children ? `<div class="library-node-children">${children}</div>` : ""}
@@ -462,7 +487,7 @@
     }))];
     items.push({
       title: path.book.title,
-      href: "#/ky-pho",
+      href: `#/ky-pho/sach/${encodeURIComponent(path.book.slug)}`,
       kind: "book",
     });
     items.push({
@@ -470,7 +495,6 @@
       href: `#/ky-pho/${encodeURIComponent(path.book.slug)}/${encodeURIComponent(path.chapter.slug)}`,
       kind: "chapter",
     });
-    if (path.game) items.push({ title: path.game.title, href: "", kind: "game" });
     const markup = items.map((item, index) =>
       `${index ? `<span class="reader-crumb-separator reader-crumb-separator-${item.kind}" aria-hidden="true">›</span>` : ""}${item.href
         ? `<a class="reader-crumb reader-crumb-${item.kind}" href="${item.href}"${item.mobileHref ? ` data-mobile-href="${item.mobileHref}"` : ""}>${escapeHtml(item.title)}</a>`
@@ -486,7 +510,7 @@
       els.libraryTree.innerHTML = `<p class="library-tree-empty">${escapeHtml(libraryTreeError)}</p>`;
       return;
     }
-    const query = (els.gameSearch?.value || "").trim().toLocaleLowerCase();
+    const query = normalizeSearchText(els.gameSearch?.value || "").trim();
     const path = findLibraryPath(libraryTree, currentBookSlug, currentChapterSlug, currentGameSlug);
     const activePath = path?.categories || [];
     const html = libraryTree.map((category) => renderLibraryCategory(category, activePath, query)).join("");
@@ -494,6 +518,196 @@
     renderLibraryBreadcrumb(path);
     const active = els.libraryTree.querySelector(".library-game.is-active");
     active?.scrollIntoView({ block: "nearest" });
+  }
+
+  function expandLibraryPath(bookSlug, chapterSlug = "") {
+    const path = findLibraryPath(libraryTree, bookSlug, chapterSlug);
+    if (!path?.book) return;
+    path.categories.forEach((category) => {
+      const key = `category:${category.id}`;
+      libraryExpanded.add(key);
+      libraryCollapsed.delete(key);
+    });
+    const bookKey = `book:${path.book.id}`;
+    libraryExpanded.add(bookKey);
+    libraryCollapsed.delete(bookKey);
+    if (path.chapter) {
+      const chapterKey = `chapter:${path.chapter.id}`;
+      libraryExpanded.add(chapterKey);
+      libraryCollapsed.delete(chapterKey);
+    }
+  }
+
+  function getLastBookGame(bookSlug) {
+    try {
+      const value = localStorage.getItem(`chesspress:last-book-game:${bookSlug}`);
+      return value ? JSON.parse(value) : null;
+    } catch (error) {
+      console.warn("Unable to read the last viewed book game.", error);
+      return null;
+    }
+  }
+
+  function rememberBookGame(bookSlug, chapterSlug, game) {
+    if (!bookSlug || !chapterSlug || !game?.slug) return;
+    try {
+      localStorage.setItem(`chesspress:last-book-game:${bookSlug}`, JSON.stringify({
+        chapterSlug,
+        gameSlug: game.slug,
+        title: game.title || "",
+      }));
+    } catch (error) {
+      console.warn("Unable to save the last viewed book game.", error);
+    }
+  }
+
+  function bookGameHref(book, chapter, game) {
+    return `#/ky-pho/${encodeURIComponent(book.slug)}/${encodeURIComponent(chapter.slug)}/games/${encodeURIComponent(game.slug)}`;
+  }
+
+  function renderBookPage(bookSlug) {
+    const path = findLibraryPath(libraryTree, bookSlug);
+    const book = path?.book;
+    if (!book || !els.bookPage) {
+      if (els.bookChapterActions) els.bookChapterActions.hidden = true;
+      els.shelfBody.textContent = `Không tìm thấy sách kỳ phổ với mã "${bookSlug}".`;
+      return;
+    }
+
+    if (els.bookChapterActions) els.bookChapterActions.hidden = (book.chapters || []).length < 2;
+    const query = normalizeSearchText(els.bookPageSearch?.value || "").trim();
+    const lastGame = getLastBookGame(book.slug);
+    const games = book.chapters.flatMap((chapter) => (chapter.games || []).map((game) => ({ chapter, game })));
+    const continueGame = games.find(({ game }) => game.slug === lastGame?.gameSlug);
+    const previousOpen = renderedBookPageSlug === book.slug
+      ? new Set(Array.from(els.bookChapterList.querySelectorAll(".book-page-chapter[open]"), (item) => item.dataset.chapterSlug))
+      : null;
+    const savedOpen = bookPageExpanded.get(book.slug) || previousOpen;
+    currentBookSlug = book.slug;
+    currentChapterSlug = continueGame?.chapter.slug || "";
+    currentGameSlug = continueGame?.game.slug || "";
+    els.shelf?.classList.add("is-book-detail");
+    els.bookGrid.hidden = true;
+    els.bookPage.hidden = false;
+    els.shelfTitle.textContent = book.title;
+    els.shelfBody.textContent = book.description || `${book.chapters.length} chương`;
+    els.bookPageBreadcrumb.innerHTML = [
+      `<a class="reader-crumb reader-crumb-shelf" href="#/ky-pho">Tủ sách</a>`,
+      ...path.categories.map((category) => `<span class="reader-crumb-separator" aria-hidden="true">›</span><a class="reader-crumb reader-crumb-category" href="#/ky-pho/muc/${encodeURIComponent(category.slug)}">${escapeHtml(category.title)}</a>`),
+      `<span class="reader-crumb-separator" aria-hidden="true">›</span><strong class="reader-crumb reader-crumb-book" aria-current="page">${escapeHtml(book.title)}</strong>`,
+    ].join("");
+
+    if (continueGame) {
+      els.bookContinue.hidden = false;
+      els.bookContinue.href = bookGameHref(book, continueGame.chapter, continueGame.game);
+      els.bookContinue.textContent = `Học tiếp: ${continueGame.game.title}`;
+      els.bookContinue.dataset.bookGame = "true";
+    } else {
+      els.bookContinue.hidden = true;
+      els.bookContinue.removeAttribute("href");
+      delete els.bookContinue.dataset.bookGame;
+    }
+
+    const defaultChapterSlug = continueGame?.chapter.slug || book.chapters[0]?.slug;
+    const chapters = book.chapters.map((chapter) => {
+      const chapterGames = chapter.games || [];
+      const chapterMatches = !query || normalizeSearchText(chapter.title).includes(query);
+      const matchingGames = chapterGames.map((game, index) => ({ game, index })).filter(({ game, index }) => (
+        !query || chapterMatches || normalizeSearchText(game.title).includes(query) || String(index + 1).includes(query)
+      ));
+      if (query && !chapterMatches && !matchingGames.length) return "";
+      const expanded = Boolean(query || (savedOpen
+        ? savedOpen.has(chapter.slug)
+        : chapter.slug === defaultChapterSlug));
+      const rows = matchingGames.map(({ game, index }) => `<a class="book-page-game${game.slug === continueGame?.game.slug ? " is-active" : ""}" id="book-game-${escapeHtml(game.slug)}" data-book-game="true" href="${bookGameHref(book, chapter, game)}"><span>${escapeHtml(game.title)}</span><small>Ván ${index + 1}</small></a>`).join("");
+      return `<details class="book-page-chapter" data-chapter-slug="${escapeHtml(chapter.slug)}"${expanded ? " open" : ""}><summary><span>${escapeHtml(chapter.title)}</span><small>${chapterGames.length} ván</small></summary><div class="book-page-games">${rows || `<p class="muted">Chương này chưa có ván phù hợp.</p>`}</div></details>`;
+    }).join("");
+    els.bookChapterList.innerHTML = chapters || `<p class="muted">${query ? "Không tìm thấy chương hoặc ván phù hợp." : "Sách chưa có chương."}</p>`;
+    renderedBookPageSlug = book.slug;
+
+    if (continueGame && !query) {
+      requestAnimationFrame(() => document.getElementById(`book-game-${continueGame.game.slug}`)?.scrollIntoView({ block: "nearest" }));
+    }
+  }
+
+  async function openBook(bookSlug) {
+    showView("shelf");
+    setActiveNav("ky-pho");
+    try {
+      if (!books.length) await loadCatalog();
+      await loadLibraryTree();
+      renderBookPage(bookSlug);
+    } catch (error) {
+      els.bookPage.hidden = false;
+      els.bookGrid.hidden = true;
+      if (els.bookChapterActions) els.bookChapterActions.hidden = true;
+      els.shelf?.classList.add("is-book-detail");
+      els.shelfTitle.textContent = "Không tải được mục lục sách";
+      els.shelfBody.textContent = error.message || String(error);
+    }
+  }
+
+  function navigateBookGame(href) {
+    const match = /^#\/ky-pho\/([^/?#]+)\/([^/?#]+)\/games\/([^/?#]+)$/.exec(href);
+    if (!match) return;
+    const bookSlug = decodeURIComponent(match[1]);
+    const navigate = () => {
+      const current = parseHash();
+      const state = history.state && typeof history.state === "object" ? { ...history.state } : {};
+      if (current.section === "ky-pho" && current.book === "sach" && current.chapter === bookSlug) {
+        history.pushState({ ...state, chessBookNavigation: bookSlug }, "", href);
+      } else if (current.section === "ky-pho" && current.book === bookSlug && state.chessBookNavigation === bookSlug) {
+        history.replaceState(state, "", href);
+      } else if (current.section === "ky-pho" && current.book === bookSlug && current.chapter) {
+        history.replaceState(state, "", href);
+      } else {
+        location.hash = href;
+        return;
+      }
+      route();
+    };
+    if (els.reader?.classList.contains("is-library-drawer-open") && window.XiangqiViewer?.closeLibraryDrawerForNavigation) {
+      window.XiangqiViewer.closeLibraryDrawerForNavigation(navigate);
+    } else {
+      navigate();
+    }
+  }
+
+  const bookNavigationDesktopQuery = window.matchMedia("(min-width: 901px)");
+
+  function placeBookGameNavigation() {
+    const navigation = document.getElementById("bookGameNavigation");
+    const target = document.querySelector(bookNavigationDesktopQuery.matches
+      ? ".reader-board-header"
+      : "#boardMobileToolbar");
+    if (navigation && target && navigation.parentElement !== target) target.append(navigation);
+  }
+
+  bookNavigationDesktopQuery.addEventListener("change", placeBookGameNavigation);
+
+  function renderBookGameNavigation(book, gameSlug) {
+    const navigation = document.getElementById("bookGameNavigation");
+    if (!navigation) return;
+    placeBookGameNavigation();
+    const games = book.chapters.flatMap((chapter) => (chapter.games || []).map((game) => ({ chapter, game })));
+    const index = games.findIndex(({ game }) => game.slug === gameSlug);
+    if (index < 0) {
+      navigation.hidden = true;
+      return;
+    }
+    const previous = games[index - 1];
+    const next = games[index + 1];
+    navigation.hidden = false;
+    const gameIndex = navigation.querySelector("[data-book-game-index]");
+    gameIndex.textContent = `Ván ${index + 1}/${games.length} ▾`;
+    gameIndex.setAttribute("aria-label", `Mở mục lục, ván ${index + 1} trên ${games.length}`);
+    gameIndex.onclick = () => window.XiangqiViewer?.openLibraryContents();
+    const previousButton = navigation.querySelector("[data-book-game-prev]");
+    const nextButton = navigation.querySelector("[data-book-game-next]");
+    previousButton.disabled = !previous;
+    nextButton.disabled = !next;
+    previousButton.onclick = () => previous && navigateBookGame(bookGameHref(book, previous.chapter, previous.game));
+    nextButton.onclick = () => next && navigateBookGame(bookGameHref(book, next.chapter, next.game));
   }
 
   async function fetchAndShowGame(bookSlug, chapterSlug, index) {
@@ -565,7 +779,7 @@
     const chapterHash = `#/ky-pho/${book.slug}/${chapter.slug}`;
     const targetHash = gameSlug ? `${chapterHash}/games/${gameSlug}` : chapterHash;
     if (location.hash !== targetHash) {
-      history.replaceState(null, "", targetHash);
+      history.replaceState(history.state, "", targetHash);
     }
 
     currentBookSlug = book.slug;
@@ -605,6 +819,9 @@
         return;
       }
       currentGameSlug = meta.games[selectedIndex]?.slug || "";
+      rememberBookGame(book.slug, chapter.slug, meta.games[selectedIndex]);
+      const bookPath = findLibraryPath(libraryTree, book.slug);
+      if (bookPath?.book) renderBookGameNavigation(bookPath.book, currentGameSlug);
       renderLibraryTree();
       const gameLoaded = await fetchAndShowGame(book.slug, chapter.slug, selectedIndex);
       if (libraryTreeError && gameLoaded) showReaderError(libraryTreeError);
@@ -1172,6 +1389,11 @@
       return;
     }
 
+    if (book === "sach") {
+      await openBook(chapter);
+      return;
+    }
+
     if (book === "muc") {
       await openCategory(chapter);
       return;
@@ -1189,13 +1411,56 @@
 
   els.libraryTree?.addEventListener("click", (event) => {
     const toggle = event.target.closest("[data-tree-toggle]");
-    if (!toggle) return;
-    const key = toggle.dataset.treeToggle;
-    if (libraryExpanded.has(key)) libraryExpanded.delete(key);
-    else libraryExpanded.add(key);
-    renderLibraryTree();
+    if (toggle) {
+      const key = toggle.dataset.treeToggle;
+      if (toggle.getAttribute("aria-expanded") === "true") {
+        libraryExpanded.delete(key);
+        libraryCollapsed.add(key);
+      } else {
+        libraryExpanded.add(key);
+        libraryCollapsed.delete(key);
+      }
+      renderLibraryTree();
+      return;
+    }
+    const gameLink = event.target.closest("a[data-library-game]");
+    if (!gameLink) return;
+    event.preventDefault();
+    navigateBookGame(gameLink.getAttribute("href"));
   });
+  els.bookPage?.addEventListener("click", (event) => {
+    const action = event.target.closest("[data-book-chapters-action]")?.dataset.bookChaptersAction;
+    if (action) {
+      const chapters = Array.from(els.bookChapterList.querySelectorAll(".book-page-chapter"));
+      const open = action === "open";
+      chapters.forEach((chapter) => { chapter.open = open; });
+      bookPageExpanded.set(renderedBookPageSlug, new Set(
+        chapters.filter((chapter) => chapter.open).map((chapter) => chapter.dataset.chapterSlug),
+      ));
+      return;
+    }
+    const link = event.target.closest("a[data-book-game]");
+    if (!link) return;
+    event.preventDefault();
+    navigateBookGame(link.getAttribute("href"));
+  });
+  els.bookChapterList?.addEventListener("toggle", () => {
+    if (!renderedBookPageSlug) return;
+    bookPageExpanded.set(renderedBookPageSlug, new Set(
+      Array.from(els.bookChapterList.querySelectorAll(".book-page-chapter[open]"), (chapter) => chapter.dataset.chapterSlug),
+    ));
+  }, true);
+  els.bookPageSearch?.addEventListener("input", () => renderBookPage(parseHash().chapter));
   els.gameSearch?.addEventListener("input", renderLibraryTree);
+  [els.readerBreadcrumb, els.libraryDrawerBreadcrumb].forEach((breadcrumb) => breadcrumb?.addEventListener("click", (event) => {
+    const chapter = event.target.closest(".reader-crumb-chapter");
+    const book = event.target.closest(".reader-crumb-book");
+    if ((!chapter && !book) || !els.reader?.classList.contains("is-book-viewer")) return;
+    event.preventDefault();
+    expandLibraryPath(currentBookSlug, chapter ? currentChapterSlug : "");
+    renderLibraryTree();
+    window.XiangqiViewer?.openLibraryContents();
+  }));
   els.librarySidebarToggle?.addEventListener("click", () => {
     if (els.reader?.classList.contains("is-book-viewer")) return;
     const sidebar = els.librarySidebarToggle.closest(".sidebar");
@@ -1204,17 +1469,24 @@
     els.librarySidebarToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
   });
 
+  const closeNavigationDropdowns = (dismissOpenItems = false) => {
+    const openItems = Array.from(els.nav?.querySelectorAll(".nav-item.is-open") || []);
+    openItems.forEach((item) => {
+      item.classList.remove("is-open");
+      if (dismissOpenItems) item.classList.add("nav-dropdown-dismissed");
+    });
+    els.nav?.querySelectorAll(".nav-expand, .nav-holder-toggle").forEach((toggle) => {
+      toggle.setAttribute("aria-expanded", "false");
+    });
+  };
   els.nav?.addEventListener("click", (ev) => {
     const expand = ev.target.closest(".nav-expand, .nav-holder-toggle");
     if (expand) {
       ev.preventDefault();
       ev.stopPropagation();
       const item = expand.closest(".nav-item");
-      const hoverOpened = window.matchMedia("(min-width: 961px)").matches
-        && item.matches(":hover")
-        && !item.classList.contains("is-open");
       const open = item.classList.contains("nav-dropdown-dismissed")
-        || (!item.classList.contains("is-open") && !hoverOpened);
+        || !item.classList.contains("is-open");
       item.classList.toggle("is-open", open);
       item.classList.toggle("nav-dropdown-dismissed", !open);
       item.querySelectorAll(":scope > .nav-row .nav-expand, :scope > .nav-row .nav-holder-toggle").forEach((toggle) => {
@@ -1230,17 +1502,17 @@
     }
     const link = ev.target.closest("a");
     if (link) {
-      const submenu = link.closest(".nav-sub");
-      if (submenu) {
-        const dropdown = submenu.parentElement.closest(".nav-item");
-        dropdown?.classList.add("nav-dropdown-dismissed");
-        dropdown?.classList.remove("is-open");
-        dropdown?.querySelectorAll(".is-open").forEach((item) => item.classList.remove("is-open"));
-        dropdown?.querySelectorAll(".nav-expand, .nav-holder-toggle").forEach((button) => button.setAttribute("aria-expanded", "false"));
+      if (link.closest(".nav-item")) {
+        closeNavigationDropdowns(true);
         document.activeElement?.blur();
       }
       closeDrawer();
     }
+  });
+  document.addEventListener("click", (ev) => {
+    const target = ev.target instanceof Element ? ev.target : null;
+    if (!target || target.closest(".nav-toggle") || target.closest(".nav-item.is-open")) return;
+    closeNavigationDropdowns();
   });
   els.nav?.addEventListener("pointerout", (ev) => {
     const dropdown = ev.target.closest(".nav-item.nav-dropdown-dismissed");

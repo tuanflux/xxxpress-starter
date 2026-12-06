@@ -58,9 +58,12 @@
     bookCommentSlot: document.getElementById("bookMobileCommentSlot"),
     pcbOverlay: document.getElementById("bookPcbOverlay"),
     pcbClose: document.getElementById("bookPcbClose"),
+    pcbFullscreen: document.getElementById("bookPcbFullscreen"),
     pcbZoomOut: document.getElementById("bookPcbZoomOut"),
     pcbZoomIn: document.getElementById("bookPcbZoomIn"),
     pcbZoomLevel: document.getElementById("bookPcbZoomLevel"),
+    pcbFit: document.getElementById("bookPcbFit"),
+    pcbCenter: document.getElementById("bookPcbCenter"),
     pcbExport: document.getElementById("bookPcbExport"),
     pcbScroll: document.getElementById("bookPcbScroll"),
     pcbCanvas: document.getElementById("bookPcbCanvas"),
@@ -110,6 +113,9 @@
   let isBookViewer = false;
   let bookTabInitialized = false;
   let bookMoveStripOpen = false;
+  let pendingOverlayAction = null;
+  let overlayBackPending = false;
+  let overlayReturnTab = "variation";
 
   const largeScreenQuery = window.matchMedia("(min-width: 901px)");
   const boardCluster = document.querySelector(".view-reader .board-cluster");
@@ -779,17 +785,20 @@
     const counter = els.moveCounter;
     if (!strip || !counter) return;
     const mobileBook = isBookViewer && !largeScreenQuery.matches;
+    els.reader?.classList.toggle("is-book-move-strip-open", mobileBook && bookMoveStripOpen);
     if (!mobileBook) {
       strip.hidden = true;
       counter.removeAttribute("role");
       counter.removeAttribute("tabindex");
       counter.removeAttribute("aria-expanded");
+      counter.removeAttribute("aria-controls");
       counter.classList.remove("is-move-strip-toggle");
       return;
     }
     counter.setAttribute("role", "button");
     counter.setAttribute("tabindex", "0");
-    counter.setAttribute("aria-label", "Bật hoặc tắt kỳ phổ ngang");
+    counter.setAttribute("aria-label", "Bật hoặc tắt thanh trượt và danh sách nước đi");
+    counter.setAttribute("aria-controls", "bookPlyProgress bookMoveStrip");
     counter.setAttribute("aria-expanded", String(bookMoveStripOpen));
     counter.classList.add("is-move-strip-toggle");
     strip.hidden = !bookMoveStripOpen;
@@ -1067,10 +1076,15 @@
     return isBookViewer ? "variation" : "info";
   }
 
-  function setMobileTab(tab) {
+  function setMobileTab(tab, { trackHistory = false } = {}) {
     if (isBookViewer && !largeScreenQuery.matches) {
       if (tab === "variation" || tab === "comments") {
         if (tab === "comments" && compiled && !lookupComment(ply, totalPly())) return;
+        if (trackHistory && currentReaderOverlay()) {
+          closeReaderOverlay(currentReaderOverlay(), () => setMobileTab(tab));
+          return;
+        }
+        setReaderOverlay(null);
         els.reader?.setAttribute("data-view-tab", tab);
         setBookPcbOpen(tab === "variation");
         setLibraryDrawerOpen(false);
@@ -1086,6 +1100,12 @@
       }
       if (tab === "contents") {
         const open = !els.reader?.classList.contains("is-library-drawer-open");
+        if (!open && trackHistory && currentReaderOverlay() === "library-drawer") {
+          closeReaderOverlay("library-drawer", () => setMobileTab("variation"));
+          return;
+        }
+        if (open) setReaderOverlay("library-drawer", trackHistory);
+        else setReaderOverlay(null);
         const nextTab = open ? "contents" : "variation";
         els.reader?.setAttribute("data-view-tab", nextTab);
         setBookPcbOpen(!open);
@@ -1523,7 +1543,7 @@
   function setBookPcbOpen(open) {
     if (!els.pcbOverlay || !isBookViewer) return;
     els.pcbOverlay.hidden = !open;
-    els.pcbOverlay.setAttribute("aria-modal", "false");
+    els.pcbOverlay.setAttribute("aria-modal", String(Boolean(open && els.reader?.classList.contains("is-pcb-fullscreen"))));
     els.reader?.classList.toggle("is-book-pcb-open", open);
     if (open) renderBookPcbTree();
     else if (compiled) {
@@ -1537,6 +1557,71 @@
       button.setAttribute("aria-selected", String(Boolean(selected)));
     });
   }
+
+  function currentReaderOverlay() {
+    return history.state?.chessOverlay || "";
+  }
+
+  function setBookPcbFullscreen(open) {
+    els.reader?.classList.toggle("is-pcb-fullscreen", open);
+    els.pcbFullscreen?.setAttribute("aria-pressed", String(open));
+    els.pcbFullscreen?.setAttribute("aria-label", open ? "Thoát sơ đồ toàn màn hình" : "Mở sơ đồ toàn màn hình");
+    els.pcbFullscreen?.setAttribute("title", open ? "Thoát sơ đồ toàn màn hình" : "Mở sơ đồ toàn màn hình");
+    els.pcbOverlay?.setAttribute("aria-modal", String(Boolean(open)));
+  }
+
+  function applyReaderOverlay(type) {
+    const diagramOpen = type === "diagram-fullscreen";
+    const drawerOpen = type === "library-drawer";
+    setBookPcbFullscreen(diagramOpen);
+    setBookPcbOpen(diagramOpen || !type && overlayReturnTab === "variation");
+    setLibraryDrawerOpen(drawerOpen);
+    if (isBookViewer && !largeScreenQuery.matches) {
+      const tab = drawerOpen ? "contents" : diagramOpen ? "variation" : overlayReturnTab;
+      els.reader?.setAttribute("data-view-tab", tab);
+      els.mobileTabs.forEach((button) => {
+        const selected = button.dataset.viewTab === tab;
+        button.classList.toggle("is-selected", selected);
+        button.setAttribute("aria-selected", String(selected));
+      });
+    }
+  }
+
+  function setReaderOverlay(type, trackHistory = false) {
+    const current = currentReaderOverlay();
+    if (trackHistory && type && current !== type) {
+      if (!current) overlayReturnTab = els.reader?.dataset.viewTab || defaultMobileTab();
+      const state = history.state && typeof history.state === "object" ? { ...history.state } : {};
+      const nextState = { ...state, chessOverlay: type, chessOverlayReturnTab: overlayReturnTab };
+      if (current) history.replaceState(nextState, "", location.href);
+      else history.pushState(nextState, "", location.href);
+    }
+    applyReaderOverlay(type);
+  }
+
+  function closeReaderOverlay(type, afterClose) {
+    const isCurrent = currentReaderOverlay() === type;
+    if (isCurrent && overlayBackPending) return;
+    const finishClose = () => afterClose?.();
+    applyReaderOverlay(null);
+    if (!isCurrent) {
+      finishClose();
+      return;
+    }
+    pendingOverlayAction = finishClose;
+    overlayBackPending = true;
+    history.back();
+  }
+
+  window.addEventListener("popstate", () => {
+    const next = currentReaderOverlay();
+    overlayReturnTab = history.state?.chessOverlayReturnTab || overlayReturnTab;
+    applyReaderOverlay(next || null);
+    overlayBackPending = false;
+    const action = pendingOverlayAction;
+    pendingOverlayAction = null;
+    action?.();
+  });
 
   function jumpToPcbChoice(targetBranch, targetPly) {
     const path = branchAncestry(targetBranch);
@@ -1589,10 +1674,9 @@
     const n = currentMoves().length;
     els.moveCounter.textContent = `${ply} / ${n}`;
     renderBookPlyProgress(n);
-    els.gameMeta.textContent =
-      branchId === 0
-        ? `Nhánh chính · ${n} nước`
-        : `Nhánh ${branchId} · nước ${ply}/${n} · tổng ${totalPly()}`;
+    els.gameMeta.textContent = branchId === 0
+      ? ""
+      : `Nhánh ${branchId} · nước ${ply}/${n} · tổng ${totalPly()}`;
     els.btnPrev.disabled = ply === 0 && stack.length === 0;
     els.btnStart.disabled = ply === 0 && stack.length === 0;
     els.btnNext.disabled = ply >= n;
@@ -1708,9 +1792,12 @@
     els.reader?.classList.remove("is-match-viewer");
     els.reader?.classList.remove("is-book-viewer");
     els.reader?.classList.remove("is-book-pcb-open");
+    els.reader?.classList.remove("is-pcb-fullscreen");
     els.reader?.classList.remove("has-ai");
     if (els.moveStrip) els.moveStrip.hidden = true;
     if (els.pcbOverlay) els.pcbOverlay.hidden = true;
+    const bookGameNavigation = document.getElementById("bookGameNavigation");
+    if (bookGameNavigation) bookGameNavigation.hidden = true;
     if (els.pcbCanvas) els.pcbCanvas.innerHTML = "";
     setLibraryDrawerOpen(false);
     hasGameComments = false;
@@ -1797,6 +1884,7 @@
     gameIndex = -1;
     if (els.gameTitle) els.gameTitle.textContent = payload?.title || "Chưa chọn ván";
     renderGameList();
+    if (currentReaderOverlay()) applyReaderOverlay(currentReaderOverlay());
   }
 
   function pickNickname(value) {
@@ -1908,8 +1996,7 @@
   els.btnEnd.addEventListener("click", goEnd);
   els.moveCounter?.addEventListener("click", () => toggleBookMoveStrip());
   els.moveCounter?.addEventListener("keydown", (ev) => {
-    if (ev.key !== "Enter" && ev.key !== " ") return;
-    if (!isBookViewer || largeScreenQuery.matches) return;
+    if ((ev.key !== "Enter" && ev.key !== " ") || !ev.target.matches('[role="button"]')) return;
     ev.preventDefault();
     toggleBookMoveStrip();
   });
@@ -1917,7 +2004,6 @@
     const chip = ev.target.closest("[data-book-ply]");
     if (chip) jumpTo(Number(chip.dataset.bookPly));
   });
-  els.pcbClose?.addEventListener("click", () => setMobileTab("comments"));
   els.bookPlyRange?.addEventListener("input", () => {
     if (matchContext) return;
     jumpTo(Number(els.bookPlyRange.value), { snap: true });
@@ -1957,7 +2043,7 @@
         els.reader.dataset.commentsOpen = open ? "true" : "false";
         els.reader.classList.toggle("show-comment-split", open && hasGameComments);
       } else {
-        setMobileTab(els.reader?.dataset.viewTab === "comments" ? defaultMobileTab() : "comments");
+        setMobileTab(els.reader?.dataset.viewTab === "comments" ? defaultMobileTab() : "comments", { trackHistory: true });
       }
       return;
     }
@@ -1981,7 +2067,7 @@
   document.getElementById("aiSheetClose")?.addEventListener("click", () => toggleAiSheet(false));
   els.mobileTabs.forEach((button) => button.addEventListener("click", () => {
     const tab = button.dataset.viewTab;
-    setMobileTab(tab);
+    setMobileTab(tab, { trackHistory: true });
   }));
   function setLibraryDrawerOpen(open) {
     els.reader?.classList.toggle("is-library-drawer-open", open);
@@ -2000,30 +2086,49 @@
       });
     }
   }
+  function openLibraryContents(trackHistory = true) {
+    if (!isBookViewer) return;
+    setReaderOverlay("library-drawer", trackHistory);
+  }
   els.libraryDrawerTrigger?.addEventListener("click", () => {
-    setLibraryDrawerOpen(!els.reader?.classList.contains("is-library-drawer-open"));
+    const open = !els.reader?.classList.contains("is-library-drawer-open");
+    if (open) openLibraryContents();
+    else closeReaderOverlay("library-drawer");
   });
   els.librarySidebarToggle?.addEventListener("click", () => {
-    setLibraryDrawerOpen(false);
-    if (isBookViewer && !largeScreenQuery.matches) {
-      setMobileTab("variation");
-    }
+    closeReaderOverlay("library-drawer");
   });
   document.addEventListener("pointerdown", (ev) => {
     if (!els.reader?.classList.contains("is-library-drawer-open")) return;
-    if (els.librarySidebar?.contains(ev.target) || els.libraryDrawerTrigger?.contains(ev.target)) return;
-    setLibraryDrawerOpen(false);
-    if (isBookViewer && !largeScreenQuery.matches) {
-      setMobileTab("variation");
-    }
+    if (els.librarySidebar?.contains(ev.target) || els.libraryDrawerTrigger?.contains(ev.target)
+      || els.mobileTabs.some((button) => button.contains(ev.target))) return;
+    closeReaderOverlay("library-drawer");
   });
   document.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape" && els.reader?.classList.contains("is-library-drawer-open")) {
-      setLibraryDrawerOpen(false);
-      if (isBookViewer && !largeScreenQuery.matches) {
-        setMobileTab("variation");
-      }
+    if (ev.key !== "Escape") return;
+    const overlay = currentReaderOverlay();
+    if (overlay === "library-drawer" || overlay === "diagram-fullscreen") {
+      ev.preventDefault();
+      closeReaderOverlay(overlay);
     }
+  });
+  els.pcbFullscreen?.addEventListener("click", () => {
+    if (els.reader?.classList.contains("is-pcb-fullscreen")) closeReaderOverlay("diagram-fullscreen");
+    else setReaderOverlay("diagram-fullscreen", true);
+  });
+  els.pcbFit?.addEventListener("click", () => bookPcbTree?.fit());
+  els.pcbCenter?.addEventListener("click", () => bookPcbTree?.center());
+  els.pcbClose?.addEventListener("click", () => {
+    if (currentReaderOverlay() === "diagram-fullscreen") {
+      closeReaderOverlay("diagram-fullscreen");
+      return;
+    }
+    if (!largeScreenQuery.matches) {
+      setMobileTab("comments");
+      return;
+    }
+    setBookPcbOpen(false);
+    setBookPcbFullscreen(false);
   });
   window.addEventListener("resize", () => {
     syncViewerColumnMetrics();
@@ -2130,5 +2235,14 @@
     resetViewerState,
     loadGame,
     installMatch,
+    openLibraryContents,
+    closeLibraryDrawerForNavigation(callback) {
+      if (currentReaderOverlay() === "library-drawer") {
+        closeReaderOverlay("library-drawer", callback);
+      } else {
+        setLibraryDrawerOpen(false);
+        callback?.();
+      }
+    },
   };
 })();

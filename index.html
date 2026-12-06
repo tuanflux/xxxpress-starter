@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Xiangqi Viewer — DhtmlXQ</title>
-  <link rel="stylesheet" href="/css/style.css?v=53" />
+  <title>ChessPress</title>
+  <link rel="stylesheet" href="/css/style.css?v=64" />
   <link rel="stylesheet" href="/css/board-renderer.css?v=6" />
   <link rel="stylesheet" href="css/eval-analysis.css?v=5" />
 </head>
@@ -12,7 +12,7 @@
   <header class="site-nav">
     <a class="nav-brand" href="#/ky-pho">
       <span class="brand-mark">車</span>
-      <span>Cờ tướng</span>
+      <span>ChessPress</span>
     </a>
     <nav class="nav-links" id="navLinks" aria-label="Danh mục chính"></nav>
     <button id="navToggle" class="nav-toggle" type="button" aria-label="Mở menu" aria-expanded="false">
@@ -151,6 +151,17 @@
       <p id="shelfBody">Chọn một bộ sách. Mục lục chương được nạp tự động từ thư viện.</p>
     </div>
     <div id="bookGrid" class="book-grid"></div>
+    <div id="bookPage" class="book-page" hidden>
+      <nav id="bookPageBreadcrumb" class="reader-breadcrumb book-page-breadcrumb" aria-label="Đường dẫn trang sách"></nav>
+      <a id="bookContinue" class="book-continue" href="#" hidden></a>
+      <label class="book-page-search-label" for="bookPageSearch">Tìm chương hoặc ván cờ</label>
+      <input id="bookPageSearch" class="search book-page-search" type="search" placeholder="Tên chương, tên ván hoặc số thứ tự…" autocomplete="off" />
+        <div class="book-chapter-actions" role="group" aria-label="Điều khiển danh sách chương" hidden>
+        <button type="button" data-book-chapters-action="open">Mở hết</button>
+        <button type="button" data-book-chapters-action="close">Thu gọn</button>
+      </div>
+      <div id="bookChapterList" class="book-chapter-list"></div>
+    </div>
   </section>
 
   <div id="view-reader" class="view view-reader hidden" hidden>
@@ -192,6 +203,13 @@
           </div>
 
           <div class="board-panel">
+            <div id="boardMobileToolbar" class="board-mobile-toolbar" role="toolbar" aria-label="Điều khiển bàn cờ">
+              <div id="bookGameNavigation" class="book-game-navigation" hidden>
+                <button type="button" data-book-game-prev aria-label="Ván trước" title="Ván trước">|«</button>
+                <button type="button" class="book-game-index" data-book-game-index aria-haspopup="dialog">Ván 1/1 ▾</button>
+                <button type="button" data-book-game-next aria-label="Ván sau" title="Ván sau">»|</button>
+              </div>
+            </div>
             <div class="board-cluster">
               <div class="board-tools" role="toolbar" aria-label="Rẽ nhánh và ghi chú">
                 <button id="btnVariation" type="button" class="tool-btn" aria-label="Rẽ nhánh" title="Rẽ nhánh" aria-haspopup="true" aria-expanded="false" aria-disabled="true" disabled>
@@ -294,10 +312,17 @@
                 <button id="bookPcbExport" class="book-pcb-export" type="button" aria-label="Xuất toàn bộ sơ đồ biến trận ra PNG" title="Xuất toàn bộ sơ đồ biến trận ra PNG" disabled>PNG</button>
                 <div class="book-pcb-zoom" role="group" aria-label="Thu phóng sơ đồ">
                   <button id="bookPcbZoomOut" type="button" aria-label="Thu nhỏ sơ đồ">−</button>
-                  <output id="bookPcbZoomLevel" aria-live="polite">100%</output>
+                  <button id="bookPcbZoomLevel" type="button" aria-label="Đặt lại mức thu phóng về 100%" title="Đặt lại mức thu phóng về 100%" aria-live="polite">100%</button>
                   <button id="bookPcbZoomIn" type="button" aria-label="Phóng to sơ đồ">+</button>
                 </div>
-                <button id="bookPcbClose" class="book-pcb-close" type="button" aria-label="Đóng sơ đồ rẽ nhánh">×</button>
+                <div class="book-pcb-view-actions" role="group" aria-label="Bố cục sơ đồ">
+                  <button id="bookPcbFit" type="button" aria-label="Vừa khung sơ đồ" title="Vừa khung / Fit">Vừa khung</button>
+                  <button id="bookPcbCenter" type="button" aria-label="Đưa nút hiện tại vào giữa" title="Về nút hiện tại">Về nút hiện tại</button>
+                </div>
+                <button id="bookPcbFullscreen" class="book-pcb-fullscreen" type="button" aria-label="Phóng to toàn màn hình" title="Phóng to toàn màn hình" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
+                </button>
+                <button id="bookPcbClose" class="book-pcb-close" type="button" aria-label="Đóng sơ đồ rẽ nhánh">✕ <span>Đóng</span></button>
               </header>
               <div id="bookPcbScroll" class="book-pcb-scroll" aria-label="Sơ đồ các nhánh kỳ phổ">
                 <div id="bookPcbCanvas" class="book-pcb-canvas"></div>
@@ -321,11 +346,11 @@
   <script src="/js/xiangqi-rules.js?v=2"></script>
   <script src="/js/sound-manager.js?v=1"></script>
   <script src="/js/board-animator.js?v=2"></script>
-  <script src="/js/board-effects-ui.js?v=2"></script>
+  <script src="/js/board-effects-ui.js?v=3"></script>
   <script src="/js/eval-analysis.js?v=7"></script>
   <script src="/js/move-tactical-classifier.js?v=1"></script>
-  <script src="/js/pcb_tree.js?v=16"></script>
-  <script src="/js/app.js?v=43"></script>
-  <script src="/js/shell.js?v=16"></script>
+  <script src="/js/pcb_tree.js?v=21"></script>
+  <script src="/js/app.js?v=49"></script>
+  <script src="/js/shell.js?v=23"></script>
 </body>
 </html>

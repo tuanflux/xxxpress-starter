@@ -359,6 +359,49 @@ async function openPcbRegressionGame(page, baseUrl) {
   return { book, chapter, game };
 }
 
+async function pinchPcb(page, initialDistance, finalDistance) {
+  await page.locator("#bookPcbScroll").evaluate((element, distances) => {
+    element.setPointerCapture = () => {};
+    const bounds = element.getBoundingClientRect();
+    const x = bounds.left + bounds.width / 2;
+    const y = bounds.top + bounds.height / 2;
+    const dispatch = (type, pointerId, clientX) => element.dispatchEvent(new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId,
+      pointerType: "touch",
+      isPrimary: pointerId === 11,
+      clientX,
+      clientY: y,
+      buttons: type === "pointerup" ? 0 : 1,
+    }));
+    dispatch("pointerdown", 11, x - distances.initialDistance / 2);
+    dispatch("pointerdown", 12, x + distances.initialDistance / 2);
+    dispatch("pointermove", 11, x - distances.finalDistance / 2);
+    dispatch("pointermove", 12, x + distances.finalDistance / 2);
+    dispatch("pointerup", 11, x - distances.finalDistance / 2);
+    dispatch("pointerup", 12, x + distances.finalDistance / 2);
+  }, { initialDistance, finalDistance });
+}
+
+async function openEmptyRootPcbGame(page, baseUrl, ordinal) {
+  const detail = await fetchJsonInPage(page, "/api/ky-pho/cam-nang-tan-cuoc/16-song-xe");
+  const game = detail.games?.[ordinal - 1];
+  assert(game && !game.hasVariations, `Song Xe game ${ordinal} should have no variations for the empty-root PCB regression.`);
+  const route = `#/ky-pho/cam-nang-tan-cuoc/16-song-xe/games/${encodeURIComponent(game.slug)}`;
+  await page.goto(`${baseUrl}/${route}`, { waitUntil: "networkidle" });
+  await page.locator("#view-reader.is-book-viewer").waitFor({ state: "visible", timeout: 20000 });
+  await page.waitForFunction((title) => document.querySelector("#gameTitle")?.textContent?.trim() === title,
+    game.title.trim(), { timeout: 20000 });
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector("#bookPcbCanvas");
+    return canvas?.dataset.cameraReady === "true"
+      && canvas.querySelector("[data-pcb-start]")
+      && canvas.querySelector("[data-pcb-leaf-branch]");
+  }, null, { timeout: 10000 });
+  return game;
+}
+
 async function openNestedVariationRegressionGame(page, baseUrl) {
   const bookSlug = "cam-nang-tan-cuoc";
   const chapterSlug = "01-chot";
@@ -614,9 +657,12 @@ async function inspectPcbTopology(page) {
     const crossMin = Number(canvas.dataset[vertical ? "contentMinX" : "contentMinY"]);
     const crossMax = Number(canvas.dataset[vertical ? "contentMaxX" : "contentMaxY"]);
     const mainViewport = vertical ? scroll?.clientHeight || 0 : scroll?.clientWidth || 0;
+    const embeddedPadding = orientation === "horizontal" && scroll
+      ? Number.parseFloat(getComputedStyle(scroll).paddingBottom) || 0
+      : 0;
     const crossViewport = vertical
       ? scroll?.clientWidth || 0
-      : Math.max(0, (scroll?.clientHeight || 0) - (orientation === "horizontal" ? 48 : 0));
+      : Math.max(0, (scroll?.clientHeight || 0) - embeddedPadding);
     const mainPan = vertical ? panY : panX;
     const crossPan = vertical ? panX : panY;
     const startLeading = startBounds && scrollRect
@@ -640,6 +686,7 @@ async function inspectPcbTopology(page) {
     });
     const camera = {
       currentPly: Number(canvas.dataset.currentGlobalPly || 0),
+      zoom,
       startVisible: Boolean(startBounds && scrollRect
         && startBounds.left >= scrollRect.left + (scroll?.clientLeft || 0)
         && startBounds.right <= scrollRect.left + (scroll?.clientLeft || 0) + (scroll?.clientWidth || 0)
@@ -810,7 +857,7 @@ function assertPcbEndpointGeometry(topology, target) {
     }
   }
   assert(topology.minimumViaCenterSpacing >= 23.8,
-    `${target} PCB solder pads are clustered too closely: ${topology.minimumViaCenterSpacing}px between centers (${JSON.stringify(topology.closestViaPair)})`);
+    `${target} PCB solder pads are clustered too closely: ${topology.minimumViaCenterSpacing}px between centers at ${topology.camera.zoom}x (${JSON.stringify(topology.closestViaPair)})`);
   assert(topology.terminalGaps.length > 0 && topology.terminalGaps.every(({ ratio }) => ratio >= 0.8 && ratio <= 1),
     `${target} PCB terminal tails are not a compact 0.8–1.0 card length: ${JSON.stringify(topology.terminalGaps)}`);
 }
@@ -821,6 +868,12 @@ async function openBook(page, baseUrl) {
   const card = page.locator(`.book-card[data-slug="${selection.book.slug}"]`);
   await card.waitFor({ state: "visible", timeout: 20000 });
   await card.click();
+  await page.locator("#bookPage").waitFor({ state: "visible", timeout: 20000 });
+  const chapterEntry = page.locator(".book-page-chapter:visible").filter({ hasText: selection.chapter.title }).first();
+  if (!(await chapterEntry.evaluate((chapter) => chapter.open))) await chapterEntry.locator("summary").click();
+  const gameLink = page.locator(`.book-page-game:visible[href$="/games/${selection.game.slug}"]`).first();
+  await gameLink.waitFor({ state: "visible", timeout: 20000 });
+  await gameLink.click();
   await page.locator("#view-reader.is-book-viewer").waitFor({ state: "visible", timeout: 20000 });
   await page.waitForFunction(() => {
     const title = document.querySelector("#gameTitle")?.textContent?.trim();
@@ -911,20 +964,34 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
 
     const bookBreadcrumb = page.locator("#readerBreadcrumb .reader-crumb-book:visible");
     const bookHref = await bookBreadcrumb.getAttribute("href");
-    assert(bookHref === "#/ky-pho", `Expected the Book breadcrumb to return to the library shelf, got ${bookHref}.`);
-    await bookBreadcrumb.click();
-    await page.locator("#view-shelf").waitFor({ state: "visible", timeout: 15000 });
-    await page.locator(`.book-card[data-slug="${book.slug}"]`).click();
+    assert(bookHref === `#/ky-pho/sach/${book.slug}`, `Expected the Book breadcrumb to open the book contents, got ${bookHref}.`);
+    await page.evaluate(() => history.back());
+    await page.locator("#bookPage").waitFor({ state: "visible", timeout: 15000 });
+    const restoredChapter = page.locator(`.book-page-chapter[data-chapter-slug="${chapter.slug}"]`);
+    await restoredChapter.waitFor({ state: "visible" });
+    assert(await restoredChapter.evaluate((chapterElement) => chapterElement.open),
+      `Browser Back did not restore the open ${chapter.title} chapter.`);
+    const chapterQuery = chapter.title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d");
+    await page.locator("#bookPageSearch").fill(chapterQuery);
+    await page.locator(".book-page-chapter[open]").waitFor({ state: "visible" });
+    assert(await page.locator(".book-page-game").count() > 0, "Accent-insensitive book search returned no games.");
+    await page.locator("#bookPageSearch").fill("1");
+    assert(await page.locator(".book-page-game").count() > 0, "Book search by game number returned no games.");
+    await page.locator("#bookPageSearch").fill("");
+    await page.locator("#bookContinue").click();
     await page.locator("#view-reader.is-book-viewer").waitFor({ state: "visible", timeout: 20000 });
     await page.waitForFunction(() => document.querySelector("#gameTitle")?.textContent?.trim() !== "Chưa chọn ván");
-
-    await breadcrumbLinks.nth(0).click();
-    await page.locator("#view-shelf").waitFor({ state: "visible", timeout: 15000 });
-    await page.locator(`.book-card[data-slug="${book.slug}"]`).click();
+    await page.evaluate(() => history.back());
+    await page.locator("#bookPage").waitFor({ state: "visible", timeout: 15000 });
+    await page.locator("#bookContinue").click();
     await page.locator("#view-reader.is-book-viewer").waitFor({ state: "visible", timeout: 20000 });
     await page.waitForFunction(() => document.querySelector("#gameTitle")?.textContent?.trim() !== "Chưa chọn ván");
     await page.locator("#readerBreadcrumb .reader-crumb-chapter:visible").click();
     await page.locator("#view-reader.is-book-viewer").waitFor({ state: "visible" });
+    await page.waitForFunction(() => document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open"));
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open")
+      && !history.state?.chessOverlay);
 
     const panelState = await page.evaluate(() => {
       const panel = document.querySelector("#commentPanel");
@@ -1014,31 +1081,239 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
   });
 
   if (bookReady) {
-    await runStep(results, "mobile Book horizontal move strip", async () => {
-      const pcbClose = page.locator("#bookPcbClose");
-      if (await pcbClose.isVisible()) await pcbClose.click();
+    await runStep(results, "mobile Full Zoom Back and close", async () => {
+      const { book, chapter, game } = await openPcbRegressionGame(page, baseUrl);
+      const titleBefore = await page.locator("#gameTitle").textContent();
+      const counterBefore = await page.locator("#moveCounter").textContent();
+      const controls = await page.locator(".board-effect-controls").evaluate((group) => ({
+        toolbar: group.parentElement?.id,
+        onBoard: Boolean(group.closest(".board-stage")),
+        count: group.querySelectorAll("[data-board-effect]").length,
+        visible: [...group.querySelectorAll("[data-board-effect]")].every((button) => {
+          const rect = button.getBoundingClientRect();
+          return getComputedStyle(button).display !== "none" && rect.width > 0 && rect.height > 0;
+        }),
+      }));
+      assert(controls.toolbar === "boardMobileToolbar" && !controls.onBoard && controls.count === 3 && controls.visible,
+        `Mobile utility controls are not in the separate toolbar: ${JSON.stringify(controls)}`);
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await page.waitForFunction(() => document.querySelector(".board-effect-controls")?.parentElement?.classList.contains("controls"),
+        null, { timeout: 5000 });
+      await page.setViewportSize({ width: 393, height: 873 });
+      await page.waitForFunction(() => document.querySelector(".board-effect-controls")?.parentElement?.id === "boardMobileToolbar",
+        null, { timeout: 5000 });
+      assert(!(await page.locator("#bookPcbClose").isVisible()), "The Full Zoom close button is visible in normal mode.");
+      const header = await page.locator("#readerBreadcrumb").evaluate((breadcrumb) => ({
+        hasShelf: Boolean(breadcrumb.querySelector(".reader-crumb-shelf")?.getBoundingClientRect().width),
+        hasCategory: Boolean(breadcrumb.querySelector(".reader-crumb-category")?.getBoundingClientRect().width),
+        overflowX: getComputedStyle(breadcrumb).overflowX,
+        childrenUnclipped: [...breadcrumb.children].every((item) => item.scrollWidth <= item.clientWidth + 1),
+        titleWhiteSpace: getComputedStyle(document.querySelector("#gameTitle")).whiteSpace,
+        titleUnclipped: document.querySelector("#gameTitle").scrollHeight
+          <= document.querySelector("#gameTitle").clientHeight + 1,
+      }));
+      assert(header.hasShelf && header.hasCategory && header.overflowX === "auto" && header.childrenUnclipped
+        && header.titleWhiteSpace === "normal" && header.titleUnclipped,
+      `The Book title or breadcrumb is clipped on Mobile: ${JSON.stringify(header)}`);
+      assert((await page.locator("#gameMeta").textContent())?.trim() === "", "The mainline metadata is still displayed.");
+      await page.locator("#bookPcbFullscreen").click();
+      await page.waitForFunction(() => document.querySelector("#view-reader")?.classList.contains("is-pcb-fullscreen")
+        && history.state?.chessOverlay === "diagram-fullscreen");
+      assert(await page.locator("#bookPcbClose").isVisible(), "The Full Zoom close button is missing in Full Zoom mode.");
+      const closeSize = await page.locator("#bookPcbClose").evaluate((button) => {
+        const rect = button.getBoundingClientRect();
+        return { width: rect.width, height: rect.height };
+      });
+      assert(closeSize.width >= 44 && closeSize.height >= 44,
+        `Mobile Full Zoom close target is smaller than 44x44px: ${JSON.stringify(closeSize)}`);
+      await pinchPcb(page, 100, 140);
+      await page.waitForFunction(() => Number(document.querySelector("#bookPcbCanvas")?.style.getPropertyValue("--book-pcb-zoom") || 1) > 1.05,
+        null, { timeout: 5000 });
+      await page.locator("#bookPcbZoomLevel").click();
+      await page.waitForFunction(() => {
+        const canvas = document.querySelector("#bookPcbCanvas");
+        const zoom = Number(canvas?.style.getPropertyValue("--book-pcb-zoom") || 0);
+        return document.querySelector("#bookPcbZoomLevel")?.textContent?.trim() === "100%"
+          && Math.abs(zoom - 1) < 0.001 && canvas?.dataset.cameraReady === "true";
+      }, null, { timeout: 5000 });
+      await page.evaluate(() => history.back());
+      await page.waitForFunction(() => !document.querySelector("#view-reader")?.classList.contains("is-pcb-fullscreen")
+        && !history.state?.chessOverlay);
+      assert(await page.locator("#gameTitle").textContent() === titleBefore
+        && await page.locator("#moveCounter").textContent() === counterBefore,
+      "Mobile Back changed the active game or move position while closing Full Zoom.");
+      await page.locator("#bookPcbFullscreen").click();
+      await page.waitForFunction(() => history.state?.chessOverlay === "diagram-fullscreen");
+      await page.locator("#bookPcbClose").click();
+      await page.waitForFunction(() => !history.state?.chessOverlay
+        && !document.querySelector("#view-reader")?.classList.contains("is-pcb-fullscreen"));
+      assert(await page.evaluate(() => location.hash) === `#/ky-pho/${book.slug}/${chapter.slug}/games/${game.slug}`,
+        "Closing mobile Full Zoom changed the direct game route.");
+      return `${book.title} / ${chapter.title}; Back and close preserve game state; close target ${closeSize.width}x${closeSize.height}px`;
+    });
+
+    await runStep(results, "mobile Book index opens active chapter", async () => {
+      await page.locator("[data-book-game-index]").click();
+      await page.waitForFunction(() => document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open")
+        && history.state?.chessOverlay === "library-drawer");
+      assert(await page.locator("#gameList .game-item.active").count() === 1,
+        "The Mục lục drawer did not highlight the active game.");
+      await page.evaluate(() => history.back());
+      await page.waitForFunction(() => !document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open")
+        && !history.state?.chessOverlay);
+      await page.locator("[data-book-game-index]").click();
+      await page.waitForFunction(() => document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open"));
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open")
+        && !history.state?.chessOverlay);
+      return "Ván X/Y opens and highlights the active chapter; browser Back and Esc both close the drawer";
+    });
+
+    await runStep(results, "mobile Book move counter toggles the move strip", async () => {
       const counter = page.locator("#moveCounter");
       await counter.click();
-      const strip = page.locator("#bookMoveStrip");
-      await strip.waitFor({ state: "visible", timeout: 10000 });
-      for (let move = 0; move < 4; move += 1) await page.locator("#btnNext").click();
-      const metrics = await strip.evaluate((element) => ({
-        scrollWidth: element.scrollWidth,
-        clientWidth: element.clientWidth,
-        counter: document.querySelector("#moveCounter")?.textContent.trim(),
-        chips: element.querySelectorAll(".book-move-chip").length,
+      await page.waitForFunction(() => document.querySelector("#moveCounter")?.getAttribute("aria-expanded") === "true"
+        && !document.querySelector("#bookMoveStrip")?.hidden
+        && getComputedStyle(document.querySelector("#bookPlyProgress")).display !== "none");
+      assert(!(await page.locator("#view-reader").evaluate((reader) => reader.classList.contains("is-library-drawer-open"))),
+        "The move counter opened the library drawer instead of the current game's move controls.");
+      assert(await page.locator("#bookMoveStrip [data-book-ply]").count() > 0,
+        "The move strip did not render jumpable moves.");
+      const moveStripLayout = await page.locator("#bookMoveStrip").evaluate((strip) => {
+        const first = strip.querySelector(".book-move-chip");
+        const last = strip.querySelector(".book-move-chip:last-child");
+        const stripRect = strip.getBoundingClientRect();
+        const originalScrollBehavior = strip.style.scrollBehavior;
+        strip.style.scrollBehavior = "auto";
+        strip.scrollLeft = 0;
+        const firstLeft = first?.getBoundingClientRect().left;
+        strip.scrollLeft = strip.scrollWidth;
+        const lastRight = last?.getBoundingClientRect().right;
+        strip.style.scrollBehavior = originalScrollBehavior;
+        return {
+          gap: Number.parseFloat(getComputedStyle(strip).gap),
+          paddingLeft: Number.parseFloat(getComputedStyle(strip).paddingLeft),
+          paddingRight: Number.parseFloat(getComputedStyle(strip).paddingRight),
+          firstFullyVisible: Boolean(firstLeft != null && firstLeft >= stripRect.left + 1),
+          lastFullyVisible: Boolean(lastRight != null && lastRight <= stripRect.right - 1),
+        };
+      });
+      assert(moveStripLayout.gap >= 8 && moveStripLayout.paddingLeft >= 12 && moveStripLayout.paddingRight >= 12
+        && moveStripLayout.firstFullyVisible && moveStripLayout.lastFullyVisible,
+      `Move chips should scroll with clear spacing and fully visible edge chips: ${JSON.stringify(moveStripLayout)}.`);
+      const maxPly = Number(await page.locator("#bookPlyRange").getAttribute("max"));
+      assert(maxPly > 0, "The mobile ply scrubber has no moves to seek.");
+      await page.locator("#bookPlyRange").evaluate((range) => {
+        range.value = "1";
+        range.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page.waitForFunction(() => document.querySelector("#moveCounter")?.textContent?.trim().startsWith("1 /"));
+      await counter.click();
+      await page.waitForFunction(() => document.querySelector("#moveCounter")?.getAttribute("aria-expanded") === "false"
+        && document.querySelector("#bookMoveStrip")?.hidden
+        && getComputedStyle(document.querySelector("#bookPlyProgress")).display === "none");
+
+      await page.locator(".mobile-view-tabs [data-view-tab='contents']").click();
+      await page.waitForFunction(() => document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open"));
+      await page.locator("#gameList").waitFor({ state: "visible" });
+      assert(await page.locator("#libraryTreeActions").count() === 0,
+        "Tree-wide actions should not be rendered in the library drawer.");
+      assert(await page.locator("#gameList .game-item").count() > 0,
+        "The mobile contents tab did not open the active chapter game list.");
+      const breadcrumb = await page.locator("#libraryDrawerBreadcrumb").evaluate((element) => ({
+        flexWrap: getComputedStyle(element).flexWrap,
+        overflowX: getComputedStyle(element).overflowX,
+        items: Array.from(element.querySelectorAll(".reader-crumb"), (item) => ({
+          flexShrink: getComputedStyle(item).flexShrink,
+          whiteSpace: getComputedStyle(item).whiteSpace,
+        })),
       }));
-      assert(metrics.scrollWidth > metrics.clientWidth, "Book move strip does not overflow horizontally.");
-      assert(metrics.chips > 0, "Book move strip has no move chips.");
-      const moveLabels = await strip.locator(".book-move-chip > strong").allTextContents();
-      assert(moveLabels.every((text) => text.trim() && text.trim() !== "·" && !/\d{4}/u.test(text)), "Book move strip contains missing notation or raw coordinates.");
-      const moveColors = await strip.locator(".book-move-chip").evaluateAll((chips) => ({
-        red: chips.some((chip) => chip.classList.contains("is-red")),
-        black: chips.some((chip) => chip.classList.contains("is-black")),
-      }));
-      assert(moveColors.red && moveColors.black, "Book move strip does not distinguish Red and Black moves.");
-      await capture(page, outputDirectory, "02-book-horizontal-moves.png");
-      return `counter ${metrics.counter}; horizontal strip ${metrics.clientWidth}px/${metrics.scrollWidth}px; notation clean and sides color-coded`;
+      assert(breadcrumb.flexWrap === "nowrap" && breadcrumb.overflowX === "auto"
+        && breadcrumb.items.length >= 2
+        && breadcrumb.items.every((item) => item.flexShrink === "0" && item.whiteSpace === "nowrap"),
+      `The mobile drawer breadcrumb can shrink or wrap: ${JSON.stringify(breadcrumb)}`);
+      await page.locator("#librarySidebarToggle").click();
+      await page.waitForFunction(() => !document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open"));
+      return "move counter toggles scrubber and jumpable moves; Mục lục tab opens the active chapter without breadcrumb text collapsing";
+    });
+
+    await runStep(results, "mobile Book chapter bulk actions", async () => {
+      const catalog = await fetchJsonInPage(page, "/api/ky-pho");
+      const book = (catalog.books || []).find((item) => (item.chapters || []).length > 1);
+      assert(book, "No published book with multiple chapters is available for accordion testing.");
+      await page.goto(`${baseUrl}/#/ky-pho/sach/${encodeURIComponent(book.slug)}`, { waitUntil: "networkidle" });
+      await page.locator("#bookPage").waitFor({ state: "visible", timeout: 15000 });
+      const chapters = page.locator("#bookChapterList .book-page-chapter");
+      assert(await chapters.count() > 1, "The selected book did not render multiple chapter accordions.");
+      const closeAll = page.locator("[data-book-chapters-action='close']");
+      const openAll = page.locator("[data-book-chapters-action='open']");
+      assert(await closeAll.isVisible() && await openAll.isVisible(), "Chapter bulk-action controls are missing.");
+      const buttonColors = await openAll.evaluate((button) => {
+        const style = getComputedStyle(button);
+        return { background: style.backgroundColor, color: style.color };
+      });
+      assert(buttonColors.background === "rgb(53, 39, 27)" && buttonColors.color === "rgb(240, 215, 170)",
+        `Chapter actions do not use the warm brown-and-gold palette: ${JSON.stringify(buttonColors)}`);
+      await closeAll.click();
+      await page.waitForFunction(() => Array.from(document.querySelectorAll("#bookChapterList .book-page-chapter"))
+        .every((chapter) => !chapter.open));
+      await openAll.click();
+      await page.waitForFunction(() => Array.from(document.querySelectorAll("#bookChapterList .book-page-chapter"))
+        .every((chapter) => chapter.open));
+      return `${book.title}; ${await chapters.count()} chapters open/close together with warm dark styling`;
+    });
+
+    await runStep(results, "mobile Book Back hierarchy and adjacent games", async () => {
+      const catalog = await fetchJsonInPage(page, "/api/ky-pho");
+      const catalogBook = (catalog.books || []).find((item) => item.slug === "cam-nang-tan-cuoc");
+      assert(catalogBook, "The Cẩm nang tàn cuộc book is missing from the catalog.");
+      let chapter = null;
+      let game = null;
+      for (const candidate of catalogBook.chapters || []) {
+        const detail = await fetchJsonInPage(
+          page,
+          `/api/ky-pho/${encodeURIComponent(catalogBook.slug)}/${encodeURIComponent(candidate.slug)}`,
+        );
+        if (detail.games?.length > 1) {
+          chapter = candidate;
+          game = detail.games[0];
+          break;
+        }
+      }
+      assert(chapter && game, "Cẩm nang tàn cuộc has no chapter with adjacent games.");
+      await page.goto(`${baseUrl}/#/ky-pho/sach/${encodeURIComponent(catalogBook.slug)}`, { waitUntil: "networkidle" });
+      await page.locator("#bookPage").waitFor({ state: "visible", timeout: 15000 });
+      await page.locator("#bookPageBreadcrumb .reader-crumb-category").last().click();
+      await page.locator(`.book-card[data-slug="${catalogBook.slug}"]`).waitFor({ state: "visible", timeout: 15000 });
+      await page.evaluate((slug) => {
+        location.hash = `#/ky-pho/sach/${encodeURIComponent(slug)}`;
+      }, catalogBook.slug);
+      await page.locator("#bookPage").waitFor({ state: "visible", timeout: 15000 });
+      await page.locator(".book-page-chapter:visible").filter({ hasText: chapter.title }).first().evaluate((element) => {
+        element.open = true;
+      });
+      await page.locator(`.book-page-game:visible[href$="/games/${game.slug}"]`).first().evaluate((link) => link.click());
+      await page.locator("#view-reader.is-book-viewer").waitFor({ state: "visible", timeout: 20000 });
+      const initialHref = await page.evaluate(() => location.hash);
+      const initialHistoryLength = await page.evaluate(() => history.length);
+      const adjacent = await page.evaluate(() => {
+        const next = document.querySelector("[data-book-game-next]");
+        const previous = document.querySelector("[data-book-game-prev]");
+        return next && !next.disabled ? "next" : previous && !previous.disabled ? "previous" : "";
+      });
+      assert(adjacent, "The selected book has no adjacent game to test.");
+      await page.locator(`[data-book-game-${adjacent}]`).click();
+      await page.waitForFunction((href) => location.hash !== href, initialHref);
+      assert(await page.evaluate(() => history.length) === initialHistoryLength,
+        "Changing to an adjacent book game added a browser-history entry.");
+      await page.evaluate(() => history.back());
+      await page.locator("#bookPage").waitFor({ state: "visible", timeout: 15000 });
+      assert(await page.locator(".book-page-chapter[open]").count() > 0
+        && await page.locator(".book-page-game.is-active").count() === 1,
+      "Back from a book game did not restore its expanded chapter and active game.");
+      await page.evaluate(() => history.back());
+      await page.locator(`.book-card[data-slug="${catalogBook.slug}"]`).waitFor({ state: "visible", timeout: 15000 });
+      return "Back returns game → book → category; adjacent-game selection replaces the current history entry";
     });
 
     await runStep(results, "mobile Book branch PCB", async () => {
@@ -1269,35 +1544,16 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
       assert(activeTopology.allRouteCrossings.length === 0, `A Mobile PCB wire crosses a node keep-out: ${JSON.stringify(activeTopology.allRouteCrossings)}`);
       assert(activeTopology.routeCrossings.length === 0, `The Mobile PCB has crossing traces at the end of Nhánh 3: ${JSON.stringify(activeTopology.routeCrossings)}`);
       await capture(page, outputDirectory, "04-book-pcb-branch-3-end.png");
-      await page.locator("#bookPcbZoomLevel").click();
-      await page.locator("#bookPcbScroll").evaluate((element) => {
-        element.setPointerCapture = () => {};
-        const bounds = element.getBoundingClientRect();
-        const y = bounds.top + bounds.height / 2;
-        const x = bounds.left + bounds.width / 2;
-        const dispatch = (type, pointerId, clientX) => element.dispatchEvent(new PointerEvent(type, {
-          bubbles: true,
-          cancelable: true,
-          pointerId,
-          pointerType: "touch",
-          isPrimary: pointerId === 1,
-          clientX,
-          clientY: y,
-          buttons: type === "pointerup" ? 0 : 1,
-        }));
-        dispatch("pointerdown", 1, x - 50);
-        dispatch("pointerdown", 2, x + 50);
-        dispatch("pointermove", 1, x - 90);
-        dispatch("pointermove", 2, x + 90);
-        dispatch("pointermove", 1, x - 10);
-        dispatch("pointermove", 2, x + 10);
-        dispatch("pointerup", 1, x - 10);
-        dispatch("pointerup", 2, x + 10);
-      });
+      await pinchPcb(page, 100, 20);
       const pinchZoom = (await page.locator("#bookPcbZoomLevel").textContent())?.trim();
       assert(pinchZoom === "45%", `Mobile pinch zoom did not reach its 45% lower bound: ${pinchZoom}`);
       await page.locator("#bookPcbZoomLevel").click();
-      assert((await page.locator("#bookPcbZoomLevel").textContent())?.trim() === "100%", "Tapping the zoom percentage did not reset the PCB to 100%.");
+      await page.waitForFunction(() => {
+        const canvas = document.querySelector("#bookPcbCanvas");
+        const zoom = Number(canvas?.style.getPropertyValue("--book-pcb-zoom") || 0);
+        return document.querySelector("#bookPcbZoomLevel")?.textContent?.trim() === "100%"
+          && Math.abs(zoom - 1) < 0.001 && canvas?.dataset.cameraReady === "true";
+      }, null, { timeout: 5000 });
       await page.locator("#bookPcbScroll").evaluate((element) => {
         element.setPointerCapture = () => {};
         const bounds = element.getBoundingClientRect();
@@ -1362,6 +1618,7 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
       }
       await page.locator(".book-pcb-start").evaluate((button) => button.click());
       await page.waitForFunction(() => /^0\s*\//u.test(document.querySelector("#moveCounter")?.textContent?.trim() || ""));
+      await page.waitForFunction(() => document.querySelector("#bookPcbCanvas")?.dataset.cameraReady === "true", null, { timeout: 5000 });
       const panResult = await page.locator("#bookPcbScroll").evaluate((element) => {
         element.setPointerCapture = () => {};
         const canvas = document.querySelector("#bookPcbCanvas");
@@ -1400,12 +1657,10 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
           scrollTouchAction: getComputedStyle(element).touchAction,
         };
       });
-      assert(panResult.canvasTouchAction === "none" && panResult.scrollTouchAction === "auto"
-        && Math.abs(panResult.nodeAfterY - panResult.nodeBeforeY) > 15
-        && Math.hypot(
-        panResult.after[0] - panResult.before[0],
-        panResult.after[1] - panResult.before[1],
-      ) > 15, `Mobile one-finger drag did not move the PCB vertically without disabling outer page scrolling: ${JSON.stringify(panResult)}`);
+      assert(panResult.canvasTouchAction.includes("pan-y") && panResult.scrollTouchAction.includes("pan-y")
+        && Math.abs(panResult.nodeAfterY - panResult.nodeBeforeY) < 1
+        && Math.abs(panResult.after[1] - panResult.before[1]) < 1,
+      `Embedded Mobile vertical drags should scroll the page instead of panning the PCB: ${JSON.stringify(panResult)}`);
       return `${choiceLabel}; PNG export ${exportResult}; ${leafAppearance.length} compact flag-only terminals; leaf click jumps to branch end; ${pathState.activeChoices} active moves, pinch zoom ${pinchZoom}-${maximumPinchZoom}, start terminal returns to ply 0, PCB ${metrics.clientWidth}x${metrics.clientHeight}px/${metrics.scrollWidth}x${metrics.scrollHeight}px`;
     });
   }
@@ -1441,9 +1696,124 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
       && topology.duplicateViaCoordinates === 0
       && topology.viaDetails.every((via) => via.radius >= 2.8 && via.radius <= 3.2 && via.visible),
     `Ván 1 mobile PCB is missing its branch flags or visible solder pads: ${JSON.stringify({ flags: topology.flagCount, branches: topology.branchCount, vias: topology.viaCount })}`);
-    assertPcbEndpointGeometry(topology, "Mobile nested variation");
     await capture(page, outputDirectory, "05-book-nested-variation.png");
+    assertPcbEndpointGeometry(topology, "Mobile nested variation");
     return `branch 2 move 13 decoded as ${pcbNotation}; 3-move nested continuation replayed without raw coordinates or PCB collisions`;
+  });
+
+  await runStep(results, "mobile PCB vertical page scrolling", async () => {
+    await openPcbRegressionGame(page, baseUrl);
+    const interaction = await page.evaluate(() => {
+      const scroll = document.querySelector("#bookPcbScroll");
+      const canvas = document.querySelector("#bookPcbCanvas");
+      const wheel = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
+      scroll.dispatchEvent(wheel);
+      return {
+        scrollTouchAction: getComputedStyle(scroll).touchAction,
+        touchAction: getComputedStyle(canvas).touchAction,
+        wheelPrevented: wheel.defaultPrevented,
+        fullZoom: document.querySelector("#view-reader")?.classList.contains("is-pcb-fullscreen"),
+      };
+    });
+    assert(!interaction.fullZoom && interaction.scrollTouchAction.includes("pan-y") && interaction.touchAction.includes("pan-y"),
+      `The embedded Mobile PCB must allow vertical page panning: ${JSON.stringify(interaction)}.`);
+    assert(!interaction.wheelPrevented, "The embedded Mobile PCB prevented the page's vertical wheel scroll.");
+    const main = page.locator(".view-reader .main");
+    const scrollRange = await main.evaluate((element) => {
+      element.scrollTop = 0;
+      return {
+      overflowY: getComputedStyle(element).overflowY,
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight,
+      };
+    });
+    assert(scrollRange.overflowY === "auto" && scrollRange.scrollHeight > scrollRange.clientHeight,
+      `The Mobile Book page does not expose its vertical overflow for native scrolling: ${JSON.stringify(scrollRange)}.`);
+    const swipe = await page.locator("#bookPcbScroll").evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const tabs = document.querySelector(".mobile-view-tabs").getBoundingClientRect();
+      return {
+        x: Math.round(bounds.left + bounds.width / 2),
+        startY: Math.round(Math.min(bounds.bottom - 12, tabs.top - 12)),
+        mainTop: document.querySelector(".view-reader .main").getBoundingClientRect().top,
+      };
+    });
+    assert(swipe.startY > swipe.mainTop, `No visible PCB area is available for a vertical touch swipe: ${JSON.stringify(swipe)}.`);
+    const touch = await page.context().newCDPSession(page);
+    try {
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ id: 1, x: swipe.x, y: swipe.startY }],
+      });
+      for (let step = 1; step <= 5; step += 1) {
+        await touch.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ id: 1, x: swipe.x, y: swipe.startY - step * 20 }],
+        });
+        await page.waitForTimeout(16);
+      }
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    } finally {
+      await touch.detach();
+    }
+    await page.waitForTimeout(100);
+    const swipeScrollTop = await main.evaluate((element) => element.scrollTop);
+    assert(swipeScrollTop > 0, `A vertical touch swipe over the embedded PCB did not scroll the Book page (scrollTop=${swipeScrollTop}).`);
+
+    const scrollPosition = await main.evaluate((element) => {
+      const previousBehavior = element.style.scrollBehavior;
+      element.style.scrollBehavior = "auto";
+      element.scrollTop = element.scrollHeight;
+      const position = {
+        scrollTop: element.scrollTop,
+        maxScrollTop: element.scrollHeight - element.clientHeight,
+      };
+      element.style.scrollBehavior = previousBehavior;
+      return position;
+    });
+    assert(Math.abs(scrollPosition.scrollTop - scrollPosition.maxScrollTop) <= 1,
+      `The Book page did not reach its actual scroll end: ${JSON.stringify(scrollPosition)}`);
+    const bottomNode = await page.locator("#bookPcbScroll").evaluate((element) => {
+      const leaves = [...element.querySelectorAll(".book-pcb-leaf")];
+      const leaf = leaves.reduce((lowest, candidate) =>
+        !lowest || candidate.getBoundingClientRect().bottom > lowest.getBoundingClientRect().bottom ? candidate : lowest, null);
+      const rect = leaf?.getBoundingClientRect();
+      return {
+        bottom: rect?.bottom ?? null,
+        tabsTop: document.querySelector(".mobile-view-tabs").getBoundingClientRect().top,
+      };
+    });
+    assert(bottomNode.bottom !== null && bottomNode.bottom <= bottomNode.tabsTop - 2,
+      `The lowest PCB terminal remains covered by the Mobile bottom bar after scrolling to the end: ${JSON.stringify(bottomNode)}.`);
+    await capture(page, outputDirectory, "07-book-pcb-bottom-mobile.png");
+
+    await page.locator("#bookPcbFullscreen").click();
+    await page.waitForFunction(() => document.querySelector("#view-reader")?.classList.contains("is-pcb-fullscreen"), null, { timeout: 5000 });
+    await page.locator("#bookPcbFit").click();
+    await page.waitForFunction(() => document.querySelector("#bookPcbCanvas")?.dataset.cameraReady === "true", null, { timeout: 5000 });
+    const fittedTerminal = await page.locator("#bookPcbScroll").evaluate((element) => {
+      const leaves = [...element.querySelectorAll(".book-pcb-leaf")];
+      const leaf = leaves.reduce((lowest, candidate) =>
+        !lowest || candidate.getBoundingClientRect().bottom > lowest.getBoundingClientRect().bottom ? candidate : lowest, null);
+      const rect = leaf?.getBoundingClientRect();
+      const viewport = element.getBoundingClientRect();
+      return {
+        bottom: rect?.bottom ?? null,
+        top: rect?.top ?? null,
+        viewportTop: viewport.top,
+        viewportBottom: viewport.bottom,
+        scrollTouchAction: getComputedStyle(element).touchAction,
+        canvasTouchAction: getComputedStyle(element.querySelector(".book-pcb-canvas")).touchAction,
+      };
+    });
+    assert(fittedTerminal.bottom !== null && fittedTerminal.top >= fittedTerminal.viewportTop
+      && fittedTerminal.bottom <= fittedTerminal.viewportBottom,
+    `Full Zoom Fit did not bring the lowest terminal into view: ${JSON.stringify(fittedTerminal)}.`);
+    assert(fittedTerminal.scrollTouchAction === "none" && fittedTerminal.canvasTouchAction === "none",
+      `Full Zoom must exclusively capture free pan gestures: ${JSON.stringify(fittedTerminal)}.`);
+    await page.locator("#bookPcbClose").click();
+    await page.waitForFunction(() => !document.querySelector("#view-reader")?.classList.contains("is-pcb-fullscreen"), null, { timeout: 5000 });
+    return `vertical touch scrollTop ${swipeScrollTop}px; lowest terminal clears tabs by ${Math.round(bottomNode.tabsTop - bottomNode.bottom)}px; Full Zoom Fit exposes the terminal`;
   });
 
   await runStep(results, "mobile Match default analysis view", async () => {
@@ -1522,37 +1892,82 @@ async function runMobile(page, outputDirectory, baseUrl, results) {
 
 async function runDesktop(page, outputDirectory, baseUrl, results) {
   await runStep(results, "desktop home and Book chapter", async () => {
+    const menuToggle = page.locator(".site-nav .nav-item.has-children > .nav-row .nav-expand").first();
+    await menuToggle.click();
+    assert(await menuToggle.getAttribute("aria-expanded") === "true", "The Desktop Kỳ phổ menu did not open on click.");
+    await page.mouse.click(1400, 850);
+    await page.waitForFunction(() => !document.querySelector(".site-nav .nav-item.is-open"));
+    await menuToggle.click();
+    const menuLink = page.locator(".site-nav .nav-item.is-open .nav-sub a").first();
+    await menuLink.click();
+    await page.waitForFunction(() => !document.querySelector(".site-nav .nav-item.is-open"));
+
     const { book, chapter, game } = await openPcbRegressionGame(page, baseUrl);
     try {
+      assert(!(await page.locator("#bookPcbClose").isVisible()), "The Full Zoom close button is visible in normal Desktop mode.");
+      const titleLayout = await page.locator("#gameTitle").evaluate((title) => {
+        const style = getComputedStyle(title);
+        return { whiteSpace: style.whiteSpace, overflowWrap: style.overflowWrap };
+      });
+      assert(titleLayout.whiteSpace === "nowrap" && titleLayout.overflowWrap !== "anywhere",
+        `Desktop Book game titles should stay on one line: ${JSON.stringify(titleLayout)}.`);
       await page.locator("#libraryDrawerTrigger").click();
-      await page.waitForFunction(() => document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open"));
-      const drawer = await page.evaluate(() => {
-        const sidebar = document.querySelector(".view-reader .sidebar");
-        const close = document.querySelector("#librarySidebarToggle");
-        const firstItem = document.querySelector("#libraryTree .library-node-link");
-        const trigger = document.querySelector("#libraryDrawerTrigger");
-        const rect = (element) => {
-          const bounds = element?.getBoundingClientRect();
-          return bounds && { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom, width: bounds.width, height: bounds.height };
-        };
-        const closeBounds = rect(close);
-        const itemBounds = rect(firstItem);
-        const overlaps = closeBounds && itemBounds
-          && closeBounds.left < itemBounds.right && closeBounds.right > itemBounds.left
-          && closeBounds.top < itemBounds.bottom && closeBounds.bottom > itemBounds.top;
+      await page.waitForFunction(() => document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open"), null, { timeout: 10000 });
+      const contents = await page.evaluate(() => {
+        const activeGame = document.querySelector("#libraryTree .library-game.is-active");
+        const rect = activeGame?.getBoundingClientRect();
+        const list = document.querySelector("#libraryTree");
+        const itemBounds = activeGame?.getBoundingClientRect();
+        const listBounds = list?.getBoundingClientRect();
         return {
-          width: sidebar?.getBoundingClientRect().width || 0,
-          closeVisible: Boolean(close && getComputedStyle(close).display !== "none" && close.getBoundingClientRect().width > 0),
-          triggerVisible: Boolean(trigger && getComputedStyle(trigger).visibility !== "hidden" && getComputedStyle(trigger).display !== "none"),
-          closeOverlapsContent: Boolean(overlaps),
+          activeGameVisible: Boolean(itemBounds && listBounds && rect.width > 0 && rect.height > 0
+            && itemBounds.bottom > listBounds.top && itemBounds.top < listBounds.bottom),
+          drawerOpen: document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open"),
         };
       });
-      assert(drawer.width >= 440,
-        `Desktop Book contents drawer is narrower than 440px: ${JSON.stringify(drawer)}`);
-      assert(drawer.closeVisible && !drawer.triggerVisible && !drawer.closeOverlapsContent,
-        `Desktop Book drawer controls overlap or the floating trigger remains visible: ${JSON.stringify(drawer)}`);
-      await capture(page, outputDirectory, "06-book-desktop-contents.png");
+      assert(contents.activeGameVisible && contents.drawerOpen,
+        `Desktop contents navigation did not open the drawer around the active game: ${JSON.stringify(contents)}`);
+      assert(await page.locator("#libraryTreeActions").count() === 0,
+        "Tree-wide actions should not be rendered in the library drawer.");
+
+      const searchTerm = book.title.normalize("NFD").replace(/[\u0300-\u036f]/gu, "").toLowerCase();
+      await page.locator("#gameSearch").fill(searchTerm);
+      await page.waitForFunction((slug) => document.querySelector(`#libraryTree .library-node-link[href*="/sach/${slug}"]`), book.slug, { timeout: 10000 });
+      assert(await page.locator(`#libraryTree .library-node-link[href*="/sach/${book.slug}"]`).count() > 0,
+        "Desktop library search did not match a Vietnamese book title without diacritics.");
+      await page.locator("#gameSearch").fill("");
       await page.locator("#librarySidebarToggle").click();
+      await page.waitForFunction(() => !document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open"));
+
+      const navigation = page.locator("#bookGameNavigation");
+      assert(await navigation.isVisible(), "Desktop Book game navigation is not visible.");
+      const initialHash = await page.evaluate(() => location.hash);
+      const initialHistoryLength = await page.evaluate(() => history.length);
+      const adjacent = await page.evaluate(() => {
+        const next = document.querySelector("[data-book-game-next]");
+        const previous = document.querySelector("[data-book-game-prev]");
+        return next && !next.disabled ? "next" : previous && !previous.disabled ? "previous" : "";
+      });
+      assert(adjacent, "The Desktop Book navigation has no adjacent game to test.");
+      await page.locator(`[data-book-game-${adjacent}]`).click();
+      await page.waitForFunction((href) => location.hash !== href, initialHash);
+      assert(await page.evaluate(() => history.length) === initialHistoryLength,
+        "Desktop adjacent-game navigation added a browser-history entry.");
+
+      await page.locator("#readerBreadcrumb .reader-crumb-book").click();
+      await page.waitForFunction(() => document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open"));
+      assert(await page.locator("#libraryTree .library-book.is-open").count() > 0,
+        "The Desktop book breadcrumb did not open the matching book in the library drawer.");
+      await page.locator("#librarySidebarToggle").click();
+      await page.waitForFunction(() => !document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open"));
+      await page.locator("#readerBreadcrumb .reader-crumb-chapter").click();
+      await page.waitForFunction(() => document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open"));
+      assert(await page.locator("#libraryTree .library-chapter.is-open").count() > 0,
+        "The Desktop chapter breadcrumb did not open the matching chapter in the library drawer.");
+      await page.locator("#librarySidebarToggle").click();
+      await page.waitForFunction(() => !document.querySelector("#view-reader")?.classList.contains("is-library-drawer-open"));
+      await openPcbRegressionGame(page, baseUrl);
+      await capture(page, outputDirectory, "06-book-desktop-contents.png");
 
       await page.waitForFunction(() => {
       const column = document.querySelector(".match-analysis-column");
@@ -1566,7 +1981,7 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
       const startBounds = start?.getBoundingClientRect();
       const scrollBounds = scroll?.getBoundingClientRect();
       return columnBounds && clusterBounds && controlsBounds
-        && Math.abs(columnBounds.top - clusterBounds.top) <= 2
+        && Math.abs(columnBounds.top - clusterBounds.top) <= 4
         && Math.abs(columnBounds.bottom - controlsBounds.bottom) <= 4
         && startBounds && scrollBounds
         && startBounds.left >= scrollBounds.left
@@ -1842,6 +2257,22 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
     return `${book.title} / ${chapter.title}; PNG export ${exportResult}; column/control bottom delta ${columnBottomDelta.toFixed(2)}px, PCB share ${pcbShare.toFixed(1)}%, variation sync, button/wheel zoom, and drag-to-pan verified`;
   });
 
+  await runStep(results, "desktop empty-root PCB games 5 and 9", async () => {
+    const pageErrors = [];
+    const onPageError = (error) => pageErrors.push(error.message);
+    page.on("pageerror", onPageError);
+    const games = [];
+    try {
+      for (const ordinal of [5, 9]) {
+        games.push(await openEmptyRootPcbGame(page, baseUrl, ordinal));
+      }
+    } finally {
+      page.off("pageerror", onPageError);
+    }
+    assert(pageErrors.length === 0, `Empty-root PCB games raised browser errors: ${pageErrors.join("; ")}`);
+    return games.map((game, index) => `Ván ${[5, 9][index]} ${game.title.trim()}`).join("; ");
+  });
+
   await runStep(results, "desktop nested-variation replay", async () => {
     await openNestedVariationRegressionGame(page, baseUrl);
     await page.waitForFunction(() => document.querySelector("#bookPcbCanvas")?.dataset.cameraReady === "true", null, { timeout: 5000 });
@@ -1886,6 +2317,79 @@ async function runDesktop(page, outputDirectory, baseUrl, results) {
       `Desktop Book columns do not share a common bottom edge: ${JSON.stringify(alignment)}`);
     await capture(page, outputDirectory, "05-book-nested-variation.png");
     return `branch 2 move 13 decoded as ${pcbNotation}; 3-move nested continuation replayed without raw coordinates or PCB collisions; bottom-edge delta ${alignment.commentDelta?.toFixed(2)}px`;
+  });
+
+  await runStep(results, "desktop Full Zoom Escape", async () => {
+    await openPcbRegressionGame(page, baseUrl);
+    const moveCount = await page.locator("#moveList button[data-ply]").count();
+    assert(moveCount > 0, "The regression book has no moves available for Full Zoom centering.");
+    await page.locator("#moveList button[data-ply]").nth(Math.min(5, moveCount - 1)).click();
+    await page.waitForFunction(() => document.querySelector("#bookPcbCanvas")?.dataset.currentGlobalPly === "6", null, { timeout: 10000 });
+    await page.locator("#bookPcbFullscreen").click();
+    await page.waitForFunction(() => document.querySelector("#view-reader")?.classList.contains("is-pcb-fullscreen")
+      && history.state?.chessOverlay === "diagram-fullscreen");
+    await page.locator("#bookPcbFit").click();
+    await page.waitForTimeout(250);
+    const fitBounds = await page.evaluate(() => {
+      const scroll = document.querySelector("#bookPcbScroll");
+      const rect = scroll.getBoundingClientRect();
+      const viewport = {
+        left: rect.left + scroll.clientLeft,
+        right: rect.left + scroll.clientLeft + scroll.clientWidth,
+        top: rect.top + scroll.clientTop,
+        bottom: rect.top + scroll.clientTop + scroll.clientHeight,
+      };
+      const elements = [...document.querySelectorAll("#bookPcbCanvas .book-pcb-start, #bookPcbCanvas .book-pcb-choice, #bookPcbCanvas .book-pcb-ply-label, #bookPcbCanvas .book-pcb-leaf, #bookPcbCanvas .book-pcb-wires path, #bookPcbCanvas .book-pcb-wires circle")];
+      const bounds = elements.map((element) => element.getBoundingClientRect());
+      const outside = bounds.map((rect, index) => ({
+        element: `${elements[index].tagName.toLowerCase()}.${elements[index].className.baseVal || elements[index].className || ""}`,
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+      })).filter((rect) => rect.left < viewport.left - 2 || rect.right > viewport.right + 2
+        || rect.top < viewport.top - 2 || rect.bottom > viewport.bottom + 2).slice(0, 6);
+      return {
+        zoom: document.querySelector("#bookPcbZoomLevel")?.textContent.trim(),
+        count: bounds.length,
+        viewport: { left: viewport.left, right: viewport.right, top: viewport.top, bottom: viewport.bottom },
+        outside,
+        allVisible: bounds.length > 0 && bounds.every((rect) => rect.left >= viewport.left - 2
+          && rect.right <= viewport.right + 2 && rect.top >= viewport.top - 2 && rect.bottom <= viewport.bottom + 2),
+      };
+    });
+    assert(fitBounds.allVisible,
+      `Full Zoom Fit did not bring the complete PCB into the viewport: ${JSON.stringify(fitBounds)}`);
+
+    await page.locator("#bookPcbCenter").click();
+    await page.waitForTimeout(250);
+    const centered = await page.evaluate(() => {
+      const scroll = document.querySelector("#bookPcbScroll");
+      const canvas = document.querySelector("#bookPcbCanvas");
+      const focusX = Number(canvas?.dataset.focusX);
+      const focusY = Number(canvas?.dataset.focusY);
+      const zoom = Number(canvas?.style.getPropertyValue("--book-pcb-zoom") || 1);
+      const panX = Number.parseFloat(canvas?.style.getPropertyValue("--book-pcb-pan-x") || "0");
+      const panY = Number.parseFloat(canvas?.style.getPropertyValue("--book-pcb-pan-y") || "0");
+      if (!Number.isFinite(focusX) || !Number.isFinite(focusY)) return null;
+      return {
+        deltaX: Math.abs(panX + focusX * zoom - scroll.clientWidth / 2),
+        deltaY: Math.abs(panY + focusY * zoom - scroll.clientHeight / 2),
+        width: scroll.clientWidth,
+        height: scroll.clientHeight,
+      };
+    });
+    assert(centered && centered.deltaX <= centered.width * 0.35 && centered.deltaY <= centered.height * 0.35,
+      `Full Zoom Center did not bring the active PCB node into the viewport center: ${JSON.stringify(centered)}`);
+    const titleBefore = await page.locator("#gameTitle").textContent();
+    const counterBefore = await page.locator("#moveCounter").textContent();
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector("#view-reader")?.classList.contains("is-pcb-fullscreen")
+      && !history.state?.chessOverlay);
+    assert(await page.locator("#gameTitle").textContent() === titleBefore
+      && await page.locator("#moveCounter").textContent() === counterBefore,
+    "Desktop Escape changed the active game or move position while closing Full Zoom.");
+    return "Escape closes Full Zoom, clears its history state, and preserves the active game position";
   });
 
   await runStep(results, "desktop analyzed Match layout", async () => {

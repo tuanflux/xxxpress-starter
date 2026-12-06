@@ -55,6 +55,7 @@
 - Quy điểm engine về góc nhìn bên Đỏ ở mọi API, dữ liệu lưu và giao diện; điểm dương có lợi cho Đỏ, điểm âm có lợi cho Đen.
 - Khi thay đổi chấm điểm ván, kiểm tra cách tính và hiển thị sáu giá trị điểm theo ba giai đoạn (khai cuộc, trung cuộc, tàn cuộc) cho hai bên; phân biệt chúng với điểm tổng hợp mỗi bên và các chỉ số riêng như độ kịch tính/biến động. Không khẳng định engine trực tiếp tính các chỉ số tổng hợp nếu code chỉ suy ra chúng từ chuỗi điểm.
 - Các bề mặt chính gồm Admin (`admin/`), khung QUICK PREVIEW, Editor (`admin/editor/`) và public Viewer (`js/`, `css/`). Khi thêm hoặc sửa hành vi xem ván, dùng renderer/helper dùng chung phù hợp thay vì nhân bản logic giữa Quick Preview và trang xem ván; giữ trải nghiệm và dữ liệu nhất quán.
+- Khi thay đổi Public Book Viewer, đối chiếu hành vi Desktop/Mobile thực tế và đồng bộ hướng dẫn `docs/user_guide.md` cùng phần Public Viewer trong `docs/chesspress_technical_spec.md`; đặc biệt kiểm tra breadcrumb, Back/history, thanh công cụ Mobile và sơ đồ biến trận/Full Zoom.
 - Theo cấu trúc frontend vanilla HTML/CSS/JavaScript và backend FastAPI/Python hiện có; không thêm framework hoặc dependency nếu không cần thiết.
 
 ## Nguyên tắc thay đổi

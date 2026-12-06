@@ -508,7 +508,7 @@ def chapter_game(book_slug: str, chapter_slug: str, game_slug: str) -> JSONRespo
         row = conn.execute(
             text(
                 """
-                SELECT g.moves_data, c.title AS chapter_title
+                SELECT g.moves_data, g.title AS game_title, c.title AS chapter_title
                 FROM games g
                 JOIN chapter_games cg ON cg.game_id = g.id
                 JOIN chapters c ON c.id = cg.chapter_id
@@ -528,11 +528,13 @@ def chapter_game(book_slug: str, chapter_slug: str, game_slug: str) -> JSONRespo
         ).mappings().first()
     if not row:
         raise HTTPException(status_code=404, detail="Game not found")
+    game_data = dict(row["moves_data"])
+    game_data["DhtmlXQ_title"] = row["game_title"]
     return JSONResponse(
         {
             "data": {
                 "title": row["chapter_title"],
-                "DhtmlXQ": [row["moves_data"]],
+                "DhtmlXQ": [game_data],
             }
         }
     )

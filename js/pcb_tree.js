@@ -1,5 +1,6 @@
 (function () {
   const MIN_ZOOM = 0.45;
+  const FIT_MIN_ZOOM = 0.2;
   const MAX_ZOOM = 1.3;
   const ZOOM_STEP = 0.15;
   const MOBILE_CARD_HEIGHT = 34;
@@ -12,7 +13,6 @@
   const DESKTOP_START_GAP = 46;
   const DESKTOP_TERMINAL_HEIGHT = 38;
   const DESKTOP_TERMINAL_STUB = DESKTOP_CARD_HEIGHT * 0.85;
-  const MOBILE_BOTTOM_OCCLUSION = 48;
   const CAMERA_PADDING = 24;
   const INITIAL_CAMERA_PADDING = 16;
   const DESKTOP_MIN_ROUTE_ANGLE = 30;
@@ -22,6 +22,7 @@
     let zoom = 1;
     let model = null;
     let drag = null;
+    const fullZoomActive = () => Boolean(scroll?.closest(".view-reader")?.classList.contains("is-pcb-fullscreen"));
     const pointers = new Map();
     let pinch = null;
     let panX = 0;
@@ -30,6 +31,13 @@
     let lastTap = null;
     let contentBounds = null;
     let focusGeneration = 0;
+
+    function cameraViewportSize(axis) {
+      const size = axis === "x" ? scroll.clientWidth : scroll.clientHeight;
+      if (axis !== "y" || model?.desktop || fullZoomActive()) return size;
+      const embeddedPadding = Number.parseFloat(getComputedStyle(scroll).paddingBottom) || 0;
+      return Math.max(0, size - embeddedPadding);
+    }
 
     function syncZoomControls() {
       if (zoomLevel) zoomLevel.textContent = `${Math.round(zoom * 100)}%`;
@@ -72,8 +80,7 @@
     }
 
     function clampPan(value, axis, padding = CAMERA_PADDING, allowUnderflow = false) {
-      const verticalInset = !model?.desktop && axis === "y" ? MOBILE_BOTTOM_OCCLUSION : 0;
-      const viewportSize = (axis === "x" ? scroll.clientWidth : scroll.clientHeight) - verticalInset;
+      const viewportSize = cameraViewportSize(axis);
       const min = contentBounds?.[axis === "x" ? "minX" : "minY"] ?? 0;
       const max = contentBounds?.[axis === "x" ? "maxX" : "maxY"]
         ?? (axis === "x" ? Number(canvas.dataset.baseWidth || 0) : Number(canvas.dataset.baseHeight || 0));
@@ -87,13 +94,15 @@
     }
 
     function center() {
-      if (!scroll || !canvas?.dataset.focusX || !contentBounds) return;
+      const focusX = Number(canvas?.dataset.focusX);
+      const focusY = Number(canvas?.dataset.focusY);
+      if (!scroll || !contentBounds || !Number.isFinite(focusX) || !Number.isFinite(focusY)) return;
       const content = canvas.querySelector(".book-pcb-content");
       if (!content) return;
       const vertical = canvas.dataset.orientation === "vertical";
       const currentPly = Number(canvas.dataset.currentGlobalPly || 0);
-      const focusMain = Number(vertical ? canvas.dataset.focusY : canvas.dataset.focusX);
-      const focusCross = Number(vertical ? canvas.dataset.focusX : canvas.dataset.focusY);
+      const focusMain = vertical ? focusY : focusX;
+      const focusCross = vertical ? focusX : focusY;
       const mainAxis = vertical ? "y" : "x";
       const crossAxis = vertical ? "x" : "y";
       const mainStart = content.querySelector("[data-pcb-start]");
@@ -104,19 +113,16 @@
         : focusMain;
       const mainMin = contentBounds[vertical ? "minY" : "minX"];
       const mainMax = contentBounds[vertical ? "maxY" : "maxX"];
-      const mainViewport = vertical ? scroll.clientHeight : scroll.clientWidth;
+      const mainViewport = cameraViewportSize(mainAxis);
       const mainSpan = (mainMax - mainMin) * zoom;
       let mainPan;
       if (currentPly === 0 && mainSpan > mainViewport) {
         mainPan = INITIAL_CAMERA_PADDING - startLeading * zoom;
       } else {
-        const targetFraction = currentPly === 0 ? 0.5 : 0.4;
-        const target = targetFraction * mainViewport;
+        const target = (currentPly === 0 ? 0.5 : 0.4) * mainViewport;
         mainPan = target - focusMain * zoom;
       }
-      const crossViewport = crossAxis === "y" && !model.desktop
-        ? scroll.clientHeight - MOBILE_BOTTOM_OCCLUSION
-        : crossAxis === "x" ? scroll.clientWidth : scroll.clientHeight;
+      const crossViewport = cameraViewportSize(crossAxis);
       const crossCenter = currentPly === 0 && !model.desktop
         ? (contentBounds[crossAxis === "x" ? "minX" : "minY"] + contentBounds[crossAxis === "x" ? "maxX" : "maxY"]) / 2
         : focusCross;
@@ -128,6 +134,32 @@
         panY = clampPan(mainPan, "y", currentPly === 0 ? INITIAL_CAMERA_PADDING : CAMERA_PADDING);
         panX = clampPan(crossPan, "x");
       }
+      syncCamera();
+    }
+
+    function centerCurrent() {
+      focusGeneration += 1;
+      if (canvas) canvas.dataset.cameraReady = "true";
+      const focusX = Number(canvas?.dataset.focusX);
+      const focusY = Number(canvas?.dataset.focusY);
+      if (!scroll || !contentBounds || !Number.isFinite(focusX) || !Number.isFinite(focusY)) return;
+      panX = clampPan(scroll.clientWidth / 2 - focusX * zoom, "x", CAMERA_PADDING, true);
+      panY = clampPan(cameraViewportSize("y") / 2 - focusY * zoom, "y", CAMERA_PADDING, true);
+      syncCamera();
+    }
+
+    function fit() {
+      if (!scroll || !contentBounds) return;
+      focusGeneration += 1;
+      if (canvas) canvas.dataset.cameraReady = "true";
+      contentBounds = measureContentBounds() || contentBounds;
+      const width = Math.max(1, contentBounds.maxX - contentBounds.minX);
+      const height = Math.max(1, contentBounds.maxY - contentBounds.minY);
+      const availableWidth = Math.max(1, scroll.clientWidth - CAMERA_PADDING * 2);
+      const availableHeight = Math.max(1, cameraViewportSize("y") - CAMERA_PADDING * 2);
+      zoom = Math.round(Math.max(FIT_MIN_ZOOM, Math.min(MAX_ZOOM, availableWidth / width, availableHeight / height)) * 100) / 100;
+      panX = clampPan(scroll.clientWidth / 2 - ((contentBounds.minX + contentBounds.maxX) / 2) * zoom, "x", 0, true);
+      panY = clampPan(cameraViewportSize("y") / 2 - ((contentBounds.minY + contentBounds.maxY) / 2) * zoom, "y", 0, true);
       syncCamera();
     }
 
@@ -581,7 +613,7 @@
         choice.top = top;
         choice.terminalLeft = vertical
           ? left
-          : left + choice.width + choice.width * 0.85;
+          : left + choice.width + Math.max(choice.width * 0.85, VIA_MIN_CENTER_SPACING);
         choice.terminalTop = vertical
           ? (choice.child
               ? choice.child.forkY
@@ -744,7 +776,7 @@
       const mainlineTerminalBottom = !root ? emptyTerminalCenter + DESKTOP_TERMINAL_HEIGHT / 2 : 0;
       const height = Math.max(viewportHeight, root ? 0 : terminalY + 40, branchTerminalsBottom, mainlineTerminalBottom);
       const width = Math.max(viewportWidth, laneOffset + treeWidth + 24);
-      const choices = renderChoices(nodes, active, currentGlobalPly, laneX, true);
+      let choices = renderChoices(nodes, active, currentGlobalPly, laneX, true);
       const traces = [];
       const vias = createViaRegistry();
       if (root) {
@@ -838,7 +870,7 @@
       const currentLaneX = laneX(model.branchId);
       let focusY = startY + 28;
       if (!root) {
-        focusY += (leafY - focusY) * (currentGlobalPly / mainlineLength);
+        focusY += (emptyTerminalCenter - focusY) * (currentGlobalPly / mainlineLength);
       } else {
         const branchChoices = nodes.flatMap((node) => node.choices)
           .filter((choice) => choice.branch === model.branchId);
@@ -922,9 +954,8 @@
       }
     });
     scroll?.addEventListener("wheel", (event) => {
-      if (!event.deltaY) return;
+      if (!event.deltaY || (!fullZoomActive() && !window.matchMedia("(min-width: 901px)").matches)) return;
       event.preventDefault();
-      if (!model?.desktop) return;
       cancelAutoFocus();
       const bounds = scroll.getBoundingClientRect();
       setZoomTo(zoom + (event.deltaY > 0 ? -ZOOM_STEP : ZOOM_STEP), {
@@ -974,14 +1005,31 @@
           targetWasButton: Boolean(event.target.closest("button")),
         };
       }
-      if (!event.target.closest("button") && scroll.setPointerCapture) {
+      if (!event.target.closest("button") && scroll.setPointerCapture
+        && (event.pointerType !== "touch" || fullZoomActive())) {
         scroll.setPointerCapture(event.pointerId);
       }
     });
     scroll?.addEventListener("pointermove", (event) => {
+      if (event.pointerType === "touch" && !fullZoomActive() && pointers.size < 2) {
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        const deltaX = event.clientX - drag.x;
+        const deltaY = event.clientY - drag.y;
+        if (Math.hypot(deltaX, deltaY) <= 4 || Math.abs(deltaY) >= Math.abs(deltaX)) return;
+        if (!drag.focusCancelled) {
+          cancelAutoFocus();
+          drag.focusCancelled = true;
+        }
+        drag.moved = true;
+        scroll.classList.add("is-dragging");
+        panX = clampPan(drag.panX + deltaX, "x", CAMERA_PADDING, true);
+        panY = drag.panY;
+        syncCamera();
+        return;
+      }
       if (event.pointerType === "touch" && pointers.has(event.pointerId)) {
         pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      if (pinch && pointers.size >= 2) {
+        if (pinch && pointers.size >= 2) {
           const [first, second] = [...pointers.values()];
           const distance = Math.hypot(first.x - second.x, first.y - second.y);
           if (pinch.distance > 0) {
@@ -998,6 +1046,7 @@
           return;
         }
       }
+      if (event.pointerType === "touch" && !fullZoomActive()) return;
       if (!drag || drag.pointerId !== event.pointerId) return;
       const deltaX = event.clientX - drag.x;
       const deltaY = event.clientY - drag.y;
@@ -1018,7 +1067,7 @@
         const endedDrag = drag?.pointerId === event.pointerId ? drag : null;
         pointers.delete(event.pointerId);
         if (pointers.size < 2) pinch = null;
-        if (endedDrag && !endedDrag.moved && !endedDrag.targetWasButton) {
+        if (event.type === "pointerup" && endedDrag && !endedDrag.moved && !endedDrag.targetWasButton) {
           const now = Date.now();
           if (lastTap && now - lastTap.time < 320
             && Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 24) {
@@ -1033,7 +1082,7 @@
       if (drag?.pointerId === event.pointerId && drag.moved) {
         suppressedDragClick = { expiresAt: Date.now() + 80, x: event.clientX, y: event.clientY };
       }
-      drag = null;
+      if (drag?.pointerId === event.pointerId) drag = null;
       scroll?.classList.remove("is-dragging");
       if (!pointers.size) scroll?.classList.remove("is-manipulating");
     };
@@ -1067,7 +1116,7 @@
       if (choice) onJump(Number(choice.dataset.pcbBranch), Number(choice.dataset.pcbPly));
     });
     syncZoomControls();
-    return { render, center, setZoom };
+    return { render, center: centerCurrent, fit, setZoom };
   }
 
   window.BookPcbTree = { create };

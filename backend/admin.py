@@ -81,6 +81,7 @@ class LibraryNodeUpdate(BaseModel):
     parent_id: int | None = None
     category_id: int | None = None
     book_id: int | None = None
+    chapter_id: int | None = None
 
 
 class LibraryGamesMove(BaseModel):

@@ -14,6 +14,8 @@
     flip: ["Trả bàn cờ về chiều chuẩn", "Lật bàn cờ 180 độ"],
   };
   let mobilePlacement = null;
+  const controlOrigins = new WeakMap();
+  const stageOrigins = new WeakMap();
 
   function read(key, fallback) {
     try {
@@ -36,11 +38,14 @@
     if (mobile === mobilePlacement) return;
     mobilePlacement = mobile;
     document.querySelectorAll(".board-effect-controls").forEach((group) => {
-      const controls = group.closest(".controls");
-      const stage = group.closest(".board-cluster")?.querySelector(".board-stage");
+      const controls = controlOrigins.get(group) || group.closest(".controls");
+      const stage = stageOrigins.get(group) || group.closest(".board-cluster")?.querySelector(".board-stage");
       if (!controls || !stage) return;
+      controlOrigins.set(group, controls);
+      stageOrigins.set(group, stage);
       if (mobile) {
-        stage.insertBefore(group, stage.firstChild);
+        const toolbar = document.getElementById("boardMobileToolbar") || stage;
+        toolbar.append(group);
         group.classList.add("is-mobile-board-tools");
       } else {
         controls.append(group);

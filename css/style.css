@@ -91,8 +91,8 @@ body {
   padding-right: 0;
 }
 .nav-links > .nav-item > .nav-row:has(> .nav-expand) > .nav-expand {
-  flex-basis: 20px;
-  width: 20px;
+  flex-basis: 28px;
+  width: 28px;
 }
 .nav-row > a {
   flex: 1;
@@ -153,7 +153,7 @@ body {
 .nav-expand[hidden] { display: none; }
 .nav-chevron {
   color: #f5c86b;
-  font-size: 15px;
+  font-size: 20px;
   font-weight: 700;
   line-height: 1;
 }
@@ -185,7 +185,7 @@ body {
   min-height: 36px;
   padding: 8px 10px;
   border-radius: 6px;
-  color: #f1dfbd;
+  color: #f5c86b;
   font-size: 15px;
   font-weight: 500;
   text-align: left;
@@ -446,6 +446,16 @@ body {
   color: var(--muted);
   font-size: 12px;
   text-align: center;
+}
+.view-reader.is-book-viewer .reader-board-header h2 {
+  min-height: 0;
+  margin-bottom: 2px;
+  line-height: 1.2;
+}
+.view-reader.is-book-viewer .reader-board-header #gameMeta {
+  min-height: 0;
+  margin: 0;
+  line-height: 1.25;
 }
 
 .board-panel {
@@ -1289,6 +1299,32 @@ button.opening-menu-arrow {
   overflow: auto;
   font-size: 13px;
 }
+.book-chapter-actions:not([hidden]) {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.book-chapter-actions button {
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid #73552d;
+  border-radius: 7px;
+  background: #35271b;
+  color: #f0d7aa;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.book-chapter-actions button:hover {
+  border-color: #b68747;
+  background: #4a3424;
+}
+.book-chapter-actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .library-node-children {
   margin-left: 12px;
   padding-left: 8px;
@@ -1937,6 +1973,229 @@ button.opening-menu-arrow {
   .view-reader.is-match-viewer .comment-popup { display: none; }
 }
 
+.book-page[hidden] { display: none !important; }
+.book-page-breadcrumb {
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  margin: 0 0 14px;
+  scrollbar-width: thin;
+  white-space: nowrap;
+}
+.book-page-breadcrumb > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.book-page-search-label {
+  display: block;
+  margin: 18px 0 6px;
+  color: #d7bc8d;
+  font-size: 13px;
+  font-weight: 600;
+}
+.book-page-search { width: 100%; }
+.book-continue {
+  display: flex;
+  min-height: 48px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 12px;
+  border: 1px solid #9a713b;
+  border-radius: 9px;
+  background: linear-gradient(120deg, #3a2918, #2a1e16);
+  color: #ffe2a4;
+  font-weight: 700;
+  text-decoration: none;
+}
+.book-continue[hidden] { display: none !important; }
+.book-continue small { color: #c7a779; font-size: 12px; font-weight: 500; }
+.book-chapter-list { display: grid; gap: 8px; margin-top: 16px; }
+.book-page-chapter {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+}
+.book-page-chapter summary {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  color: #f0d7aa;
+  cursor: pointer;
+  font-weight: 700;
+  list-style-position: inside;
+}
+.book-page-chapter summary small { flex: 0 0 auto; color: var(--muted); font-size: 12px; font-weight: 500; }
+.book-page-games { display: grid; gap: 3px; padding: 0 8px 8px 28px; }
+.book-page-game {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.book-page-game:hover,
+.book-page-game.is-active { background: #3a2a19; color: #ffe2a4; }
+.book-page-game small { flex: 0 0 auto; color: var(--muted); font-size: 11px; }
+.book-game-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+.book-game-navigation[hidden] { display: none !important; }
+.book-game-navigation button {
+  min-height: 36px;
+  padding: 5px 9px;
+  border: 1px solid #6a4b30;
+  border-radius: 7px;
+  background: #2a1e16;
+  color: #f0d7aa;
+  cursor: pointer;
+}
+.book-game-navigation button:disabled { opacity: .48; cursor: default; }
+.book-game-navigation .book-game-index { color: #ffe2a4; font-weight: 700; }
+.view-reader.is-book-viewer .book-pcb-fullscreen,
+.view-reader.is-book-viewer .book-pcb-close {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1px solid #9a713b;
+  border-radius: 7px;
+  background: #35251a;
+  color: #ffe2a4;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.view-reader.is-book-viewer .book-pcb-close { width: auto; height: 40px; font-size: 14px; }
+.view-reader.is-book-viewer .book-pcb-fullscreen { font-size: 12px; }
+.view-reader.is-book-viewer .book-pcb-fullscreen:hover,
+.view-reader.is-book-viewer .book-pcb-close:hover { background: #49321f; }
+.view-reader.is-book-viewer .book-pcb-view-actions { display: none; }
+.view-reader.is-book-viewer.is-pcb-fullscreen .book-pcb-view-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+.view-reader.is-book-viewer .book-pcb-view-actions button {
+  min-height: 32px;
+  padding: 0 7px;
+  border: 1px solid #8a6537;
+  border-radius: 6px;
+  background: #35251a;
+  color: #ffe2a4;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.view-reader.is-book-viewer .book-pcb-view-actions button:hover {
+  background: #49321f;
+}
+.view-reader.is-book-viewer .book-pcb-fullscreen svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (min-width: 901px) {
+  .view-reader.is-book-viewer .book-pcb-close { display: inline-flex; }
+  .view-reader.is-book-viewer .book-pcb-fullscreen {
+    flex: 0 0 40px;
+    width: 40px;
+    min-width: 40px;
+    height: 32px;
+    min-height: 32px;
+    padding: 0;
+  }
+  .view-reader.is-book-viewer.is-pcb-fullscreen .book-pcb-header {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+  .view-reader.is-book-viewer.is-pcb-fullscreen .book-pcb-header h3 {
+    flex: 1 0 100%;
+  }
+  .view-reader.is-book-viewer.is-pcb-fullscreen .book-pcb-view-actions {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .view-reader.is-book-viewer.is-pcb-fullscreen #bookPcbOverlay:not([hidden]) {
+    position: fixed !important;
+    z-index: 120;
+    inset: 12px;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    padding: 14px;
+    border-color: #9a713b;
+    border-radius: 14px;
+    box-shadow: 0 18px 70px #000c;
+  }
+}
+
+@media (max-width: 900px) {
+  .view-reader.is-book-viewer .book-page-games { padding-left: 18px; }
+  .view-reader.is-book-viewer .book-game-navigation { gap: 4px; }
+  .view-reader.is-book-viewer .book-game-navigation button { min-height: 40px; padding: 5px 7px; font-size: 12px; }
+  .view-reader.is-book-viewer .book-pcb-fullscreen,
+  .view-reader.is-book-viewer .book-pcb-close {
+    display: inline-flex;
+    flex: 0 0 44px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+  .view-reader.is-book-viewer .book-pcb-close span { display: none; }
+  .view-reader.is-book-viewer .book-pcb-fullscreen { font-size: 19px; }
+  .view-reader.is-book-viewer.is-pcb-fullscreen #bookPcbOverlay:not([hidden]) {
+    position: fixed !important;
+    z-index: 120;
+    inset: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+    display: flex;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    padding: 10px;
+    border-radius: 12px;
+    box-shadow: 0 18px 70px #000c;
+  }
+  .view-reader.is-book-viewer.is-pcb-fullscreen .book-pcb-header {
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .view-reader.is-book-viewer.is-pcb-fullscreen .book-pcb-header h3 {
+    flex: 1 0 100%;
+  }
+}
+
 @media (min-width: 901px) {
   .view-reader {
     --viewer-left-column-width: 215px;
@@ -2061,6 +2320,23 @@ button.opening-menu-arrow {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .view-reader.is-book-viewer .reader-board-header .reader-breadcrumb {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+  }
+  .view-reader.is-book-viewer .reader-board-header .reader-breadcrumb > * {
+    flex: 0 0 auto;
+    min-width: max-content;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .view-reader.is-book-viewer .reader-board-header .book-game-navigation {
+    justify-content: flex-start;
+    margin: 4px 0 0;
   }
   .view-reader .main {
     display: grid;
@@ -2413,8 +2689,8 @@ button.opening-menu-arrow {
     opacity: 1;
   }
   .view-reader.is-book-viewer .book-pcb-header h3 {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 0 0 auto;
+    min-width: max-content;
     margin: 0;
     color: #f4d18c;
     font-size: clamp(11px, 1vw, 13px);
@@ -2448,8 +2724,9 @@ button.opening-menu-arrow {
     cursor: pointer;
   }
   .view-reader.is-book-viewer .book-pcb-export:disabled { opacity: .5; cursor: wait; }
-  .view-reader.is-book-viewer .book-pcb-zoom button { display: none; }
-  .view-reader.is-book-viewer .book-pcb-zoom output {
+  .view-reader.is-book-viewer .book-pcb-zoom #bookPcbZoomOut,
+  .view-reader.is-book-viewer .book-pcb-zoom #bookPcbZoomIn { display: none; }
+  .view-reader.is-book-viewer .book-pcb-zoom #bookPcbZoomLevel {
     min-width: 36px;
     color: #d7bc8d;
     font-size: 10px;
@@ -2465,7 +2742,7 @@ button.opening-menu-arrow {
     overflow: hidden;
     cursor: grab;
     scroll-behavior: smooth;
-    overscroll-behavior: contain;
+    overscroll-behavior: auto;
     scrollbar-color: #76562f #1b130e;
     touch-action: none;
   }
@@ -2688,6 +2965,17 @@ button.opening-menu-arrow {
 
 @media (max-width: 900px) {
   .view-reader .book-ply-progress { display: none !important; }
+  .view-reader.is-book-viewer.is-book-move-strip-open .book-ply-progress:not([hidden]) {
+    position: static;
+    order: 1;
+    display: flex !important;
+    flex: 0 0 32px;
+    width: 100%;
+    height: 32px;
+    gap: 8px;
+  }
+  .view-reader.is-book-viewer.is-book-move-strip-open .board-stage > .board { order: 0; }
+  .view-reader.is-book-viewer .book-ply-progress input[type="range"] { min-width: 0; }
   .view-reader:not(.is-match-viewer) .reader-board-header {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -2750,6 +3038,13 @@ button.opening-menu-arrow {
     grid-row: 3;
   }
   .view-reader:not(.is-match-viewer) .reader-board-header #gameMeta { display: none; }
+  .view-reader.is-book-viewer .reader-board-header #gameMeta {
+    display: block !important;
+    min-height: 0;
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.25;
+  }
   .view-reader:not(.is-match-viewer) .app {
     display: flex;
     width: 100%;
@@ -3261,11 +3556,23 @@ button.opening-menu-arrow {
   }
   .view-reader.is-book-viewer .library-drawer-breadcrumb {
     flex: 0 0 auto;
+    min-width: 0;
+    max-width: 100%;
     min-height: 28px;
     margin: 0 0 8px;
-    overflow: hidden;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
     font-size: 13px;
     line-height: 1.4;
+    scrollbar-width: thin;
+    white-space: nowrap;
+  }
+  .view-reader.is-book-viewer .library-drawer-breadcrumb > * {
+    flex: 0 0 auto;
+    min-width: max-content;
+    overflow: visible;
+    text-overflow: clip;
     white-space: nowrap;
   }
   .view-reader.is-book-viewer .sidebar .library-tree { display: none !important; }
@@ -3303,8 +3610,7 @@ button.opening-menu-arrow {
     min-height: 0;
     overflow: hidden;
   }
-  .view-reader.is-book-viewer .app,
-  .view-reader.is-book-viewer .main {
+  .view-reader.is-book-viewer .app {
     height: 100%;
     min-height: 0;
     overflow: hidden;
@@ -3312,6 +3618,10 @@ button.opening-menu-arrow {
   .view-reader.is-book-viewer .main {
     flex: 1 1 auto;
     flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
   .view-reader.is-book-viewer .col-sheet {
     flex: 0 0 0;
@@ -3424,14 +3734,14 @@ button.opening-menu-arrow {
     width: 100%;
     height: 38px;
     display: flex;
-    gap: 5px;
-    padding-inline: calc((100% - 80px) / 2);
+    gap: 8px;
+    padding-inline: 12px;
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
     scroll-behavior: smooth;
-    scroll-padding-inline: calc((100% - 80px) / 2);
+    scroll-padding-inline: 12px;
     scrollbar-width: none;
   }
   .view-reader.is-book-viewer .book-move-strip::-webkit-scrollbar { display: none; }
@@ -3595,8 +3905,8 @@ button.opening-menu-arrow {
     background: #211710;
   }
   .view-reader.is-book-viewer .book-pcb-header h3 {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 0 0 auto;
+    min-width: max-content;
     margin: 0;
     color: #f4d18c;
     font-size: 11px;
@@ -3620,12 +3930,13 @@ button.opening-menu-arrow {
     font-size: 17px;
     line-height: 1;
   }
-  .view-reader.is-book-viewer .book-pcb-zoom button,
+  .view-reader.is-book-viewer .book-pcb-zoom #bookPcbZoomOut,
+  .view-reader.is-book-viewer .book-pcb-zoom #bookPcbZoomIn,
   .view-reader.is-book-viewer .book-pcb-close { display: none; }
   .view-reader.is-book-viewer .book-pcb-zoom button:disabled {
     opacity: .45;
   }
-  .view-reader.is-book-viewer .book-pcb-zoom output {
+  .view-reader.is-book-viewer .book-pcb-zoom #bookPcbZoomLevel {
     min-width: 34px;
     color: #d7bc8d;
     font-size: 10px;
@@ -3657,22 +3968,32 @@ button.opening-menu-arrow {
   }
   .view-reader.is-book-viewer .book-pcb-export:disabled { opacity: .5; }
   .view-reader.is-book-viewer .book-pcb-scroll {
-    flex: 1 1 0;
+    flex: 0 0 auto;
     min-width: 0;
     min-height: 0;
-    overflow: hidden;
+    padding-bottom: calc(136px + env(safe-area-inset-bottom));
+    overflow: visible;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     scroll-behavior: smooth;
-    touch-action: auto;
+    touch-action: pan-y pinch-zoom;
   }
   .view-reader.is-book-viewer .book-pcb-canvas {
     position: relative;
     min-width: 100%;
     min-height: 100%;
     isolation: isolate;
+    touch-action: pan-y pinch-zoom;
+  }
+  .view-reader.is-book-viewer.is-pcb-fullscreen .book-pcb-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    padding-bottom: 0;
+    overflow: hidden;
     touch-action: none;
   }
+  .view-reader.is-book-viewer.is-pcb-fullscreen .book-pcb-canvas,
+  .view-reader.is-book-viewer.is-pcb-fullscreen .book-pcb-content { touch-action: none; }
   .view-reader.is-book-viewer .book-pcb-content {
     position: absolute;
     top: 0;
@@ -3895,4 +4216,163 @@ button.opening-menu-arrow {
     color: #c7a779;
     white-space: nowrap;
   }
+}
+
+@media (min-width: 901px) {
+  .view-reader.is-book-viewer .book-pcb-close { display: inline-flex; }
+}
+
+@media (max-width: 900px) {
+  .view-reader.is-book-viewer.is-pcb-fullscreen .book-pcb-close {
+    display: inline-flex;
+    flex: 0 0 44px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+  .view-reader.is-book-viewer .book-pcb-close span { display: none; }
+}
+
+.view-reader.is-book-viewer .book-pcb-close { display: none; }
+.view-reader.is-book-viewer.is-pcb-fullscreen .book-pcb-close { display: inline-flex; }
+.view-reader.is-book-viewer #bookPcbZoomLevel {
+  display: inline-flex;
+  width: auto;
+  min-width: 42px;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 3px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+@media (max-width: 900px) {
+  .view-reader.is-book-viewer .reader-board-header h2 {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+  }
+}
+.view-reader.is-book-viewer .reader-board-header {
+  height: auto;
+  min-height: var(--viewer-header-height);
+  flex: 0 0 auto;
+}
+.view-reader .board-mobile-toolbar { display: none; }
+
+@media (max-width: 900px) {
+  .view-reader .board-panel { flex-direction: column; }
+  .view-reader.is-book-viewer .reader-board-header .reader-breadcrumb {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+  .view-reader.is-book-viewer .reader-board-header .reader-breadcrumb .reader-crumb-category,
+  .view-reader.is-book-viewer .reader-board-header .reader-breadcrumb .reader-crumb-separator-category {
+    display: flex;
+  }
+  .view-reader.is-book-viewer .reader-board-header .reader-breadcrumb > * {
+    flex: 0 0 auto;
+    min-width: max-content;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: nowrap;
+  }
+  .view-reader.is-book-viewer .reader-board-header h2 {
+    min-width: 0;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+  }
+  .view-reader .board-mobile-toolbar {
+    display: flex;
+    width: 100%;
+    min-height: 40px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 0 4px;
+  }
+  .view-reader .board-mobile-toolbar .book-game-navigation,
+  .view-reader .board-mobile-toolbar .board-effect-controls {
+    flex: 0 0 auto;
+    margin: 0;
+  }
+  .view-reader .board-mobile-toolbar .board-effect-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .view-reader .board-mobile-toolbar .board-effect-controls [data-board-effect] {
+    display: grid;
+    flex: 0 0 40px;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    place-items: center;
+    padding: 0;
+    border: 1px solid #7a5a38;
+    border-radius: 7px;
+    background: #4a3424;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .view-reader .board-mobile-toolbar .board-effect-controls [data-board-effect] svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .view-reader .board-mobile-toolbar .board-effect-controls [data-board-effect]:hover { background: #5d4230; }
+  .view-reader.is-book-viewer.is-pcb-fullscreen #bookPcbZoomLevel { min-height: 44px; }
+}
+
+.view-reader .board-mobile-toolbar .board-effect-controls [data-board-effect="sound"] .icon-on,
+.view-reader .board-mobile-toolbar .board-effect-controls [data-board-effect="sound"] .icon-off {
+  display: none;
+}
+.view-reader .board-mobile-toolbar .board-effect-controls [data-board-effect="sound"].is-active .icon-on,
+.view-reader .board-mobile-toolbar .board-effect-controls [data-board-effect="sound"]:not(.is-active) .icon-off {
+  display: block;
+}
+
+@media (max-width: 900px) {
+  #view-reader.is-book-viewer #libraryDrawerBreadcrumb {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+    white-space: nowrap;
+  }
+  #view-reader.is-book-viewer #libraryDrawerBreadcrumb > * {
+    flex: 0 0 auto;
+    min-width: max-content;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: nowrap;
+  }
+  #bookPageBreadcrumb {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  #bookPageBreadcrumb > * { flex: 0 0 auto; }
 }
