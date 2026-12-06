@@ -36,6 +36,12 @@ class MatchRoundFilterTests(unittest.TestCase):
 
         self.assertIn("1 = 0", where)
 
+    def test_public_match_queries_exclude_unpublished_and_deleted_games(self):
+        where, _ = _match_filters("", "", "")
+
+        self.assertIn("g.is_published IS TRUE", where)
+        self.assertIn("g.deleted_at IS NULL", where)
+
 
 if __name__ == "__main__":
     unittest.main()

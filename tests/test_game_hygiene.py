@@ -3,7 +3,11 @@ from unittest.mock import patch
 
 from sqlalchemy import create_engine, text
 
-from backend.importers.game_hygiene import is_ignored_source, scan_move_data
+from backend.importers.game_hygiene import (
+    is_ignored_source,
+    quarantine_invalid_01xq_games,
+    scan_move_data,
+)
 from backend.crawlers.xq01_crawler import GameSearchParser, Xq01Crawler
 
 STANDARD_BINIT = "8979695949392919097717866646260600102030405060708012720323436383"
@@ -20,6 +24,30 @@ class GameHygieneTests(unittest.TestCase):
         issues = scan_move_data(STANDARD_BINIT, "9947" + "7747")
         invalid = next(item for item in issues if item["code"] == "invalid_moves")
         self.assertEqual(invalid["ply"], 1)
+
+    def test_quarantine_dry_run_and_apply_preserve_invalid_game_data(self):
+        engine = create_engine("sqlite://")
+        with engine.begin() as conn:
+            conn.execute(text("""CREATE TABLE games (
+                id INTEGER PRIMARY KEY, source_type TEXT, deleted_at TEXT, initial_fen TEXT,
+                mainline_moves TEXT, is_published BOOLEAN, hygiene_status TEXT, hygiene_issues TEXT
+            )"""))
+            conn.execute(text("""INSERT INTO games
+                (id,source_type,initial_fen,mainline_moves,is_published,hygiene_status,hygiene_issues)
+                VALUES (1,'01xq',:binit,'4141',TRUE,'unchecked','[]')"""), {"binit": STANDARD_BINIT})
+
+        dry_run = quarantine_invalid_01xq_games(engine)
+        self.assertEqual(dry_run["invalid"], 1)
+        self.assertEqual(dry_run["would_unpublish"], 1)
+        self.assertFalse(dry_run["applied"])
+
+        applied = quarantine_invalid_01xq_games(engine, apply=True)
+        self.assertEqual(applied["unpublished"], 1)
+        with engine.connect() as conn:
+            row = conn.execute(text("SELECT * FROM games WHERE id=1")).mappings().one()
+        self.assertFalse(row["is_published"])
+        self.assertEqual(row["hygiene_status"], "error")
+        self.assertEqual(row["mainline_moves"], "4141")
 
     def test_crawler_blacklist_lookup_uses_source_game_id(self):
         engine = create_engine("sqlite://")

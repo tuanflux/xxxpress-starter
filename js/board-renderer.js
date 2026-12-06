@@ -35,23 +35,37 @@
   function parseMoves(movelist) {
     const value = String(movelist || "").replace(/\s+/g, "");
     const moves = [];
-    for (let i = 0; i + 3 < value.length; i += 4) {
+    for (let i = 0; i < value.length; i += 4) {
+      const raw = value.slice(i, i + 4);
+      const hasCoordinates = raw.length === 4 && /^\d{4}$/.test(raw);
+      const coordinates = hasCoordinates ? Array.from(raw, Number) : [NaN, NaN, NaN, NaN];
+      const [fromX, fromY, toX, toY] = coordinates;
       moves.push({
-        fromX: Number(value[i]),
-        fromY: Number(value[i + 1]),
-        toX: Number(value[i + 2]),
-        toY: Number(value[i + 3]),
-        raw: value.slice(i, i + 4),
+        fromX,
+        fromY,
+        toX,
+        toY,
+        raw,
+        valid: hasCoordinates && fromX <= 8 && toX <= 8 && fromY <= 9 && toY <= 9,
       });
     }
     return moves;
   }
 
+  function canApplyMove(board, move) {
+    if (!move || move.valid === false
+      || !Number.isInteger(move.fromX) || !Number.isInteger(move.fromY)
+      || !Number.isInteger(move.toX) || !Number.isInteger(move.toY)
+      || move.fromX < 0 || move.fromX > 8 || move.toX < 0 || move.toX > 8
+      || move.fromY < 0 || move.fromY > 9 || move.toY < 0 || move.toY > 9) return false;
+    return Boolean(window.XiangqiRules?.isLegalMove?.(
+      board, move.fromX, move.fromY, move.toX, move.toY,
+    ));
+  }
+
   function applyMove(board, move) {
-    if (move.fromX < 0 || move.fromX > 8 || move.toX < 0 || move.toX > 8
-      || move.fromY < 0 || move.fromY > 9 || move.toY < 0 || move.toY > 9) return board;
+    if (!canApplyMove(board, move)) return board;
     const piece = board[move.fromY][move.fromX];
-    if (!piece) return board;
     board[move.toY][move.toX] = piece;
     board[move.fromY][move.fromX] = null;
     return board;
@@ -63,7 +77,7 @@
 
   function notation(move, board) {
     const piece = board[move.fromY]?.[move.fromX];
-    if (!piece) return move.raw || "????";
+    if (!piece) return "";
     const color = piece.color;
     const name = pieceChar(piece);
     const file = (x) => color === "black" ? x + 1 : 9 - x;
@@ -100,7 +114,8 @@
     let lastNotation = "";
     for (let index = 0; index < target; index++) {
       const move = moves[index];
-      if (index === target - 1) {
+      const valid = canApplyMove(board, move);
+      if (index === target - 1 && valid) {
         lastNotation = notation(move, board);
         const piece = board[move.fromY]?.[move.fromX];
         last = {
@@ -108,8 +123,10 @@
           to: { x: move.toX, y: move.toY },
           color: piece?.color || (index % 2 ? "black" : "red"),
         };
+      } else if (index === target - 1) {
+        last = {};
       }
-      applyMove(board, move);
+      if (valid) applyMove(board, move);
     }
     return { board, moves, last, lastNotation: latinNotation(lastNotation), ply: target };
   }
@@ -177,5 +194,7 @@
     container.innerHTML = `${boardSvg()}<div class="points">${points.join("")}</div>`;
   }
 
-  window.XiangqiBoardRenderer = { parseBinit, parseMoves, applyMove, positionAt, render, notation, latinNotation };
+  window.XiangqiBoardRenderer = {
+    parseBinit, parseMoves, canApplyMove, applyMove, positionAt, render, notation, latinNotation,
+  };
 })();

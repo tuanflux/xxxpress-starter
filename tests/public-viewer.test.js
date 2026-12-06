@@ -14,6 +14,21 @@ function loadBrowserModule(file, globalName) {
   return context.window[globalName];
 }
 
+function loadBoardModules() {
+  const context = { window: {} };
+  for (const file of ["js/xiangqi-rules.js", "js/board-renderer.js"]) {
+    vm.runInNewContext(
+      fs.readFileSync(path.join(process.cwd(), file), "utf8"),
+      context,
+      { filename: file },
+    );
+  }
+  return {
+    renderer: context.window.XiangqiBoardRenderer,
+    rules: context.window.XiangqiRules,
+  };
+}
+
 test("score table reads nested Pikafish summaries and preserves zero values", () => {
   const analysis = loadBrowserModule("js/eval-analysis.js", "XiangqiEvalAnalysis");
   const table = { innerHTML: "" };
@@ -87,4 +102,36 @@ test("shared board renderer places the coffee wordmark in the river", () => {
   assert.match(container.innerHTML, /cafecotuong/);
   assert.match(container.innerHTML, /class="coffee-drop main-drop"/);
   assert.doesNotMatch(container.innerHTML, /楚 河|漢 界/);
+});
+
+test("invalid coordinate moves are skipped without markers and later moves remain navigable", () => {
+  const { renderer } = loadBoardModules();
+  const binit = "8979695949392919097717866646260600102030405060708012720323436383";
+
+  for (const raw of ["4030", "3031"]) {
+    const position = renderer.positionAt(binit, raw, 1);
+    assert.equal(position.ply, 1);
+    assert.equal(position.last.from, undefined);
+    assert.equal(position.last.to, undefined);
+    assert.equal(position.lastNotation, "");
+    assert.equal(JSON.stringify(position.board), JSON.stringify(renderer.parseBinit(binit)));
+    const container = { innerHTML: "" };
+    renderer.render(container, position.board, position.last);
+    assert.doesNotMatch(container.innerHTML, /hl-from|hl-to/);
+  }
+
+  const next = renderer.positionAt(binit, "40300605", 2);
+  assert.equal(next.ply, 2);
+  assert.equal(next.board[5][0]?.name, "兵");
+  assert.deepEqual(JSON.parse(JSON.stringify(next.last.from)), { x: 0, y: 6 });
+  assert.deepEqual(JSON.parse(JSON.stringify(next.last.to)), { x: 0, y: 5 });
+});
+
+test("shared move parser marks malformed and out-of-board coordinate groups invalid", () => {
+  const { renderer } = loadBoardModules();
+
+  assert.equal(renderer.parseMoves("4030")[0].valid, true);
+  assert.equal(renderer.parseMoves("9947")[0].valid, false);
+  assert.equal(renderer.parseMoves("403")[0].valid, false);
+  assert.equal(renderer.parseMoves("40x0")[0].valid, false);
 });

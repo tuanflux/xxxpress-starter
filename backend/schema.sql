@@ -58,6 +58,13 @@ CREATE TABLE IF NOT EXISTS site_menu_kypho_seed_state (
 
 INSERT INTO site_menu_kypho_seed_state(id) VALUES(1) ON CONFLICT(id) DO NOTHING;
 
+CREATE TABLE IF NOT EXISTS site_menu_kypho_books_seed_state (
+    id SMALLINT PRIMARY KEY CHECK (id = 1),
+    seeded BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+INSERT INTO site_menu_kypho_books_seed_state(id) VALUES(1) ON CONFLICT(id) DO NOTHING;
+
 INSERT INTO site_menu_items(label,href,purpose,sort_order,is_published)
 SELECT seed.label,seed.href,seed.purpose,seed.sort_order,TRUE
 FROM (VALUES

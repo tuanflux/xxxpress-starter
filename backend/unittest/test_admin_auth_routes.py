@@ -105,6 +105,10 @@ class AdminAuthRouteTests(unittest.TestCase):
             conn.execute(text("""CREATE TABLE site_menu_kypho_seed_state (
                 id INTEGER PRIMARY KEY, seeded BOOLEAN NOT NULL DEFAULT FALSE
             )"""))
+            conn.execute(text("""CREATE TABLE site_menu_kypho_books_seed_state (
+                id INTEGER PRIMARY KEY, seeded BOOLEAN NOT NULL DEFAULT FALSE
+            )"""))
+            conn.execute(text("INSERT INTO site_menu_kypho_books_seed_state(id,seeded) VALUES(1,FALSE)"))
             conn.execute(text("INSERT INTO site_menu_kypho_seed_state(id,seeded) VALUES(1,FALSE)"))
             self.admin_id = conn.execute(text("""INSERT INTO admin_users
                 (username,display_name,role,is_active,password_hash)
@@ -487,6 +491,13 @@ class AdminAuthRouteTests(unittest.TestCase):
             conn.execute(text("INSERT INTO games(id,is_published) VALUES(601,TRUE)"))
             conn.execute(text("INSERT INTO chapter_games(chapter_id,game_id,sort_order) VALUES(501,601,1)"))
 
+        category_tree = self.request("GET", "/api/admin/menu-categories", cookie=self.admin_cookie)
+        self.assertEqual(category_tree["status"], 200)
+        category = category_tree["json"]["categories"][0]
+        self.assertEqual(category["name"], "Tàn cuộc")
+        self.assertEqual(category["books"][0]["title"], "Sách tàn cuộc")
+        self.assertEqual(category["books"][0]["href"], "#/ky-pho/sach-tan-cuoc/chuong-dau")
+
         listing = self.request("GET", "/api/admin/menu-books", cookie=self.admin_cookie)
         self.assertEqual(listing["status"], 200)
         book = listing["json"]["books"][0]
@@ -494,18 +505,30 @@ class AdminAuthRouteTests(unittest.TestCase):
         self.assertEqual(book["game_count"], 1)
         self.assertEqual(book["href"], "#/ky-pho/sach-tan-cuoc/chuong-dau")
 
-        parent_id = self.request("POST", "/api/admin/menu-items", {
-            "label": "Tàn cuộc", "href": "#/ky-pho/muc/tan-cuoc",
+        root_id = self.request("POST", "/api/admin/menu-items", {
+            "label": "Kỳ phổ", "href": "#/ky-pho",
         }, cookie=self.admin_cookie)["json"]["item"]["id"]
+        category_menu = self.request("POST", "/api/admin/menu-items/import-categories", {
+            "category_id": 301, "parent_id": root_id, "include_children": False,
+        }, cookie=self.admin_cookie)
+        self.assertEqual(category_menu["status"], 201)
+        parent_id = category_menu["json"]["item"]["id"]
         imported = self.request("POST", "/api/admin/menu-items/import-books", {
-            "book_id": 401, "parent_id": parent_id, "is_published": False,
+            "book_id": 401, "parent_id": parent_id, "is_published": True,
         }, cookie=self.admin_cookie)
         self.assertEqual(imported["status"], 201)
         item = imported["json"]["item"]
         self.assertEqual(item["label"], "Sách tàn cuộc")
         self.assertEqual(item["href"], "#/ky-pho/sach-tan-cuoc/chuong-dau")
         self.assertEqual(item["parent_id"], parent_id)
-        self.assertFalse(item["is_published"])
+        self.assertTrue(item["is_published"])
+        self.assertTrue(item["is_clickable"])
+
+        public = self.request("GET", "/api/menu/main")["json"]["items"]
+        kypho = next(menu_item for menu_item in public if menu_item["label"] == "Kỳ phổ")
+        tan_cuoc = next(menu_item for menu_item in kypho["children"] if menu_item["label"] == "Tàn cuộc")
+        self.assertTrue(tan_cuoc["has_children"])
+        self.assertEqual(tan_cuoc["children"][0]["label"], "Sách tàn cuộc")
 
         duplicate = self.request("POST", "/api/admin/menu-items/import-books", {
             "book_id": 401, "parent_id": parent_id,
@@ -516,10 +539,11 @@ class AdminAuthRouteTests(unittest.TestCase):
             "label": "Sách khác", "href": "#/sach-khac",
         }, cookie=self.admin_cookie)["json"]["item"]["id"]
         copied = self.request("POST", "/api/admin/menu-items/import-books", {
-            "book_id": 401, "parent_id": alternate_parent,
+            "book_id": 401, "parent_id": alternate_parent, "is_published": False,
         }, cookie=self.admin_cookie)
         self.assertEqual(copied["status"], 201)
         self.assertEqual(copied["json"]["item"]["parent_id"], alternate_parent)
+        self.assertFalse(copied["json"]["item"]["is_published"])
 
         with self.engine.begin() as conn:
             conn.execute(text("INSERT INTO books(id,category_id,title,slug) VALUES(402,:category_id,'Chưa sẵn sàng','chua-san-sang')"),
@@ -543,7 +567,15 @@ class AdminAuthRouteTests(unittest.TestCase):
                       (203,202,'ky_pho','Cấp bốn','cap-bon',3,TRUE,TRUE),
                       (204,203,'ky_pho','Ngoài giới hạn','cap-nam',4,TRUE,TRUE),
                       (206,NULL,'ky_pho','Mục sẽ xóa','muc-se-xoa',5,TRUE,TRUE)"""))
+            conn.execute(text("""INSERT INTO books(id,category_id,title,slug,sort_order,is_published)
+                VALUES(301,201,'Sách seed','sach-seed',3,TRUE)"""))
+            conn.execute(text("""INSERT INTO chapters(id,book_id,title,slug,sort_order,is_published)
+                VALUES(501,301,'Chương seed','chuong-seed',1,TRUE)"""))
             db.seed_kypho_menu_once(conn)
+            db.seed_kypho_books_once(conn)
+            conn.execute(text("UPDATE site_menu_items SET label='Nhãn menu đã sửa' WHERE source_book_id=301"))
+            conn.execute(text("UPDATE books SET title='Tên sách đã đổi' WHERE id=301"))
+            db.seed_kypho_books_once(conn)
             conn.execute(text("DELETE FROM site_menu_items WHERE source_category_id=206"))
             conn.execute(text("UPDATE categories SET name='Đã sửa nguồn' WHERE id=201"))
             conn.execute(text("""INSERT INTO categories
@@ -555,8 +587,15 @@ class AdminAuthRouteTests(unittest.TestCase):
             seeded = conn.execute(text(
                 "SELECT seeded FROM site_menu_kypho_seed_state WHERE id=1"
             )).scalar_one()
+            book_seeded = conn.execute(text(
+                "SELECT seeded FROM site_menu_kypho_books_seed_state WHERE id=1"
+            )).scalar_one()
+            seeded_book = conn.execute(text("""SELECT label,href,is_clickable,is_published
+                FROM site_menu_items WHERE source_book_id=301""")).one()
             source_rows = conn.execute(text("SELECT count(*) FROM categories")).scalar_one()
         self.assertTrue(seeded)
+        self.assertTrue(book_seeded)
+        self.assertEqual(seeded_book, ("Nhãn menu đã sửa", "#/ky-pho/sach-seed/chuong-seed", 1, 1))
         self.assertEqual(source_rows, 6)
         self.assertEqual(imported, [
             (201, "Gốc", "#/ky-pho/muc/goc", 1),

@@ -178,6 +178,43 @@ def _admin_menu_item(conn: Any, item_id: int) -> dict[str, Any]:
     return item
 
 
+def _kypho_books(conn: Any) -> list[dict[str, Any]]:
+    rows = conn.execute(text("""SELECT b.id,b.title,b.slug,b.category_id,cat.name AS category_name,
+            cat.slug AS category_slug,b.sort_order,b.is_published,
+            (SELECT c.slug FROM chapters c WHERE c.book_id=b.id AND c.is_published
+                ORDER BY c.sort_order,c.id LIMIT 1) AS first_chapter_slug,
+            (SELECT count(DISTINCT cg.game_id) FROM chapters c
+                JOIN chapter_games cg ON cg.chapter_id=c.id
+                JOIN games g ON g.id=cg.game_id
+                WHERE c.book_id=b.id AND c.is_published AND g.is_published AND g.deleted_at IS NULL)
+                AS game_count,
+            EXISTS(SELECT 1 FROM site_menu_items menu WHERE menu.source_book_id=b.id) AS is_imported
+        FROM books b
+        JOIN categories cat ON cat.id=b.category_id
+        WHERE cat.menu_group='ky_pho'
+        ORDER BY cat.sort_order,cat.id,b.sort_order,b.title,b.id""")).mappings().all()
+    books = []
+    for row in rows:
+        href = ""
+        if row["first_chapter_slug"]:
+            href = f"#/ky-pho/{quote(str(row['slug']), safe='')}/{quote(str(row['first_chapter_slug']), safe='')}"
+        books.append({
+            "id": int(row["id"]),
+            "title": row["title"],
+            "slug": row["slug"],
+            "category_id": int(row["category_id"]),
+            "category_name": row["category_name"],
+            "category_slug": row["category_slug"],
+            "sort_order": int(row["sort_order"]),
+            "is_published": bool(row["is_published"]),
+            "first_chapter_slug": row["first_chapter_slug"],
+            "game_count": int(row["game_count"] or 0),
+            "href": href,
+            "is_imported": bool(row["is_imported"]),
+        })
+    return books
+
+
 def _kypho_category_tree(conn: Any) -> list[dict[str, Any]]:
     rows = conn.execute(text("""SELECT id,parent_id,name,slug,sort_order,is_active,is_published
         FROM categories WHERE menu_group='ky_pho' ORDER BY sort_order,id""")).mappings().all()
@@ -190,6 +227,9 @@ def _kypho_category_tree(conn: Any) -> list[dict[str, Any]]:
         source_parent = row["parent_id"]
         parent_id = int(source_parent) if source_parent is not None and int(source_parent) in category_ids else None
         children_by_parent.setdefault(parent_id, []).append(dict(row))
+    books_by_category: dict[int, list[dict[str, Any]]] = {}
+    for book in _kypho_books(conn):
+        books_by_category.setdefault(book["category_id"], []).append(book)
 
     visited: set[int] = set()
 
@@ -212,6 +252,7 @@ def _kypho_category_tree(conn: Any) -> list[dict[str, Any]]:
                 "is_published": bool(row["is_published"]),
                 "depth": depth,
                 "is_imported": category_id in imported,
+                "books": books_by_category.get(category_id, []),
                 "children": children,
             })
         return result
@@ -249,40 +290,7 @@ def list_kypho_categories(request: Request) -> dict[str, Any]:
 def list_kypho_books(request: Request) -> dict[str, Any]:
     _require_admin(request)
     with get_engine().connect() as conn:
-        rows = conn.execute(text("""SELECT b.id,b.title,b.slug,b.category_id,cat.name AS category_name,
-                cat.slug AS category_slug,b.sort_order,b.is_published,
-                (SELECT c.slug FROM chapters c WHERE c.book_id=b.id AND c.is_published
-                    ORDER BY c.sort_order,c.id LIMIT 1) AS first_chapter_slug,
-                (SELECT count(DISTINCT cg.game_id) FROM chapters c
-                    JOIN chapter_games cg ON cg.chapter_id=c.id
-                    JOIN games g ON g.id=cg.game_id
-                    WHERE c.book_id=b.id AND c.is_published AND g.is_published AND g.deleted_at IS NULL)
-                    AS game_count,
-                EXISTS(SELECT 1 FROM site_menu_items menu WHERE menu.source_book_id=b.id) AS is_imported
-            FROM books b
-            JOIN categories cat ON cat.id=b.category_id
-            WHERE cat.menu_group='ky_pho'
-            ORDER BY cat.sort_order,cat.id,b.sort_order,b.title,b.id""")).mappings().all()
-    books = []
-    for row in rows:
-        book_slug = quote(str(row["slug"]), safe="")
-        href = ""
-        if row["first_chapter_slug"]:
-            href = f"#/ky-pho/{book_slug}/{quote(str(row['first_chapter_slug']), safe='')}"
-        books.append({
-            "id": int(row["id"]),
-            "title": row["title"],
-            "slug": row["slug"],
-            "category_id": int(row["category_id"]),
-            "category_name": row["category_name"],
-            "category_slug": row["category_slug"],
-            "sort_order": int(row["sort_order"]),
-            "is_published": bool(row["is_published"]),
-            "first_chapter_slug": row["first_chapter_slug"],
-            "game_count": int(row["game_count"] or 0),
-            "href": href,
-            "is_imported": bool(row["is_imported"]),
-        })
+        books = _kypho_books(conn)
     return {"books": books}
 
 

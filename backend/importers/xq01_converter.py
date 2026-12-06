@@ -23,6 +23,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
 
 from backend.db import apply_schema, get_engine
+from backend.importers.game_hygiene import scan_move_data
 from backend.importers.event_translator import translate_event
 from backend.importers.game_hygiene import is_ignored_source
 from backend.importers.opening_translator import translate_opening
@@ -437,6 +438,14 @@ def _game_record(row: dict[str, Any]) -> dict[str, Any]:
     black_name = clean_text(game.get("BName"))
     binit = initial_binit(str(game.get("cInit") or ""))
     moves = flip_movelist(str(game.get("Contents") or ""))
+    invalid_move = next(
+        (issue for issue in scan_move_data(binit, moves) if issue["code"] == "invalid_moves"),
+        None,
+    )
+    if invalid_move:
+        raise ValueError(
+            f"invalid 01xq move at ply {invalid_move['ply']}: {invalid_move['detail']}"
+        )
     year, date_text = parse_match_date(str(game.get("MatchDate") or ""))
     event_name, round_name = split_event(title, red_name, black_name)
     tips = clean_text(game.get("Tips"))

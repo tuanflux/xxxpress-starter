@@ -18,10 +18,12 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from backend.db import ROOT, apply_schema, check_connection, get_engine
+from backend.importers.game_hygiene import scan_move_data
 from backend.textutil import humanize_stem, slugify, unique_slug
 
 DATAS_DIR = ROOT / "Datas"
 BOOK_CATEGORY_SLUG = "tan-cuoc"
+STANDARD_BINIT = "8979695949392919097717866646260600102030405060708012720323436383"
 
 
 def canonical_hash(game: dict[str, Any]) -> str:
@@ -32,6 +34,35 @@ def canonical_hash(game: dict[str, Any]) -> str:
 def main_move_count(movelist: str) -> int:
     compact = re.sub(r"\s+", "", movelist or "")
     return len(compact) // 4
+
+
+def _validate_coordinate_sequence(movelist: str, label: str) -> str:
+    compact = re.sub(r"\s+", "", movelist or "")
+    if len(compact) % 4:
+        raise ValueError(f"{label} is not a sequence of 4-digit moves")
+    for offset in range(0, len(compact), 4):
+        move = compact[offset:offset + 4]
+        if not re.fullmatch(r"\d{4}", move):
+            raise ValueError(f"{label} contains an invalid move at ply {offset // 4 + 1}: {move!r}")
+        x1, y1, x2, y2 = map(int, move)
+        if x1 > 8 or x2 > 8 or y1 > 9 or y2 > 9:
+            raise ValueError(f"{label} has an out-of-board move at ply {offset // 4 + 1}: {move}")
+    return compact
+
+
+def validate_dhtmlxq_game(game: dict[str, Any]) -> None:
+    title = str(game.get("DhtmlXQ_title") or "DhtmlXQ game")
+    movelist = _validate_coordinate_sequence(str(game.get("DhtmlXQ_movelist") or ""), title)
+    binit = str(game.get("DhtmlXQ_binit") or STANDARD_BINIT)
+    invalid = next(
+        (issue for issue in scan_move_data(binit, movelist) if issue["code"] == "invalid_moves"),
+        None,
+    )
+    if invalid:
+        raise ValueError(f"{title} has an invalid mainline at ply {invalid['ply']}: {invalid['detail']}")
+    for key, value in game.items():
+        if key.startswith("DhtmlXQ_move_"):
+            _validate_coordinate_sequence(str(value or ""), f"{title} variation {key}")
 
 
 def load_info(book_dir: Path) -> dict[str, Any]:
@@ -129,6 +160,7 @@ def upsert_game(
     slug: str,
     source_ref: str,
 ) -> int:
+    validate_dhtmlxq_game(game)
     digest = canonical_hash(game)
     movelist = str(game.get("DhtmlXQ_movelist") or "")
     flags = {

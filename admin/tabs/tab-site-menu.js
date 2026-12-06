@@ -9,7 +9,6 @@ export function initSiteMenuTab() {
   let items = [];
   let categories = [];
   let flatCategories = [];
-  let books = [];
 
   function flatten(nodes, depth = 0, parentLabel = "") {
     return nodes.flatMap((item) => [
@@ -113,6 +112,18 @@ export function initSiteMenuTab() {
     return 1 + Math.max(0, ...children.map(categoryHeight));
   }
 
+  function flattenLibrary(nodes, depth = 0) {
+    return nodes.flatMap((category) => [
+      { type: "category", id: category.id, name: category.name, depth },
+      ...(category.books || []).map((book) => ({
+        type: "book", id: book.id, name: book.title, depth: depth + 1,
+        categoryName: category.name, firstChapterSlug: book.first_chapter_slug,
+        gameCount: book.game_count, isImported: book.is_imported,
+      })),
+      ...flattenLibrary(category.children || [], depth + 1),
+    ]);
+  }
+
   function populateImportParents() {
     const parentSelect = importForm.elements.parent_id;
     const [itemType, itemId] = (importForm.elements.library_item_id.value || "").split(":");
@@ -130,32 +141,32 @@ export function initSiteMenuTab() {
     $("#site-menu-import-children-row").hidden = itemType === "book";
   }
 
-  function renderCategoryTree(nodes) {
-    return `<ul>${nodes.map((category) => `<li>
-      <button type="button" class="cms-category-choice" data-category-choice="category:${category.id}">
-        ${escapeHtml(category.name)}${category.is_imported ? ' <small>(đã có trên menu)</small>' : ""}
-      </button>
-      ${category.children?.length ? renderCategoryTree(category.children) : ""}
-    </li>`).join("")}</ul>`;
+  function renderLibraryTree(nodes) {
+    return nodes.map((category) => {
+      const booksMarkup = (category.books || []).map((book) => `<li>
+        <button type="button" class="cms-category-choice" data-library-choice="book:${book.id}"${book.first_chapter_slug ? "" : " disabled"}>
+          [Sách] ${escapeHtml(book.title)}${book.is_imported ? ' <small>(đã có trên menu)</small>' : ""}${book.first_chapter_slug ? "" : ' <small>(chưa có chương công khai)</small>'}
+        </button>
+      </li>`).join("");
+      const childCategories = renderLibraryTree(category.children || []);
+      return `<li>
+        <button type="button" class="cms-category-choice" data-library-choice="category:${category.id}">
+          [Danh mục] ${escapeHtml(category.name)}${category.is_imported ? ' <small>(đã có trên menu)</small>' : ""}
+        </button>
+        ${booksMarkup || childCategories ? `<ul>${booksMarkup}${childCategories}</ul>` : ""}
+      </li>`;
+    }).join("");
   }
 
   async function openImportDialog() {
     try {
-      const [categoryResult, bookResult] = await Promise.all([
-        api("/api/admin/menu-categories"),
-        api("/api/admin/menu-books"),
-      ]);
+      const categoryResult = await api("/api/admin/menu-categories");
       categories = categoryResult.categories || [];
       flatCategories = flatten(categories);
-      books = bookResult.books || [];
-      importForm.elements.library_item_id.innerHTML = `<option value="" selected disabled>-- Chọn Danh mục hoặc Sách --</option>
-        <optgroup label="Danh mục Kỳ phổ">${flatCategories.map((category) =>
-          `<option value="category:${category.id}">${"　".repeat(category.depth)}[Danh mục] ${escapeHtml(category.name)}${category.is_imported ? " (đã có trên menu)" : ""}</option>`
-        ).join("")}</optgroup>
-        <optgroup label="Sách Kỳ phổ">${books.map((book) =>
-          `<option value="book:${book.id}"${book.first_chapter_slug ? "" : " disabled"}>[Sách] ${escapeHtml(book.title)} — ${escapeHtml(book.category_name)} · ${book.game_count} ván${book.is_imported ? " (đã có trên menu)" : ""}${book.first_chapter_slug ? "" : " (chưa có chương công khai)"}</option>`
-        ).join("")}</optgroup>`;
-      categoryTree.innerHTML = categories.length ? renderCategoryTree(categories) : '<div class="empty-state">Chưa có danh mục Kỳ phổ.</div>';
+      importForm.elements.library_item_id.innerHTML = `<option value="" selected disabled>-- Chọn Danh mục hoặc Sách --</option>${flattenLibrary(categories).map((item) =>
+        `<option value="${item.type}:${item.id}"${item.type === "book" && !item.firstChapterSlug ? " disabled" : ""}>${"　".repeat(item.depth)}[${item.type === "book" ? "Sách" : "Danh mục"}] ${escapeHtml(item.name)}${item.categoryName ? ` — ${escapeHtml(item.categoryName)}` : ""}${item.isImported ? " (đã có trên menu)" : ""}${item.type === "book" ? ` · ${item.gameCount} ván` : ""}${item.type === "book" && !item.firstChapterSlug ? " (chưa có chương công khai)" : ""}</option>`
+      ).join("")}`;
+      categoryTree.innerHTML = categories.length ? `<ul>${renderLibraryTree(categories)}</ul>` : '<div class="empty-state">Chưa có danh mục Kỳ phổ.</div>';
       importForm.elements.include_children.checked = true;
       importForm.elements.is_published.checked = true;
       importForm.elements.library_item_id.value = "";
@@ -210,9 +221,9 @@ export function initSiteMenuTab() {
   });
   form.elements.href.addEventListener("input", setHrefState);
   categoryTree.addEventListener("click", (event) => {
-    const choice = event.target.closest("[data-category-choice]");
+    const choice = event.target.closest("[data-library-choice]");
     if (!choice) return;
-    importForm.elements.library_item_id.value = choice.dataset.categoryChoice;
+    importForm.elements.library_item_id.value = choice.dataset.libraryChoice;
     populateImportParents();
   });
   $("#site-menu-list").addEventListener("click", async (event) => {

@@ -31,10 +31,10 @@ body {
 .site-nav {
   position: relative;
   flex-shrink: 0;
-  height: 52px;
+  height: 58px;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 22px;
   padding: 0 16px;
   background: var(--bg-2);
   border-bottom: 1px solid var(--line);
@@ -58,7 +58,7 @@ body {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 6px;
 }
 .nav-links > a,
 .nav-row > a,
@@ -67,18 +67,32 @@ body {
   display: flex;
   align-items: center;
   min-width: 0;
-  color: var(--muted);
+  color: #f5c86b;
   text-decoration: none;
-  padding: 8px 13px;
+  padding: 9px 13px;
   border-radius: 8px;
-  font-size: 18px;
+  font-size: 17px;
+  font-weight: 600;
 }
 .nav-links > a:hover,
 .nav-links > a.active,
 .nav-row > a.active,
-.nav-row:hover {
-  color: var(--ink);
+.nav-row:hover,
+.nav-row:focus-within,
+.nav-item.is-open > .nav-row {
+  color: #ffe49e;
   background: #33261a;
+}
+.nav-row > a.active + .nav-expand {
+  color: #ffe49e;
+  background: #33261a;
+}
+.nav-links > .nav-item > .nav-row:has(> .nav-expand) > a {
+  padding-right: 0;
+}
+.nav-links > .nav-item > .nav-row:has(> .nav-expand) > .nav-expand {
+  flex-basis: 20px;
+  width: 20px;
 }
 .nav-row > a {
   flex: 1;
@@ -115,7 +129,7 @@ body {
   text-align: left;
   cursor: default;
 }
-.nav-holder-toggle { color: var(--ink); }
+.nav-holder-toggle { color: #f5c86b; }
 .nav-holder-label {
   color: #a18d6a;
   opacity: .52;
@@ -129,17 +143,18 @@ body {
   flex: 0 0 32px;
   border: 0;
   background: transparent;
-  color: #d4ad67;
+  color: #f5c86b;
   cursor: pointer;
   width: 32px;
   height: 36px;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1;
 }
 .nav-expand[hidden] { display: none; }
 .nav-chevron {
-  color: #d4ad67;
-  font-size: 12px;
+  color: #f5c86b;
+  font-size: 15px;
+  font-weight: 700;
   line-height: 1;
 }
 .nav-sub {
@@ -170,19 +185,35 @@ body {
   min-height: 36px;
   padding: 8px 10px;
   border-radius: 6px;
-  color: #d8cbb7;
+  color: #f1dfbd;
   font-size: 15px;
+  font-weight: 500;
   text-align: left;
   text-decoration: none;
   white-space: normal;
   overflow-wrap: anywhere;
 }
 .nav-sub > a:hover,
-.nav-sub .nav-item > .nav-row:hover { background: #30251a; color: var(--ink); }
+.nav-sub .nav-item > .nav-row:hover,
+.nav-sub .nav-item > .nav-row:focus-within,
+.nav-sub .nav-row > a.active {
+  background: #30251a;
+  color: #ffe49e;
+}
 .nav-sub .nav-item { position: relative; }
 .nav-sub .nav-row > a { flex: 1; }
-.nav-sub .nav-holder-toggle { color: #d8cbb7; }
-.nav-sub .nav-row:hover > .nav-holder-toggle { background: transparent; color: var(--ink); }
+.nav-sub .nav-row > a { gap: 7px; }
+.nav-sub .nav-holder-toggle { color: #f1dfbd; }
+.nav-sub .nav-row:hover > .nav-holder-toggle,
+.nav-sub .nav-row:focus-within > .nav-holder-toggle {
+  background: transparent;
+  color: #ffe49e;
+}
+.nav-sub .nav-expand {
+  flex-basis: 36px;
+  width: 36px;
+  height: 36px;
+}
 .nav-sub .nav-sub {
   top: 0;
   left: 100%;
@@ -712,7 +743,7 @@ body {
 
 @media (max-width: 960px) {
   .site-nav {
-    height: 48px;
+    height: 52px;
     flex-wrap: nowrap;
     gap: 10px;
     padding: 0 10px;
@@ -728,7 +759,7 @@ body {
     flex-direction: column;
     align-items: stretch;
     gap: 2px;
-    max-height: calc(100dvh - 48px);
+    max-height: calc(100dvh - 52px);
     overflow: auto;
     padding: 8px;
     background: #1c1511;
@@ -738,7 +769,19 @@ body {
   .site-nav.is-open .nav-links { display: flex; }
   .nav-links > a,
   .nav-row > a,
-  .nav-row > .nav-holder { padding: 12px; }
+  .nav-row > .nav-holder {
+    padding: 12px;
+    font-size: 17px;
+  }
+  .nav-expand {
+    flex-basis: 42px;
+    width: 42px;
+    height: 44px;
+  }
+  .nav-links > .nav-item > .nav-row:has(> .nav-expand) > .nav-expand {
+    flex-basis: 42px;
+    width: 42px;
+  }
   .nav-item:hover > .nav-sub,
   .nav-item:focus-within > .nav-sub { display: none; }
   .nav-item.is-open > .nav-sub {
@@ -754,6 +797,18 @@ body {
     border-radius: 0;
     box-shadow: none;
     background: transparent;
+  }
+  .nav-sub > a,
+  .nav-sub .nav-row > a,
+  .nav-sub .nav-holder,
+  .nav-sub .nav-holder-label {
+    min-height: 44px;
+    font-size: 15px;
+  }
+  .nav-sub .nav-expand {
+    flex-basis: 40px;
+    width: 40px;
+    height: 44px;
   }
   .nav-sub .nav-sub {
     position: static;

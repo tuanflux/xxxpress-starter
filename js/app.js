@@ -1,20 +1,6 @@
 (() => {
   "use strict";
 
-  const STANDARD_BINIT =
-    "8979695949392919097717866646260600102030405060708012720323436383";
-
-  const PIECE_DEFS = [
-    ["red", "車"], ["red", "馬"], ["red", "相"], ["red", "仕"], ["red", "帥"],
-    ["red", "仕"], ["red", "相"], ["red", "馬"], ["red", "車"],
-    ["red", "炮"], ["red", "炮"],
-    ["red", "兵"], ["red", "兵"], ["red", "兵"], ["red", "兵"], ["red", "兵"],
-    ["black", "車"], ["black", "馬"], ["black", "象"], ["black", "士"], ["black", "將"],
-    ["black", "士"], ["black", "象"], ["black", "馬"], ["black", "車"],
-    ["black", "炮"], ["black", "炮"],
-    ["black", "卒"], ["black", "卒"], ["black", "卒"], ["black", "卒"], ["black", "卒"],
-  ];
-
   const PIECE_CHAR = {
     车: "車", 車: "車",
     马: "馬", 馬: "馬",
@@ -176,40 +162,15 @@
   const FORK_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="6" cy="5" r="2.2" fill="currentColor"/><circle cx="6" cy="19" r="2.2" fill="currentColor"/><circle cx="18" cy="12" r="2.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 7.2v9.6M6 8c5.2 0 5.2 2.2 12 4"/></svg>`;
 
   function parseMovelist(str) {
-    const moves = [];
-    const s = String(str || "").replace(/\s+/g, "");
-    for (let i = 0; i + 3 < s.length; i += 4) {
-      moves.push({
-        fromX: Number(s[i]),
-        fromY: Number(s[i + 1]),
-        toX: Number(s[i + 2]),
-        toY: Number(s[i + 3]),
-        raw: s.slice(i, i + 4),
-      });
-    }
-    return moves;
+    return window.XiangqiBoardRenderer.parseMoves(str);
   }
 
   function parseBinit(binit) {
-    const src = String(binit || "").replace(/\s+/g, "");
-    const s = src.length >= 64 ? src : STANDARD_BINIT;
-    const board = Array.from({ length: 10 }, () => Array(9).fill(null));
-    for (let i = 0; i < 32; i++) {
-      const x = Number(s[i * 2]);
-      const y = Number(s[i * 2 + 1]);
-      if (Number.isNaN(x) || Number.isNaN(y) || x > 8 || y > 9) continue;
-      const [color, name] = PIECE_DEFS[i];
-      board[y][x] = { color, name, id: i };
-    }
-    return board;
+    return window.XiangqiBoardRenderer.parseBinit(binit);
   }
 
   function applyMove(board, move) {
-    const piece = board[move.fromY]?.[move.fromX] || null;
-    if (!piece) return board;
-    board[move.fromY][move.fromX] = null;
-    board[move.toY][move.toX] = piece;
-    return board;
+    return window.XiangqiBoardRenderer.applyMove(board, move);
   }
 
   function extractGames(payload) {
@@ -342,29 +303,32 @@
   function replayBoard() {
     const board = parseBinit(compiled.raw.DhtmlXQ_binit);
     const last = { from: null, to: null };
-    const walk = [];
+    let lastMove = null;
+    const replay = (move) => {
+      const valid = window.XiangqiBoardRenderer.canApplyMove(board, move);
+      const piece = valid ? board[move.fromY][move.fromX] : null;
+      applyMove(board, move);
+      lastMove = valid ? { move, color: piece.color } : null;
+    };
 
     for (const node of stack) {
       const moves = compiled.branches[node.branchId] || [];
       for (let i = 0; i < node.ply; i++) {
-        applyMove(board, moves[i]);
-        walk.push({ ...moves[i], branchId: node.branchId, local: i + 1 });
+        replay(moves[i]);
       }
     }
 
     const moves = currentMoves();
     for (let i = 0; i < ply; i++) {
-      applyMove(board, moves[i]);
-      walk.push({ ...moves[i], branchId, local: i + 1 });
+      replay(moves[i]);
     }
 
-    if (walk.length) {
-      const m = walk[walk.length - 1];
-      last.from = { x: m.fromX, y: m.fromY };
-      last.to = { x: m.toX, y: m.toY };
-      last.color = board[m.toY]?.[m.toX]?.color || "red";
+    if (lastMove) {
+      last.from = { x: lastMove.move.fromX, y: lastMove.move.fromY };
+      last.to = { x: lastMove.move.toX, y: lastMove.move.toY };
+      last.color = lastMove.color;
     }
-    return { board, last, walk };
+    return { board, last };
   }
 
   function parseMoveCoords(xyxy) {
@@ -419,7 +383,7 @@
    */
   function toXiangqiNotation(move, board) {
     const piece = board[move.fromY]?.[move.fromX];
-    if (!piece) return move.raw || "????";
+    if (!piece) return "";
 
     const color = piece.color;
     const name = pieceChar(piece);
@@ -758,8 +722,10 @@
           stackIndex,
           hasFork: forksAt(node.branchId, local).length > 0,
           hasComment: hasCommentAt(node.branchId, local, full.length + 1),
-          notation: toXiangqiNotation(moves[i], board),
-          color: board[moves[i].fromY]?.[moves[i].fromX]?.color || "red",
+          notation: window.XiangqiBoardRenderer.canApplyMove(board, moves[i])
+            ? toXiangqiNotation(moves[i], board)
+            : "Nước không hợp lệ",
+          color: board[moves[i].fromY]?.[moves[i].fromX]?.color || (full.length % 2 ? "black" : "red"),
         });
         applyMove(board, moves[i]);
       }
@@ -774,8 +740,10 @@
         stackIndex: -1,
         hasFork: forksAt(branchId, local).length > 0,
         hasComment: hasCommentAt(branchId, local, full.length + 1),
-        notation: toXiangqiNotation(move, board),
-        color: board[move.fromY]?.[move.fromX]?.color || "red",
+        notation: window.XiangqiBoardRenderer.canApplyMove(board, move)
+          ? toXiangqiNotation(move, board)
+          : "Nước không hợp lệ",
+        color: board[move.fromY]?.[move.fromX]?.color || (full.length % 2 ? "black" : "red"),
       });
       applyMove(board, move);
     });

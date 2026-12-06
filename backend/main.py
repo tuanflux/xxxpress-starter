@@ -718,7 +718,7 @@ def _match_filters(
     round_name: str = "",
     round_date: str = "",
 ) -> tuple[str, dict[str, Any]]:
-    clauses = ["g.game_type = 'thuc_chien'"]
+    clauses = ["g.game_type = 'thuc_chien'", "g.is_published IS TRUE", "g.deleted_at IS NULL"]
     params: dict[str, Any] = {}
     keyword = q.strip()
     if keyword:
@@ -855,6 +855,7 @@ def match_detail(slug: str) -> JSONResponse:
                 SELECT {_MATCH_COLUMNS}
                 {_MATCH_FROM}
                 WHERE g.game_type = 'thuc_chien' AND g.slug = :slug
+                    AND g.is_published IS TRUE AND g.deleted_at IS NULL
                 """
             ),
             {"slug": slug},

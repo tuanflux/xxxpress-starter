@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import argparse
+import json
 import re
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
+from backend.db import get_engine
 from backend.importers.ccbridge_pgn_parser import XiangqiBoard
 
 STANDARD_PIECES = [
@@ -92,3 +95,77 @@ def is_ignored_source(conn: Connection, source_id: int | str) -> bool:
         text("SELECT 1 FROM ignored_01xq_games WHERE source_game_id=:source_id"),
         {"source_id": int(source_id)},
     ).first() is not None
+
+
+def quarantine_invalid_01xq_games(engine, apply: bool = False) -> dict[str, int | bool]:
+    lock_clause = " FOR UPDATE" if apply and engine.dialect.name == "postgresql" else ""
+    issue_expression = "CAST(:issues AS jsonb)" if engine.dialect.name == "postgresql" else ":issues"
+    transaction = engine.begin() if apply else engine.connect()
+    with transaction as conn:
+        rows = conn.execute(
+            text(
+                """
+                SELECT id, initial_fen, mainline_moves, is_published, hygiene_issues
+                FROM games
+                WHERE source_type = '01xq' AND deleted_at IS NULL
+                ORDER BY id
+                """ + lock_clause
+            )
+        ).mappings().all()
+        candidates = []
+        for row in rows:
+            invalid = [
+                issue for issue in scan_move_data(row["initial_fen"], row["mainline_moves"])
+                if issue["code"] == "invalid_moves"
+            ]
+            if not invalid:
+                continue
+            existing = row["hygiene_issues"]
+            if isinstance(existing, str):
+                try:
+                    existing = json.loads(existing)
+                except json.JSONDecodeError:
+                    existing = []
+            issues = list(existing) if isinstance(existing, list) else []
+            issues.extend(issue for issue in invalid if issue not in issues)
+            candidates.append((row, issues))
+
+        would_unpublish = sum(bool(row["is_published"]) for row, _ in candidates)
+        if apply:
+            for row, issues in candidates:
+                conn.execute(
+                    text(
+                        f"""
+                        UPDATE games
+                        SET is_published = FALSE,
+                            hygiene_status = 'error',
+                            hygiene_issues = {issue_expression}
+                        WHERE id = :id AND source_type = '01xq' AND deleted_at IS NULL
+                        """
+                    ),
+                    {"id": row["id"], "issues": json.dumps(issues, ensure_ascii=False)},
+                )
+        return {
+            "scanned": len(rows),
+            "invalid": len(candidates),
+            "would_unpublish": would_unpublish,
+            "unpublished": would_unpublish if apply else 0,
+            "applied": apply,
+        }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Safely quarantine published 01xq games with invalid mainlines.")
+    parser.add_argument("--apply", action="store_true", help="Unpublish invalid games and mark them as hygiene errors.")
+    args = parser.parse_args(argv)
+    report = quarantine_invalid_01xq_games(get_engine(), apply=args.apply)
+    print(
+        f"scanned={report['scanned']} invalid={report['invalid']} "
+        f"would_unpublish={report['would_unpublish']} unpublished={report['unpublished']} "
+        f"mode={'apply' if args.apply else 'dry-run'}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

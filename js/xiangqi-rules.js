@@ -69,9 +69,19 @@
     return false;
   }
 
+  function isLegalMove(board, fromX, fromY, toX, toY) {
+    if (!inside(fromX, fromY) || !inside(toX, toY) || (fromX === toX && fromY === toY)) return false;
+    const piece = board[fromY][fromX];
+    if (!piece || !attacks(board, fromX, fromY, toX, toY)) return false;
+    const next = board.map((row) => row.slice());
+    next[toY][toX] = piece;
+    next[fromY][fromX] = null;
+    return !isKingInCheck(next, piece.color);
+  }
+
   function inCheck(board, color) {
     return !findKing(board, color) || isKingInCheck(board, color);
   }
 
-  window.XiangqiRules = { attacks, inCheck, isKingInCheck };
+  window.XiangqiRules = { attacks, inCheck, isKingInCheck, isLegalMove };
 })();
